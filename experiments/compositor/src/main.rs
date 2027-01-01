@@ -75,6 +75,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+mod cursor;
 mod delegates;
 mod input;
 #[cfg(feature = "menu-lab")]
@@ -144,6 +145,7 @@ struct App {
     popups: PopupManager,
     dirty: bool,
     pointer: Point<f64, Logical>,
+    cursor: cursor::Cursor,
     drag: Option<(Window, Pt)>,
     move_button: bool,
     buttons: u8,
@@ -438,6 +440,9 @@ impl XdgShellHandler for App {
             self.desktops.grab = Some(grab);
         }
     }
+    fn client_pong(&mut self, client: smithay::wayland::shell::xdg::ShellClient) {
+        self.replied(&client);
+    }
     fn popup_destroyed(&mut self, _: PopupSurface) {
         self.dirty = true;
     }
@@ -560,6 +565,7 @@ fn main() -> Result<()> {
     let _outputs = OutputManagerState::new_with_xdg_output::<App>(&dh);
     let _fractional = FractionalScaleManagerState::new::<App>(&dh);
     let _viewport = ViewporterState::new::<App>(&dh);
+    let _shapes = smithay::wayland::cursor_shape::CursorShapeManagerState::new::<App>(&dh);
     #[cfg(not(feature = "monitor"))]
     if direct {
         return Err("Rebuild with --features monitor".into());
@@ -679,6 +685,7 @@ fn main() -> Result<()> {
         drag: None,
         move_button: false,
         pointer: (width as f64 / (2. * scale), height as f64 / (2. * scale)).into(),
+        cursor: cursor::Cursor::new(direct, scale),
         buttons: 0,
         down: vec![],
         cycle: None,
@@ -716,21 +723,24 @@ fn main() -> Result<()> {
             events: libc::POLLIN,
             revents: 0,
         });
-        let left = next.saturating_duration_since(Instant::now());
-        let ts = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: left.as_nanos() as _,
+        let wake = if state.dirty {
+            Some(next)
+        } else {
+            state.cursor.wake()
         };
+        let ts = wake.filter(|_| ready).map(|t| {
+            let left = t.saturating_duration_since(Instant::now());
+            libc::timespec {
+                tv_sec: left.as_secs() as _,
+                tv_nsec: left.subsec_nanos() as _,
+            }
+        });
         // All descriptors remain valid through ppoll. No wakeups on an idle output.
         let n = unsafe {
             libc::ppoll(
                 fds.as_mut_ptr(),
                 fds.len() as _,
-                if ready && state.dirty {
-                    &ts
-                } else {
-                    std::ptr::null()
-                },
+                ts.as_ref().map_or(std::ptr::null(), |t| t as *const _),
                 std::ptr::null(),
             )
         };
@@ -741,6 +751,7 @@ fn main() -> Result<()> {
             }
             return Err(e.into());
         }
+        state.dirty |= ready && state.cursor.due(Instant::now());
         #[cfg(feature = "monitor")]
         if let Some(m) = monitor.as_mut() {
             if !m.dispatch(&fds[3..], &mut state, epoch.elapsed().as_millis() as u32)? {
@@ -864,21 +875,7 @@ fn main() -> Result<()> {
                 let age = monitor.as_ref().map_or(age, |m| m.age());
                 #[allow(unused_mut)]
                 let mut extra: Vec<Draw> = Vec::new();
-                #[cfg(feature = "monitor")]
-                if let Some(m) = monitor.as_ref() {
-                    extra.push(
-                        MemoryRenderBufferRenderElement::from_buffer(
-                            &mut state.renderer,
-                            state.pointer.to_physical(state.scale),
-                            &m.cursor,
-                            None,
-                            None,
-                            None,
-                            Kind::Cursor,
-                        )?
-                        .into(),
-                    );
-                }
+                state.draw_cursor(&mut extra)?;
                 if let Some((win, _, _)) = &state.current.full {
                     use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
                     let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
@@ -956,6 +953,7 @@ fn main() -> Result<()> {
                 }
             }
             let time = epoch.elapsed();
+            state.send_cursor_frame(time);
             for w in state.current.space.elements() {
                 w.send_frame(&state.output, time, None, |_, _| Some(state.output.clone()))
             }

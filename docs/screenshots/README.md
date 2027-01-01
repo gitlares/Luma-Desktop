@@ -116,3 +116,7 @@ Magnolia HDMI, 1920 × 1080 at 75 Hz, scale 1, original sky. [Startup](2027-01-0
 ## 2027-01-01 · Running applications
 
 Magnolia HDMI, 1920 × 1080, 75 Hz at 1×. The [startup](2027-01-01-appearance/ab-running2-empty.png) and [Notes](2027-01-01-appearance/ab-running2-notes.png) scenes use the original sky. See [build identifiers](../physical-desktops.md#running-applications-and-move-requests). Screenshots with installed application marks and the user's wallpaper are retained privately.
+
+## 2027-01-01 · Pointers
+
+Virtual Wayland on Magnolia at 1920 × 1080. The [shape sheet](2027-01-01-pointers/shapes.png) enlarges the theme files for 2× and 1×. The [captures](2027-01-01-pointers/virtual-1x-and-1.5x.png) alternate 1× and 1.5× and show the desktop, Notes, the Dock, a paused Notes process and its recovery. Physical captures are pending.

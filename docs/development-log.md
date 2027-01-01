@@ -208,3 +208,19 @@ Validated external application identities and drag behavior on Magnolia. Added r
 See the [client matrix](external-windows.md), [resource regression](physical-desktops.md#running-applications-and-move-requests) and [protocol tests](gtk-bridge.md#optional-surface-address-lab). Direct optional protocol dependencies were approved for discovery only. The inventory of Linux package versions is unchanged.
 
 The strict preview comparison matched 1280 × 800 and 1920 × 1080 at 1× and the latter at 1.25×. At 1.5× the known one-level green difference at (646, 858) remains. It is the same byte as the previous application browser run.
+
+## January 1, 2027 · Pointers and the waiting ball
+
+The compositor drew one hardcoded 24 × 28 arrow and discarded every pointer an app requested. Text fields, links and window edges therefore looked the same, and the bitmap was enlarged at fractional scales. It now honors named shapes and client surfaces, and draws an original set of 24 pointers rendered separately for 1×, 1.25×, 1.5×, 1.75× and 2×. No package was added. The Xcursor reader is a small bounded parser, and Smithay already provided cursor-shape-v1 and ping tracking.
+
+macOS shows its wait cursor when an app stops handling events. Apple does not publish a threshold, so two seconds is our choice. The artwork is a three-arm swirl in Luma colors, not a copy of Apple's pinwheel.
+
+Virtual 1920 × 1080 results on Magnolia, release build, four-second samples. Another agent was measuring at the same time, so treat CPU as indicative.
+
+| State | CPU, ms per second | Wakeups per second |
+|---|---:|---:|
+| Idle over Notes | 0.00 | 0.0 |
+| Ball visible, no viewer | 8.16 | 66.0 |
+| Same silent app, pointer elsewhere, no viewer | 0.00 | 0.0 |
+
+The ball appeared 2.01 s after input at 1× and 2.04 s at 1.5×, and left as soon as Notes resumed. Compositor PSS at startup was 31.5 and 31.3 MiB on 1b6232b and 31.3 and 31.5 MiB with this change. Those runs had no viewer. Physical HDMI, a hardware cursor plane and motion cost remain untested.

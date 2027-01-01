@@ -26,6 +26,16 @@ For an input test, start a fresh lab with `LUMA_PREVIEW=1 LUMA_SCALE=1.5 LUMA_MO
 
 The optional RFB preview uses a private Unix socket for noVNC. Keep it behind a trusted tunnel. It has no host clipboard integration. Its virtual keyboard has partial US layout support. Browsers may intercept shortcuts. Disable preview when measuring performance because it reads pixels back from the GPU.
 
+## Pointers and the waiting ball
+
+Run `python3 tools/build_cursors.py` from the repository root once. It needs rsvg-convert and ImageMagick, takes about two seconds and writes an Xcursor theme under `target/cursors`. The artwork is [one original SVG](../../assets/cursors/shapes.svg). Without the theme the session starts with a plain arrow.
+
+Apps name a shape through cursor-shape-v1 and the compositor draws it at the exact output scale. GTK 3.24.52, GTK 4.22.4, Qt 6.10.2 and GPUI 0.3.0 on Magnolia contain client support. Apps that draw their own pointer keep it, and the session points older toolkits at the same theme with XCURSOR_THEME.
+
+The ball replaces the pointer over an app that leaves an xdg-shell ping unanswered for two seconds. Apps are only asked after input reaches them, at most once per second, so an idle session has no timer. Each app receives at most one outstanding ping. The panel and the Dock are layer surfaces without a ping, so they never show the ball. An app can still request the `wait` or `progress` shape itself.
+
+A virtual output leaves the pointer to the viewer. Set LUMA_CURSOR=1 to draw it. To repeat the check, start a lab with `LUMA_PREVIEW=1 LUMA_CURSOR=1`, then run `XDG_RUNTIME_DIR=/path/from/launcher python3 probe-cursor.py COMPOSITOR_PID NOTES_PID OUTPUT_DIR`. It pauses and resumes that Notes process.
+
 ## Physical experiment
 
 After building the shell, use the development packages for GBM, DRM, libinput, udev and libseat, plus a working seat provider. Use a local unprivileged console with seat access, no DISPLAY or WAYLAND_DISPLAY and a connected display. From this directory run
