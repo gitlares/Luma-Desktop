@@ -753,7 +753,13 @@ fn main() -> Result<()> {
                         let (x, y) = if index == 4 {
                             (960, 540)
                         } else {
-                            (960 - dock_layout::width(54) / 2 + 37 + 66 * index, 1025)
+                            (
+                                960 - dock_layout::width(54) / 2
+                                    + dock_layout::PAD
+                                    + 37
+                                    + 66 * index,
+                                1025,
+                            )
                         };
                         state.mouse(x as u16, y, 0, epoch.elapsed().as_millis() as u32);
                     }

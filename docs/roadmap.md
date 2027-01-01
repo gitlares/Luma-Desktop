@@ -49,11 +49,13 @@ Aim to use less RAM and CPU than GNOME while preserving visual quality, smooth i
 3. Keep the compositor and document owner resilient to panel crashes. Measure shader compilation and driver caches separately from window movement. Repeat with several overlapping applications before adding an overview.
 4. Add CI for the catalog tests, workspace checks, lockfile inventory and visual probes. Keep the HDMI run as an independent physical check.
 
-### Proposed application discovery
+### Application discovery
 
-Offer Applications in the Dock, Command + Shift + A to browse and Command + Space to search. Present one virtual folder with localized names, the installed icons and an option to pin favorites. Keep executable files in their existing locations.
+Finder currently offers a temporary Applications grid with Command + Shift + A, localized desktop entries, local icons and launching through GIO. The next step is to test launch behavior across toolkits and use the same catalog for search.
 
-Build one catalog on demand from the [XDG application directories](https://specifications.freedesktop.org/basedir-spec/latest/) and the [Desktop Entry specification](https://specifications.freedesktop.org/desktop-entry-spec/latest/). Honor desktop file ID precedence, Hidden overrides, NoDisplay, OnlyShowIn, NotShowIn and TryExec. Include Snap and Flatpak exports when present in the session search path. Test localized names, keywords, duplicate IDs and missing icons. Evaluate the system GIO launcher for Exec field codes and D-Bus activation. Never interpret a desktop entry as a shell command. Verify focus and new-window behavior for running apps. Keep this proposal independent of the compositor and avoid a resident indexing service.
+Evaluate an Applications shortcut in the Dock and Command + Space to search. Present one virtual folder with localized names, the installed icons and an option to pin favorites. Keep executable files in their existing locations.
+
+Maintain one catalog on demand from the [XDG application directories](https://specifications.freedesktop.org/basedir-spec/latest/) and the [Desktop Entry specification](https://specifications.freedesktop.org/desktop-entry-spec/latest/). Honor desktop file ID precedence, Hidden overrides, NoDisplay, OnlyShowIn, NotShowIn and TryExec. Include Snap and Flatpak exports when present in the session search path. Test localized names, keywords, duplicate IDs and missing icons. Verify the system GIO launcher for Exec field codes and D-Bus activation. Never interpret a desktop entry as a shell command. Verify focus and new-window behavior for running apps. Keep this proposal independent of the compositor and avoid a resident indexing service.
 
 ### Companion applications
 

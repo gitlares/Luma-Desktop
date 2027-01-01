@@ -246,12 +246,19 @@ impl App {
         for kind in [Layer::Overlay, Layer::Top] {
             if let Some(l) = map.layer_under(kind, p) {
                 if let Some(r) = map.layer_geometry(l) {
-                    let local_y = p.y - f64::from(r.loc.y);
-                    if l.namespace() == "luma-dock"
-                        && (local_y < f64::from(dock_layout::HEADROOM)
-                            || local_y >= f64::from(r.size.h - dock_layout::GUTTER))
-                    {
-                        continue;
+                    if l.namespace().starts_with("luma-dock") {
+                        let Some((x, y, w, h)) =
+                            dock_layout::shelf(l.namespace(), r.size.w, r.size.h)
+                        else {
+                            continue;
+                        };
+                        let local = p - r.loc.to_f64();
+                        if (l.namespace().ends_with("-auto") && !self.desktops.dock_visible)
+                            || !Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into())
+                                .contains(local.to_i32_floor())
+                        {
+                            continue;
+                        }
                     }
                     if let Some((s, offset)) =
                         l.surface_under(p - r.loc.to_f64(), WindowSurfaceType::ALL)
@@ -279,6 +286,45 @@ impl App {
         ptr.motion(self, self.hit().0, &event);
         ptr.frame(self);
     }
+    fn reveal_dock(&mut self) {
+        let map = layer_map_for_output(&self.output);
+        let Some(layer) = map
+            .layers()
+            .find(|l| l.namespace().starts_with("luma-dock") && l.namespace().ends_with("-auto"))
+        else {
+            self.desktops.dock_visible = false;
+            return;
+        };
+        let Some(r) = map.layer_geometry(layer) else {
+            return;
+        };
+        let local = self.pointer - r.loc.to_f64();
+        let (distance, along, long, depth) = if layer.namespace().contains("left") {
+            (local.x, local.y, r.size.h, r.size.w)
+        } else if layer.namespace().contains("right") {
+            (r.size.w as f64 - local.x, local.y, r.size.h, r.size.w)
+        } else {
+            (r.size.h as f64 - local.y, local.x, r.size.w, r.size.h)
+        };
+        let threshold = if self.desktops.dock_visible {
+            (depth - dock_layout::HEADROOM + 16
+                - if layer.namespace().contains("left") || layer.namespace().contains("right") {
+                    dock_layout::SIDE_LABEL
+                } else {
+                    0
+                }) as f64
+        } else {
+            2.
+        };
+        let show = self.current.full.is_none()
+            && distance <= threshold
+            && (0.0..long as f64).contains(&along);
+        if show != self.desktops.dock_visible {
+            self.desktops.dock_visible = show;
+            self.notify_panel(if show { "dock-show" } else { "dock-hide" });
+            self.dirty = true
+        }
+    }
     pub(super) fn mouse(&mut self, x: u16, y: u16, mask: u8, time: u32) {
         self.pointer = (f64::from(x) / self.scale, f64::from(y) / self.scale).into();
         let ptr = self.seat.get_pointer().unwrap();
@@ -292,6 +338,7 @@ impl App {
                 self.drag = None
             }
         }
+        self.reveal_dock();
         let (target, window) = self.hit();
         let motion = MotionEvent {
             location: self.pointer,

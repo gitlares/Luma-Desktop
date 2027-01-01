@@ -71,3 +71,14 @@ Magnolia, 1 January 2027, RX 6500 XT. These original virtual frames use English 
 - [Finder text preview](2027-01-01-network2/preview.png) at 1920 × 1080 and 1×.
 - [Before the lens fix](2027-01-01-network2/network.png) at 2560 × 1600 and 2×. The initial fixture lost its escaped BSSIDs.
 - [Corrected Dock corners and network fixture](2027-01-01-network2/network-hidpi.png) at 2560 × 1600 and 2×. These networks are test data.
+
+## Dock and typography · dock2
+
+Magnolia, 1 January 2027, Radeon RX 6500 XT. Unmodified HDMI captures at 1920 × 1080, 75 Hz and 1×. The previous build is hidpi1 from 81129cb. The dock2 binaries are identified in the [comparison](../physical-desktops.md).
+
+- [Earlier Notes](2027-01-01-dock/ab-hidpiready-notes.png)
+- [Empty desktop](2027-01-01-dock/ab-dockready-empty.png)
+- [Updated Notes and Dock](2027-01-01-dock/ab-dockready-notes.png)
+- [Finder with the lab home](2027-01-01-dock/dockready-finder.png)
+
+Application grids showing third-party marks and local software stay in the private visual archive.

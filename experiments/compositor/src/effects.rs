@@ -106,7 +106,7 @@ impl Effects {
             ("luma-panel", &mut self.bar, 0.0),
             ("luma-dock", &mut self.dock, dock_layout::RADIUS),
         ] {
-            let Some(layer) = map.layers().find(|l| l.namespace() == name) else {
+            let Some(layer) = map.layers().find(|l| l.namespace().starts_with(name)) else {
                 *lens = Lens::default();
                 continue;
             };
@@ -122,15 +122,18 @@ impl Effects {
             if name == "luma-panel" {
                 rect.size.h = rect.size.h.min(36);
             } else {
-                use dock_layout::*;
-                if ![40, 54, 66]
-                    .iter()
-                    .any(|&n| rect.size.w == width(n) && rect.size.h == height(n))
-                {
+                if layer.namespace().ends_with("-auto") && !app.desktops.dock_visible {
+                    *lens = Lens::default();
                     continue;
                 }
-                rect.loc.y += HEADROOM;
-                rect.size.h -= HEADROOM + GUTTER;
+                let Some((x, y, w, h)) =
+                    dock_layout::shelf(layer.namespace(), rect.size.w, rect.size.h)
+                else {
+                    continue;
+                };
+                rect.loc.x += x;
+                rect.loc.y += y;
+                rect.size = (w, h).into();
             }
             let glass = lens.update(
                 &mut app.renderer,

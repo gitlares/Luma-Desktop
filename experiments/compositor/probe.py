@@ -39,6 +39,36 @@ def click(x,y):
 def move(x, y):
     s.sendall(struct.pack('!BBHH', 5, 0, x, y))
 
+if sys.argv[1:] == ["--applications"]:
+    # Disposable preview with at least two visible desktop entries. Do not launch them.
+    scale=float(os.environ.get("LUMA_SCALE", "1"))
+    assert w >= 900*scale and h >= 620*scale
+    control=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
+    control.sendto(b"finder",os.environ["XDG_RUNTIME_DIR"]+"/luma-control")
+    control.close()
+    time.sleep(1)
+    def first_row(name):
+        y=h//2-int(205*scale)
+        return screen(name)[w*y*4:w*(y+int(105*scale))*4]
+    home=first_row("finder-home")
+    click(w//2-330*scale,h//2-112*scale)
+    time.sleep(1)
+    grid=first_row("applications")
+    assert grid!=home
+    chord(0xff53)
+    assert first_row("next-app")!=grid
+    chord(0xff51)
+    assert first_row("first-app")==grid
+    chord(0xff1b)
+    assert first_row("back-home")==home
+    cmd={"mac":0xffeb,"pc":0xffe9}[os.environ.get("LUMA_KEYBOARD","mac")]
+    chord(cmd,0xffe1,ord("a"))
+    time.sleep(1)
+    assert first_row("keyboard-apps")==grid
+    print("Finder Applications selection, return and shortcut verified")
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--finder"]:
     # Run with an isolated empty home containing only Documents/Example.txt.
     assert (w,h)==(1920,1080)
@@ -109,6 +139,41 @@ if sys.argv[1:] == ["--wallpapers"]:
         previous=current
     assert current==original
     print("Four wallpaper changes, saved selection and identical original pixels verified")
+    s.close()
+    sys.exit(0)
+
+if sys.argv[1:] == ["--dock-edges"]:
+    # Isolated configuration only. Do not modify a user's saved preferences.
+    from pathlib import Path
+    rt=Path(os.environ['XDG_RUNTIME_DIR'])
+    config=rt/"config/luma/settings.toml"
+    assert (w,h)==(1920,1080) and (rt/"config").is_dir() and not config.exists()
+    config.parent.mkdir(exist_ok=True)
+    control=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
+    control.connect(str(rt/"luma-control"))
+    def preferences(edge,hide):
+        config.write_text(f'edge="{edge}"\ncustom_size=35\npeak=80\nautohide={hide}\n')
+        control.send(b"preferences")
+        time.sleep(1)
+    preferences("Left","false")
+    move(40,540)
+    left=screen("left")
+    move(960,540)
+    preferences("Right","false")
+    move(1880,540)
+    right=screen("right")
+    assert left[w*120*4:-w*120*4]!=right[w*120*4:-w*120*4]
+    move(960,540)
+    preferences("Bottom","true")
+    off=screen("off")[-w*180*4:]
+    move(960,1079)
+    time.sleep(.3)
+    move(960,1025)
+    assert off!=screen("shown")[-w*180*4:]
+    move(960,540)
+    time.sleep(.5)
+    assert off==screen("hidden")[-w*180*4:]
+    print("Dock placement and automatic hiding verified")
     s.close()
     sys.exit(0)
 

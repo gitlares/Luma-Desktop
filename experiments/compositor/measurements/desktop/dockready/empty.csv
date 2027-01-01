@@ -1,0 +1,10 @@
+server,scene,repeat,boundary,pss_mib,swap_pss_mib,cpu_percent,vram_mib,gfx_ms,start_pids,end_pids,seconds
+luma-compositor,empty,1,core,82.37,0.0,0.0,86.19,0.0,17,17,15.01
+luma-compositor,empty,1,client,0.0,0.0,0.0,0.0,0.0,17,17,15.01
+luma-compositor,empty,1,session,103.22,0.0,0.0,86.19,0.0,17,17,15.01
+luma-compositor,empty,2,core,82.37,0.0,0.0,86.19,0.0,17,17,15.01
+luma-compositor,empty,2,client,0.0,0.0,0.0,0.0,0.0,17,17,15.01
+luma-compositor,empty,2,session,103.22,0.0,0.0,86.19,0.0,17,17,15.01
+luma-compositor,empty,3,core,82.38,0.0,0.0,86.19,1.62,17,17,15.01
+luma-compositor,empty,3,client,0.0,0.0,0.0,0.0,0.0,17,17,15.01
+luma-compositor,empty,3,session,103.23,0.0,0.0,86.19,1.62,17,17,15.01

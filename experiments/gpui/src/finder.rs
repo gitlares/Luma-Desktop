@@ -54,6 +54,8 @@ struct Finder {
     home: PathBuf,
     dir: PathBuf,
     items: Vec<Item>,
+    apps: Option<Vec<applications::Entry>>,
+    failed: bool,
     selected: usize,
     message: Option<&'static str>,
     preview: Option<String>,
@@ -89,6 +91,8 @@ pub fn run() {
                         home: home.clone(),
                         dir: home.clone(),
                         items: vec![],
+                        apps: None,
+                        failed: false,
                         selected: 0,
                         preview: None,
                         message: None,
@@ -107,6 +111,8 @@ impl Finder {
     fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.revision += 1;
         let revision = self.revision;
+        self.apps = None;
+        self.failed = false;
         self.dir = path.clone();
         self.preview = None;
         self.items.clear();
@@ -136,7 +142,89 @@ impl Finder {
         })
         .detach()
     }
+    fn applications(&mut self, cx: &mut Context<Self>) {
+        self.revision += 1;
+        let rev = self.revision;
+        self.items.clear();
+        self.preview = None;
+        self.selected = 0;
+        self.scroll = Default::default();
+        self.message = Some(&ui().loading);
+        self.apps = Some(vec![]);
+        self.failed = false;
+        cx.notify();
+        cx.spawn(async move |view, cx| {
+            let apps = cx
+                .background_executor()
+                .spawn(async { applications::installed() })
+                .await;
+            let _ = view.update(cx, |s, cx| {
+                if s.revision == rev {
+                    s.message = apps.is_empty().then_some(ui().no_results.as_str());
+                    s.apps = Some(apps);
+                    cx.notify();
+                }
+            });
+        })
+        .detach()
+    }
+    fn app_row(&self, index: usize, cx: &Context<Self>) -> Div {
+        let apps = self.apps.as_ref().unwrap();
+        let mut tiles = row().h(px(110.)).gap(px(5.));
+        for i in index * 5..(index * 5 + 5).min(apps.len()) {
+            let app = &apps[i];
+            let face = if let Some(path) = &app.icon {
+                div()
+                    .size(px(58.))
+                    .child(img(path.clone()).size_full().object_fit(ObjectFit::Contain))
+            } else {
+                dock::icon_for('A', 58.)
+            };
+            let selected = self.selected == i;
+            tiles = tiles.child(
+                div()
+                    .id(("app", i))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .w(px(119.))
+                    .h(px(105.))
+                    .rounded(px(11.))
+                    .gap(px(6.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(0xf5f6fa)))
+                    .child(face)
+                    .child(
+                        div()
+                            .px(px(5.))
+                            .max_w(px(117.))
+                            .max_h(px(32.))
+                            .overflow_hidden()
+                            .text_center()
+                            .line_height(px(16.))
+                            .rounded(px(5.))
+                            .text_size(px(13.))
+                            .when(selected, |s| s.bg(rgb(0x1075ea)).text_color(white()))
+                            .child(app.name.clone()),
+                    )
+                    .on_click(cx.listener(move |s, e: &ClickEvent, _, cx| {
+                        s.selected = i;
+                        s.failed = false;
+                        if e.click_count() == 2 {
+                            s.activate(cx)
+                        }
+                        cx.notify()
+                    })),
+            );
+        }
+        tiles
+    }
     fn up(&mut self, cx: &mut Context<Self>) {
+        if self.apps.is_some() {
+            self.open(self.home.clone(), cx);
+            return;
+        }
         if self.dir != self.home
             && let Some(parent) = self.dir.parent()
         {
@@ -144,6 +232,31 @@ impl Finder {
         }
     }
     fn activate(&mut self, cx: &mut Context<Self>) {
+        if let Some(apps) = &self.apps {
+            let Some(entry) = apps.get(self.selected) else {
+                return;
+            };
+            let path = entry.file.clone();
+            let revision = self.revision;
+            self.failed = false;
+            cx.spawn(async move |view, cx| {
+                let ok = cx
+                    .background_executor()
+                    .spawn(async move { applications::launch(path) })
+                    .await;
+                let _ = view.update(cx, |s, cx| {
+                    if revision == s.revision {
+                        s.failed = !ok;
+                        cx.notify()
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        if self.message.is_some() {
+            return;
+        }
         self.revision += 1;
         if self.preview.take().is_some() {
             cx.notify();
@@ -179,11 +292,31 @@ impl Finder {
         match (k.modifiers.platform, k.key.as_str()) {
             (true, "w" | "q") => w.remove_window(),
             (true, "up") => self.up(cx),
+            (true, "a") if k.modifiers.shift => self.applications(cx),
+            (false, "left" | "right" | "up" | "down") if self.apps.is_some() => {
+                let delta = match k.key.as_str() {
+                    "left" => -1,
+                    "right" => 1,
+                    "up" => -5,
+                    _ => 5,
+                };
+                let count = self.apps.as_ref().unwrap().len();
+                if let Some(i) = self
+                    .selected
+                    .checked_add_signed(delta)
+                    .filter(|&i| i < count)
+                {
+                    self.selected = i;
+                    self.scroll.scroll_to_item(i / 5, ScrollStrategy::Center);
+                    cx.notify()
+                }
+            }
+            (false, "escape") if self.apps.is_some() => self.up(cx),
             (true, "down" | "o") | (false, "enter") => self.activate(cx),
             (false, "space") if self.items.get(self.selected).is_some_and(|i| !i.folder) => {
                 self.activate(cx)
             }
-            (false, "escape") => {
+            (false, "escape") if self.preview.is_some() => {
                 self.revision += 1;
                 self.preview = None;
                 cx.notify()
@@ -238,7 +371,9 @@ impl Finder {
 }
 impl Render for Finder {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let title = if self.preview.is_some() {
+        let title = if self.apps.is_some() {
+            ui().applications.clone()
+        } else if self.preview.is_some() {
             self.items[self.selected].name.clone()
         } else if self.dir == self.home {
             ui().home.clone()
@@ -271,11 +406,18 @@ impl Render for Finder {
                     .h(px(35.))
                     .rounded(px(8.))
                     .cursor_pointer()
-                    .when(self.dir == self.home, |d| d.bg(rgb(0xdedeea)))
+                    .when(self.apps.is_none() && self.dir == self.home, |d| {
+                        d.bg(rgb(0xdedeea))
+                    })
                     .child(dock::icon_for('F', 23.))
                     .child(ui().home.as_str())
                     .on_click(cx.listener(|s, _, _, cx| s.open(s.home.clone(), cx))),
             );
+        let side=side.child(row().id("applications").mx(px(10.)).px(px(9.)).gap(px(8.)).h(px(35.)).rounded(px(8.)).cursor_pointer()
+            .when(self.apps.is_some(),|d|d.bg(rgb(0xdedeea)))
+            .child(svg().data(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9" rx="3"/><rect x="13" y="2" width="9" height="9" rx="3"/><rect x="2" y="13" width="9" height="9" rx="3"/><rect x="13" y="13" width="9" height="9" rx="3"/></svg>"# as &[u8]).size(px(22.)).text_color(rgb(0x147ef5)))
+            .child(ui().applications.as_str()).on_click(cx.listener(|s,_,_,cx|s.applications(cx))));
+        let selected = self.apps.as_ref().and_then(|apps| apps.get(self.selected));
         let header = row()
             .h(px(56.))
             .px(px(16.))
@@ -297,6 +439,16 @@ impl Render for Finder {
                     })),
             )
             .child(strong().flex_1().truncate().child(title))
+            .when_some(selected, |d, a| {
+                d.child(
+                    div()
+                        .max_w(px(348.))
+                        .truncate()
+                        .text_color(rgb(MUTED))
+                        .text_size(px(13.))
+                        .child(a.name.clone()),
+                )
+            })
             .when(
                 self.items.get(self.selected).is_some_and(|i| !i.folder),
                 |d| {
@@ -330,6 +482,19 @@ impl Render for Finder {
             )
         } else if let Some(msg) = self.message {
             pane = pane.child(div().p(px(20.)).text_color(rgb(MUTED)).child(msg))
+        } else if let Some(apps) = &self.apps {
+            pane = pane.child(
+                uniform_list(
+                    "applications-grid",
+                    apps.len().div_ceil(5),
+                    cx.processor(|s, range: std::ops::Range<usize>, _, cx| {
+                        range.map(|i| s.app_row(i, cx)).collect()
+                    }),
+                )
+                .track_scroll(&self.scroll)
+                .mx(px(15.))
+                .flex_1(),
+            );
         } else {
             pane = pane.child(
                 uniform_list(
@@ -358,7 +523,13 @@ impl Render for Finder {
                         .p(px(10.))
                         .text_size(px(12.))
                         .text_color(rgb(MUTED))
-                        .child(ui().space_preview.as_str()),
+                        .child(if self.failed {
+                            ui().launch_failed.as_str()
+                        } else if self.apps.is_some() {
+                            ui().open_application.as_str()
+                        } else {
+                            ui().space_preview.as_str()
+                        }),
                 ),
             )
     }

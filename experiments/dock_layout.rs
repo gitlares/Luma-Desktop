@@ -1,5 +1,7 @@
 //! Shared logical geometry for the shell layer, input region and glass.
-pub const HEADROOM: i32 = 64;
+pub const HEADROOM: i32 = 106;
+pub const SIDE_LABEL: i32 = 130;
+pub const PAD: i32 = 50;
 pub const GUTTER: i32 = 18;
 pub const RADIUS: f32 = 26.;
 pub const PINS: [(char, &str); 5] = [
@@ -11,8 +13,57 @@ pub const PINS: [(char, &str); 5] = [
 ];
 
 pub fn width(icon: i32) -> i32 {
-    (icon + 12) * PINS.len() as i32 + 8
+    (icon + 12) * PINS.len() as i32 + 8 + PAD * 2
 }
 pub fn height(icon: i32) -> i32 {
     icon + 20 + HEADROOM + GUTTER
+}
+
+/// Shared bounds for the frosted shelf and pointer targets, in layer coordinates.
+pub fn shelf(name: &str, w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
+    let vertical = name.contains("left") || name.contains("right");
+    let (long, deep) = if vertical { (h, w) } else { (w, h) };
+    let extra = if vertical { SIDE_LABEL } else { 0 };
+    let icon = (long - 2 * PAD - 8) / (PINS.len() as i32) - 12;
+    if !(32..=72).contains(&icon) || width(icon) != long || height(icon) + extra != deep {
+        return None;
+    }
+    Some(if vertical {
+        (
+            if name.contains("left") {
+                GUTTER
+            } else {
+                HEADROOM + SIDE_LABEL
+            },
+            PAD,
+            icon + 20,
+            long - PAD * 2,
+        )
+    } else {
+        (PAD, HEADROOM, long - PAD * 2, icon + 20)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn geometry() {
+        for n in 32..=72 {
+            let (w, h) = (width(n), height(n));
+            assert_eq!(
+                shelf("luma-dock", w, h),
+                Some((PAD, HEADROOM, w - 2 * PAD, n + 20))
+            );
+            assert_eq!(
+                shelf("luma-dock-left", h + SIDE_LABEL, w),
+                Some((GUTTER, PAD, n + 20, w - 2 * PAD))
+            );
+            assert_eq!(
+                shelf("luma-dock-right", h + SIDE_LABEL, w),
+                Some((HEADROOM + SIDE_LABEL, PAD, n + 20, w - 2 * PAD))
+            );
+        }
+        assert_eq!(shelf("luma-dock", 13, 15), None);
+    }
 }

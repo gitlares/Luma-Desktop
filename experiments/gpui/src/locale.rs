@@ -27,9 +27,6 @@ pub struct Messages {
     pub date: String,
     pub day: String,
     pub dock_size: String,
-    pub small: String,
-    pub large: String,
-    pub normal: String,
     pub no_results: String,
     pub clock: String,
     pub failed: String,
@@ -52,6 +49,18 @@ pub struct Messages {
     pub fullscreen: String,
     pub calculator: String,
     pub terminal: String,
+    pub applications: String,
+    pub open_application: String,
+    pub launch_failed: String,
+    pub magnify: String,
+    pub autohide: String,
+    pub indicators: String,
+    pub bounce: String,
+    pub peak: String,
+    pub placement: String,
+    pub left_edge: String,
+    pub bottom_edge: String,
+    pub right_edge: String,
     pub nearby: String,
     pub wifi_none: String,
     pub join: String,
@@ -107,15 +116,16 @@ fn select(locale: &str) -> &'static str {
     }
 }
 
+pub fn language() -> &'static str {
+    let name = ["LUMA_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|key| std::env::var(key).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_default();
+    if select(&name) == ES { "es" } else { "en" }
+}
 pub fn ui() -> &'static Messages {
     static CATALOG: OnceLock<Messages> = OnceLock::new();
-    CATALOG.get_or_init(|| {
-        let name = ["LUMA_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
-            .iter()
-            .find_map(|key| std::env::var(key).ok().filter(|v| !v.is_empty()))
-            .unwrap_or_default();
-        toml::from_str(select(&name)).expect("invalid bundled translation")
-    })
+    CATALOG.get_or_init(|| toml::from_str(select(language())).expect("invalid bundled translation"))
 }
 
 #[test]

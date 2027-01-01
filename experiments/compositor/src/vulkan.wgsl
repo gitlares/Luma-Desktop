@@ -89,7 +89,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     if (!inside(p,scene.damage)) { return; }
     var rgb = behind(p);
     if (inside(p,scene.dock)) {
-        rgb = lens(rgb,p,scene.dock + vec4i(0,scene.cursor.z,0,-scene.cursor.z-scene.cursor.w),f32(scene.stride.w));
+        rgb = lens(rgb,p,scene.dock + vec4i(50,scene.cursor.z,-100,-scene.cursor.z-scene.cursor.w),f32(scene.stride.w));
         rgb = over(rgb,dock[index(p,scene.dock,scene.stride.y)],scene.stride.y,8);
     }
     if (inside(p,scene.panel)) {

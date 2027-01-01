@@ -34,3 +34,15 @@ The original Luma core consumed about 49% less proportional RAM at startup in th
 The first [network build](../experiments/compositor/measurements/desktop/finalnet/) measured 80.96 MiB for the core at startup. After fixing the high-density lens source, the [second build](../experiments/compositor/measurements/desktop/hidpiready/) measured 80.71 MiB at startup, 68.78 + 33.46 MiB with Notes and 0.200% core CPU during sidebar changes. The private session scope measured 101.56 MiB at startup, 122.89 MiB with Notes and 122.99 MiB, 0.599% CPU and 58.14 graphics ms in the motion window. Session VRAM remained at 85.19 and 115.17 MiB. The changes are within the variation between launches. These runs use updated binaries and the same workload. Finder and Settings are closed during sampling.
 
 The compact GPUI build took 54.5 s on a warm cache. The executable grew from 26,144,912 to 26,404,560 bytes. The compositor grew from 5,199,832 to 5,252,848 bytes. Both use unchanged dependency manifests. The final executables have SHA-256 prefixes 1d88d0122702 (compositor) and 2e648a56db41 (GPUI). Linux ARM64 dependency trees resolved offline. Cross-compilation and hardware verification are outstanding.
+
+## Dock and typography
+
+The [dock2 run](../experiments/compositor/measurements/desktop/dockready/) used the same HDMI workload as hidpi1. The executable SHA-256 prefixes are b9916cf7495a for the compositor (5,244,304 bytes) and 50ac108256ae for compact GPUI (26,534,952 bytes). The warm compact build took about 56 seconds. Dependency manifests stayed unchanged.
+
+| Scene | Core PSS MiB | Notes PSS MiB | Session PSS MiB | Core CPU % | Session CPU % | Core VRAM MiB | Session VRAM MiB | Session graphics ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Empty | 82.37 | 0 | 103.22 | 0 | 0 | 86.19 | 86.19 | 0 |
+| Notes | 69.86 | 37.41 | 127.91 | 0 | 0.067 | 95.03 | 116.17 | 0 |
+| Sidebar | 69.89 | 37.51 | 128.04 | 0.200 | 0.599 | 95.03 | 116.17 | 58.50 |
+
+Session PSS increased by 1.66 MiB at startup and 5.02 MiB with Notes versus hidpi1. The Notes process mapped several unused Inter Display styles. Check which pages can be avoided while keeping identical text. Core graphics time during sidebar changes was 12.72 ms per ten seconds. This workload does not measure Dock animation or Finder browsing. The original GNOME run used the previous Notes executable.

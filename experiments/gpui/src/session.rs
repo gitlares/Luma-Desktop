@@ -88,6 +88,8 @@ impl Desk {
             return;
         }
         match msg {
+            "dock-show" => self.dock_visible = true,
+            "dock-hide" => self.dock_visible = false,
             "glass-on" => self.glass = true,
             "glass-off" => self.glass = false,
             "dismiss" => self.menu = None,

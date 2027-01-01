@@ -36,18 +36,7 @@ fn icon_key(entry: &str) -> Option<&str> {
 
 // Only read metadata for the pinned applications. Never execute desktop entry text.
 fn installed(id: &str) -> Option<PathBuf> {
-    let mut roots = Vec::new();
-    if let Some(home) = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))
-    {
-        roots.push(home);
-    }
-    let dirs = std::env::var_os("XDG_DATA_DIRS")
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    roots.extend(std::env::split_paths(&dirs).filter(|p| p.is_absolute()));
+    let roots = applications::roots();
     let file = roots
         .iter()
         .map(|r| r.join(format!("applications/{id}.desktop")))
@@ -57,6 +46,12 @@ fn installed(id: &str) -> Option<PathBuf> {
     }
     let entry = std::fs::read_to_string(file).ok()?;
     let key = icon_key(&entry)?;
+    resolve_icon(&roots, key)
+}
+pub fn resolve_icon(roots: &[PathBuf], key: &str) -> Option<PathBuf> {
+    if key.is_empty() {
+        return None;
+    }
     let path = Path::new(key);
     if path.is_absolute() {
         return path.is_file().then(|| path.to_owned());
@@ -64,12 +59,20 @@ fn installed(id: &str) -> Option<PathBuf> {
     if key.contains('/') {
         return None;
     }
-    for dir in &roots {
-        for size in ["scalable", "256x256", "128x128", "96x96", "64x64", "48x48"] {
-            let ext = if size == "scalable" { "svg" } else { "png" };
-            let p = dir.join(format!("icons/hicolor/{size}/apps/{key}.{ext}"));
-            if p.is_file() {
-                return Some(p);
+    for dir in roots {
+        for theme in ["hicolor", "Yaru", "Adwaita"] {
+            let base = dir.join("icons").join(theme);
+            if !base.is_dir() {
+                continue;
+            }
+            for size in [
+                "128x128", "96x96", "64x64", "256x256", "scalable", "48x48", "32x32",
+            ] {
+                let ext = if size == "scalable" { "svg" } else { "png" };
+                let file = base.join(size).join("apps").join(format!("{key}.{ext}"));
+                if file.is_file() {
+                    return Some(file);
+                }
             }
         }
         for ext in ["png", "svg"] {
@@ -150,6 +153,9 @@ pub struct Dock {
     launch: Option<(usize, Instant)>,
     levels: [f32; COUNT],
     last: Instant,
+    layout: (settings::Edge, bool, i32),
+    slide: f32,
+    step: f32,
 }
 fn weight(i: usize, hover: Option<usize>) -> f32 {
     match hover.map(|h| i.abs_diff(h)) {
@@ -160,15 +166,44 @@ fn weight(i: usize, hover: Option<usize>) -> f32 {
 }
 
 impl Dock {
+    fn anchor(edge: settings::Edge, auto: bool) -> (&'static str, Anchor) {
+        use settings::Edge::*;
+        match (edge, auto) {
+            (Bottom, false) => ("luma-dock", Anchor::BOTTOM),
+            (Bottom, true) => ("luma-dock-auto", Anchor::BOTTOM),
+            (Left, false) => ("luma-dock-left", Anchor::LEFT),
+            (Left, true) => ("luma-dock-left-auto", Anchor::LEFT),
+            (Right, false) => ("luma-dock-right", Anchor::RIGHT),
+            (Right, true) => ("luma-dock-right-auto", Anchor::RIGHT),
+        }
+    }
+    fn dimensions(edge: settings::Edge, n: i32) -> (i32, i32) {
+        if edge == settings::Edge::Bottom {
+            (width(n), height(n))
+        } else {
+            (height(n) + SIDE_LABEL, width(n))
+        }
+    }
+    pub fn open(desk: Entity<Desk>, cx: &mut App) {
+        let p = &desk.read(cx).prefs;
+        let n = p.pixels() as i32;
+        let (name, anchor) = Self::anchor(p.edge, p.autohide);
+        let (w, h) = Self::dimensions(p.edge, n);
+        let mut options = layer(name, anchor, w as f32, h as f32);
+        if let WindowKind::LayerShell(ref mut l) = options.kind {
+            l.exclusive_zone = Some(px(if p.autohide {
+                0.
+            } else {
+                (height(n) - HEADROOM) as f32
+            }));
+        }
+        cx.open_window(options, move |_, cx| cx.new(|cx| Dock::new(desk, cx)))
+            .detach_and_log_err(cx);
+    }
     pub fn new(desk: Entity<Desk>, cx: &mut Context<Self>) -> Self {
-        let appearance = |d: &Desk| {
-            (
-                d.prefs.pixels(),
-                d.glass,
-                d.prefs.reduce_motion,
-                d.opened.clone(),
-            )
-        };
+        let p = &desk.read(cx).prefs;
+        let layout = (p.edge, p.autohide, p.pixels() as i32);
+        let appearance = |d: &Desk| (d.prefs.clone(), d.glass, d.dock_visible, d.opened.clone());
         let mut last = appearance(desk.read(cx));
         cx.observe(&desk, move |_, desk, cx| {
             let next = appearance(desk.read(cx));
@@ -184,6 +219,9 @@ impl Dock {
             launch: None,
             levels: [0.; COUNT],
             last: Instant::now(),
+            layout,
+            slide: if layout.1 { 0. } else { 1. },
+            step: 1.,
         }
     }
 
@@ -199,6 +237,7 @@ impl Dock {
             .as_secs_f32()
             .clamp(0.001, 0.032);
         self.last = now;
+        self.step = 1. - (-dt * 20.).exp();
         let mut moving = false;
         for (i, level) in self.levels.iter_mut().enumerate() {
             let target = weight(i, self.hover);
@@ -211,9 +250,13 @@ impl Dock {
         }
         let mut lift = [0.; COUNT];
         if let Some((i, start)) = self.launch {
-            let t = now.duration_since(start).as_secs_f32() / 0.38;
+            let t = now.duration_since(start).as_secs_f32() / 0.56;
             if t < 1. {
-                lift[i] = 14. * (t * std::f32::consts::PI).sin();
+                lift[i] = if t < 0.62 {
+                    21. * (t / 0.62 * std::f32::consts::PI).sin()
+                } else {
+                    6. * ((t - 0.62) / 0.38 * std::f32::consts::PI).sin()
+                };
                 moving = true;
             } else {
                 self.launch = None;
@@ -228,51 +271,126 @@ impl Dock {
 
 impl Render for Dock {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // GPUI may replay the last pointer position after an animation frame.
-        // A Wayland leave invalidates that position even without a final motion.
-        if !window.is_window_hovered() {
-            self.hover = None;
-        }
-        let lift = self.animate(self.desk.read(cx).prefs.reduce_motion, window);
+        use settings::Edge;
         let desk = self.desk.read(cx);
         let n = desk.prefs.pixels();
-        let w = width(n as i32) as f32;
-        let bounds = size(px(w), px(height(n as i32) as f32));
-        if window.viewport_size() != bounds {
-            window.resize(bounds);
+        let edge = desk.prefs.edge;
+        let auto = desk.prefs.autohide;
+        if self.layout != (edge, auto, n as i32) {
+            let entity = self.desk.clone();
+            cx.defer(move |cx| Self::open(entity, cx));
+            window.remove_window();
+            return base();
         }
-        let mut stage = base().relative().child(
-            div()
-                .absolute()
-                .top(px(HEADROOM as f32))
-                .w_full()
-                .h(px(n + 20.))
-                .rounded(px(RADIUS))
-                .bg(rgba(if desk.glass { 0xfaf6ff30 } else { 0xfaf6ffb8 }))
-                .border_1()
-                .border_color(rgba(0xffffffbb))
-                .shadow_md(),
-        );
-        let mut targets = row().absolute().top(px(HEADROOM as f32)).left(px(4.));
+        let vertical = edge != Edge::Bottom;
+        let visible = !auto || desk.dock_visible;
+        let reduced = desk.prefs.reduce_motion;
+        let peak = if desk.prefs.magnify {
+            desk.prefs.peak.clamp(n as u8, 96) as f32
+        } else {
+            n
+        };
+        if !window.is_window_hovered() || !visible {
+            self.hover = None
+        }
+        let lift = self.animate(reduced, window);
+        let desk = self.desk.read(cx);
+        let goal = if visible { 1. } else { 0. };
+        if reduced || (self.slide - goal).abs() < 0.01 {
+            self.slide = goal
+        } else {
+            self.slide += (goal - self.slide) * self.step;
+            window.request_animation_frame();
+        }
+        if self.slide == 0. {
+            return base();
+        }
+        let (w, h) = Self::dimensions(edge, n as i32);
+        let (x, y, sw, sh) = shelf(Self::anchor(edge, auto).0, w, h).unwrap();
+        let shift = (1. - self.slide) * (n + 20. + GUTTER as f32);
+        let x = x as f32
+            + if vertical {
+                if edge == Edge::Left { -shift } else { shift }
+            } else {
+                0.
+            };
+        let y = y as f32 + if vertical { 0. } else { shift };
+        let extra = self.levels.map(|z| ((peak - n) * z).round());
+        let expansion = (extra.iter().sum::<f32>() * 0.5).min(PAD as f32);
+        let (ex, ey) = if vertical {
+            (0., expansion)
+        } else {
+            (expansion, 0.)
+        };
+        let tile = div()
+            .absolute()
+            .left(px(x - ex))
+            .top(px(y - ey))
+            .w(px(sw as f32 + 2. * ex))
+            .h(px(sh as f32 + 2. * ey))
+            .rounded(px(RADIUS))
+            .bg(rgba(if desk.glass && self.slide == 1. {
+                if expansion > 0. {
+                    0xfaf6ff52
+                } else {
+                    0xfaf6ff24
+                }
+            } else {
+                0xfaf6ffb8
+            }))
+            .border_1()
+            .border_color(rgba(0xffffffbb))
+            .shadow_md();
+        let mut stage = base().relative().child(tile);
+        let mut targets = div()
+            .flex()
+            .absolute()
+            .top(px(y + if vertical { 4. } else { 0. }))
+            .left(px(x + if vertical { 0. } else { 4. }))
+            .when(vertical, |s| s.flex_col())
+            .when(!vertical, |s| s.flex_row());
+
+        let mut displacement = -extra.iter().sum::<f32>() * 0.5;
+        let mut hover_center = 0.;
         for (i, (code, _)) in PINS.into_iter().enumerate() {
             let active = desk.opened.contains(code);
-            let center = 10. + n * 0.5 + i as f32 * (n + 12.);
-            let zoom = self.levels[i];
-            let size = n + (n * 0.31 * zoom).round();
-            let bottom = GUTTER as f32 + 10.;
+            let center = 10. + n * 0.5 + i as f32 * (n + 12.) + displacement + extra[i] * 0.5;
+            if self.hover == Some(i) {
+                hover_center = center;
+            }
+            displacement += extra[i];
+            let size = n + extra[i];
+            let offset = lift[i] + (self.levels[i] * 3.).round();
+            let along = center - size * 0.5;
+            let cross = if edge == Edge::Left {
+                10. + offset
+            } else {
+                n + 10. - offset - size
+            };
+            let (dx, dy) = if vertical {
+                (cross, along)
+            } else {
+                (along, cross)
+            };
             stage = stage.child(
                 div()
                     .absolute()
-                    .left(px(center - size * 0.5))
-                    .bottom(px(bottom + lift[i] + (zoom * 3.).round()))
+                    .left(px(x + dx))
+                    .top(px(y + dy))
                     .child(icon_for(code, size)),
             );
-            if active {
+            if active && desk.prefs.indicators {
+                let edge_pos = if edge == Edge::Left { 5.5 } else { n + 14.5 };
+                let (dx, dy) = if vertical {
+                    (edge_pos, center)
+                } else {
+                    (center, edge_pos)
+                };
                 stage = stage.child(
                     div()
                         .absolute()
-                        .bottom(px(GUTTER as f32 + 3.))
-                        .left(px(center - 2.5))
+                        .left(px(x + dx - 2.5))
+                        .top(px(y + dy - 2.5))
                         .size(px(5.))
                         .rounded_full()
                         .bg(rgb(0x231e37))
@@ -280,21 +398,22 @@ impl Render for Dock {
                         .border_color(rgba(0xffffffdd)),
                 );
             }
+            let bounce = desk.prefs.bounce;
             targets = targets.child(
                 div()
                     .id(i)
-                    .w(px(n + 12.))
-                    .h(px(n + 20.))
+                    .w(px(if vertical { n + 20. } else { n + 12. }))
+                    .h(px(if vertical { n + 12. } else { n + 20. }))
                     .cursor_pointer()
-                    .on_mouse_move(cx.listener(move |s, _, window, cx| {
-                        if window.is_window_hovered() && s.hover != Some(i) {
+                    .on_mouse_move(cx.listener(move |s, _, w, cx| {
+                        if w.is_window_hovered() && s.hover != Some(i) {
                             s.hover = Some(i);
-                            cx.notify();
+                            cx.notify()
                         }
                     }))
                     .on_click(cx.listener(move |s, _, _, cx| {
-                        if !active {
-                            s.launch = Some((i, Instant::now()));
+                        if !active && bounce {
+                            s.launch = Some((i, Instant::now()))
                         }
                         let action = match code {
                             'F' => Action::Finder,
@@ -304,35 +423,36 @@ impl Render for Dock {
                             _ => Action::Settings,
                         };
                         s.desk.update(cx, |d, cx| d.action(action, cx));
-                        cx.notify();
+                        cx.notify()
                     })),
             );
         }
         if let Some(i) = self.hover {
-            let x = (10. + n * 0.5 + i as f32 * (n + 12.) - 70.).clamp(0., w - 140.);
-            stage = stage.child(
-                row()
-                    .absolute()
-                    .top(px(1.))
-                    .left(px(x))
-                    .w(px(140.))
-                    .justify_center()
-                    .child(
-                        div()
-                            .px(px(9.))
-                            .py(px(4.))
-                            .text_size(px(13.))
-                            .rounded(px(8.))
-                            .bg(rgba(0xfffcfff2))
-                            .shadow_sm()
-                            .child(label(PINS[i].0)),
-                    ),
-            );
+            let along = PAD as f32 + hover_center;
+            let extent = n + extra[i] + lift[i] + 24.;
+            let label = div()
+                .px(px(9.))
+                .py(px(4.))
+                .text_size(px(13.))
+                .rounded(px(8.))
+                .bg(rgba(0xfffcfff2))
+                .shadow_sm()
+                .child(label(PINS[i].0));
+            let slot = row().absolute();
+            let slot = match edge {
+                Edge::Bottom => slot
+                    .left(px((along - 72.).clamp(0., w as f32 - 144.)))
+                    .top(px((HEADROOM as f32 - extra[i] - lift[i] - 34.).max(0.)))
+                    .w(px(144.))
+                    .justify_center(),
+                Edge::Left => slot.left(px(x + extent)).top(px(along - 14.)),
+                Edge::Right => slot.right(px(extent + GUTTER as f32)).top(px(along - 14.)),
+            };
+            stage = stage.child(slot.child(label))
         }
         stage.child(targets)
     }
 }
-
 #[::core::prelude::v1::test]
 fn icon_is_scoped_to_main_entry() {
     assert_eq!(

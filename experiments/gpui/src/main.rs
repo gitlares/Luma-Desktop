@@ -1,5 +1,6 @@
 mod dock;
 use dock::Dock;
+mod applications;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 mod finder;
@@ -120,21 +121,7 @@ fn main() {
             },
         )
         .detach_and_log_err(cx);
-        let dock = desk.clone();
-        let n = dock.read(cx).prefs.pixels() as i32;
-        let mut options = layer(
-            "luma-dock",
-            Anchor::BOTTOM,
-            dock_layout::width(n) as f32,
-            dock_layout::height(n) as f32,
-        );
-        if let WindowKind::LayerShell(ref mut layer) = options.kind {
-            // Tooltip space is temporary and should not reduce the work area.
-            layer.exclusive_zone =
-                Some(px((dock_layout::height(n) - dock_layout::HEADROOM) as f32));
-        }
-        cx.open_window(options, move |_, cx| cx.new(|cx| Dock::new(dock, cx)))
-            .detach_and_log_err(cx);
+        Dock::open(desk.clone(), cx);
         if role == Role::Combined && !shell_only {
             open_notes(desk, cx);
         }
@@ -205,14 +192,15 @@ fn base() -> Div {
     div()
         .font_family("Inter")
         .text_color(rgb(INK))
-        .text_size(px(16.))
+        .text_size(px(15.))
+        .line_height(px(21.))
         .size_full()
 }
 fn row() -> Div {
     div().flex().flex_row().items_center()
 }
 fn strong() -> Div {
-    div().font_weight(FontWeight::BOLD)
+    div().font_weight(FontWeight::SEMIBOLD)
 }
 fn icon(data: &'static [u8], n: f32) -> impl IntoElement {
     svg().data(data).size(px(n)).text_color(rgb(INK))
@@ -253,6 +241,7 @@ struct Desk {
     app: String,
     opened: String,
     glass: bool,
+    dock_visible: bool,
     prefs: settings::Preferences,
     network: network::Network,
     cycle: Option<(usize, String)>,
@@ -282,6 +271,7 @@ impl Desk {
             app: String::new(),
             opened: String::new(),
             glass: false,
+            dock_visible: false,
             prefs: settings::Preferences::load(),
             network: network::Network::Unknown,
             cycle: None,
@@ -1001,15 +991,17 @@ impl Render for Notes {
                     .py(px(33.))
                     .child(
                         strong()
-                            .text_size(px(30.))
+                            .font_family("Inter Display")
+                            .text_size(px(28.))
+                            .line_height(px(35.))
                             .mb(px(21.))
                             .child(note.title.clone()),
                     )
                     .child(
                         div()
                             .when(d.selected, |el| el.bg(rgb(0xc9dcff)))
-                            .line_height(px(26.))
-                            .text_size(px(18.))
+                            .line_height(px(25.))
+                            .text_size(px(17.))
                             .child(format!("{}{}", note.body, if d.active { "│" } else { "" })),
                     ),
             )

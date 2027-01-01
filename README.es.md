@@ -17,7 +17,7 @@
 
 Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
-![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/a0e4296/desktop-hdmi.png)
+![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-dock/ab-dockready-notes.png)
 
 *Sesión física de Magnolia en inglés, por HDMI a 1920 × 1080, 75 Hz y escala del 100 %.* [Historial visual](docs/screenshots/README.md)
 
@@ -37,22 +37,28 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 |---|---|---|
 | Compositor | Rust y Smithay, selección automática de una pantalla, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y admitir más configuraciones de pantalla |
 | Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
-| Aplicaciones | Finder de lectura con vista rápida de texto, Terminal mediante Ptyxis y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
+| Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, Terminal mediante Ptyxis y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
 
 Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/es/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
 
 Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los servicios del sistema sin exigir un gestor de inicio concreto. La portabilidad a otros entornos está pendiente de validación.
 
+## Explora el escritorio
+
+- Abre **Finder → Aplicaciones** o pulsa **⌘⇧A** en Finder. Usa las flechas y pulsa Intro para abrir una aplicación. Finder consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
+- En **Ajustes del Sistema → Escritorio y Dock** puedes colocar el Dock a la izquierda, abajo o a la derecha. Ajusta el tamaño de los iconos y su ampliación o activa la ocultación automática.
+- Abre **Notas** para probar la nueva tipografía. El editor utiliza Inter de 17 px con un interlineado de 25 px a escala 1×.
+
 ## Vidrio y rendimiento
 
 En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todos los escritorios. La sesión física recuerda tu elección. La [guía de configuración](experiments/compositor/README.md) explica cómo añadir las tres imágenes opcionales.
 
-El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. Al mover Notas detrás del Dock, ambos efectos añadieron unos 0,13 ms de trabajo de GPU por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora usa su icono instalado. Finder y el acceso a Terminal usan iconos propios. Desde la barra puedes consultar redes Wi-Fi y Ethernet. Falta validar el cambio de red en el equipo.
+El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. En una versión anterior, al mover Notas detrás del Dock, ambos efectos añadieron unos 0,13 ms de trabajo de GPU por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora usa su icono instalado. Finder y el acceso a Terminal usan iconos propios. Desde la barra puedes consultar redes Wi-Fi y Ethernet. Falta validar el cambio de red en el equipo.
 
-Buscamos consumir menos memoria y CPU que GNOME sin perder calidad visual ni fluidez. En la [comparación física](docs/physical-desktops.md), el compositor y el panel de Luma usaron 81,47 MiB al arrancar y GNOME Shell usó 158,76 MiB. Luma necesitó más tiempo gráfico al alternar la barra lateral. Las sesiones incluyen servicios distintos.
+En Magnolia, el compositor y el panel actualizados usaron **82,37 MiB** de memoria proporcional al arrancar. GNOME Shell usó **158,76 MiB** en el mismo equipo. Al alternar la barra lateral de Notas, el núcleo de Luma usó menos CPU y más tiempo de GPU. Las sesiones ofrecen funciones y servicios distintos.
 
-**Mediciones de Luma.** En Magnolia, con el compositor habitual y la versión compacta de prueba de GPUI, medimos **85,62 MiB** al iniciar y **105,71 MiB** al abrir Notas. Con la versión de referencia medimos 90,44 y 116,55 MiB. Incluimos el compositor, el panel con el Dock y el lanzador o Notas. Medimos la memoria gráfica por separado. Consulta la [comparación física de GPUI, ash y wgpu](docs/renderer-lab.md) y las [pruebas anteriores](docs/development-log.md#physical-benchmark).
+Con Notas abierta, el consumo de la sesión de prueba aumentó 5,02 MiB frente a la versión anterior de Luma. Consulta la [comparación física con datos y limitaciones](docs/physical-desktops.md) y las [pruebas de renderizado](docs/renderer-lab.md).
 
 ## Probar Luma
 

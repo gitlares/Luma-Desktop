@@ -17,14 +17,35 @@ pub enum DockSize {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Preferences {
+    pub edge: Edge,
+    pub magnify: bool,
+    pub peak: u8,
+    pub autohide: bool,
+    pub bounce: bool,
+    pub indicators: bool,
+    pub custom_size: Option<u8>,
     pub dock: DockSize,
     pub date: bool,
     pub day: bool,
     pub reduce_motion: bool,
 }
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Debug)]
+pub enum Edge {
+    Left,
+    #[default]
+    Bottom,
+    Right,
+}
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            edge: Edge::Bottom,
+            magnify: true,
+            peak: 80,
+            autohide: false,
+            bounce: true,
+            indicators: true,
+            custom_size: None,
             dock: DockSize::Medium,
             date: true,
             day: true,
@@ -34,8 +55,11 @@ impl Default for Preferences {
 }
 impl Preferences {
     pub fn pixels(&self) -> f32 {
+        if let Some(size) = self.custom_size {
+            return size.clamp(32, 72) as f32;
+        }
         match self.dock {
-            DockSize::Small => 40.,
+            DockSize::Small => 35.,
             DockSize::Medium => 54.,
             DockSize::Large => 66.,
         }
@@ -71,6 +95,7 @@ pub(super) struct Settings {
     query: String,
     searching: bool,
     prefs: Preferences,
+    adjusting: Option<(bool, u8)>,
     failed: bool,
     net: network::Snapshot,
     pending: Option<network::Choice>,
@@ -106,6 +131,7 @@ pub fn run(network: bool) {
                         query: String::new(),
                         searching: false,
                         prefs: Preferences::load(),
+                        adjusting: None,
                         failed: false,
                         net: Default::default(),
                         pending: None,
@@ -477,6 +503,74 @@ impl Settings {
         }
         cx.notify();
     }
+    fn size_row(&self, peak: bool, cx: &Context<Self>) -> Div {
+        let title = if peak { &ui().peak } else { &ui().dock_size };
+        let n = self.prefs.pixels() as u8;
+        let (min, max, current) = if peak {
+            (n, 96, self.prefs.peak.clamp(n, 96))
+        } else {
+            (32, 72, n)
+        };
+        let current = self
+            .adjusting
+            .filter(|(p, _)| *p == peak)
+            .map(|(_, v)| v)
+            .unwrap_or(current);
+        let mut slider = row().gap(px(0.));
+        for step in 0..=32 {
+            let value = min + (((max - min) as usize * step + 16) / 32) as u8;
+            slider = slider.child(
+                div()
+                    .id((if peak { "peak" } else { "size" }, step))
+                    .cursor_pointer()
+                    .w(px(6.))
+                    .h(px(25.))
+                    .flex()
+                    .items_center()
+                    .child(div().h(px(5.)).w_full().bg(rgb(if value <= current {
+                        BLUE
+                    } else {
+                        0xdcdce5
+                    })))
+                    .when(
+                        step == ((current - min) as usize * 32 + (max - min) as usize / 2)
+                            / (max - min) as usize,
+                        |d| {
+                            d.relative().child(
+                                div()
+                                    .absolute()
+                                    .left(px(-6.))
+                                    .size(px(18.))
+                                    .rounded_full()
+                                    .bg(white())
+                                    .shadow_md()
+                                    .border_1()
+                                    .border_color(rgb(0xd9d9df)),
+                            )
+                        },
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |s, _, _, cx| {
+                            s.adjusting = Some((peak, value));
+                            cx.notify()
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(move |s, _, _, cx| {
+                        if s.adjusting.is_some_and(|(p, v)| p == peak && v != value) {
+                            s.adjusting = Some((peak, value));
+                            cx.notify()
+                        }
+                    })),
+            );
+        }
+        line(title).child(
+            row()
+                .gap(px(10.))
+                .child(slider)
+                .child(div().w(px(27.)).child(current.to_string())),
+        )
+    }
     fn toggle(
         &self,
         label: &'static str,
@@ -621,24 +715,27 @@ impl Render for Settings {
         if found {
             match self.page {
                 0 => {
-                    let mut sizes = row().p(px(3.)).bg(rgb(0xeaeaf0)).rounded(px(9.));
-                    for (i, label) in [&ui().small, &ui().normal, &ui().large]
-                        .into_iter()
-                        .enumerate()
+                    let mut positions = row().p(px(3.)).bg(rgb(0xeaeaf0)).rounded(px(9.));
+                    for (i, (edge, label)) in [
+                        (Edge::Left, &ui().left_edge),
+                        (Edge::Bottom, &ui().bottom_edge),
+                        (Edge::Right, &ui().right_edge),
+                    ]
+                    .into_iter()
+                    .enumerate()
                     {
-                        let size = [DockSize::Small, DockSize::Medium, DockSize::Large][i].clone();
-                        sizes = sizes.child(
+                        positions = positions.child(
                             div()
-                                .id(("size", i))
-                                .px(px(13.))
-                                .py(px(4.))
+                                .id(("position", i))
+                                .px(px(11.))
+                                .py(px(3.))
                                 .rounded(px(7.))
                                 .cursor_pointer()
-                                .when(self.prefs.dock == size, |s| s.bg(white()).shadow_sm())
+                                .when(self.prefs.edge == edge, |s| s.bg(white()).shadow_sm())
                                 .child(label.as_str())
-                                .on_click(cx.listener(move |s, _, _, cx| {
-                                    s.save(|p| p.dock = size.clone(), cx)
-                                })),
+                                .on_click(
+                                    cx.listener(move |s, _, _, cx| s.save(|p| p.edge = edge, cx)),
+                                ),
                         );
                     }
                     let n = self.prefs.pixels();
@@ -653,38 +750,49 @@ impl Render for Settings {
                     for (code, _) in dock_layout::PINS {
                         preview = preview.child(dock::icon_for(code, n));
                     }
-                    content = content
-                        .child(strong().mb(px(10.)).child("Dock"))
-                        .child(
-                            group()
-                                .child(
-                                    row()
-                                        .mt(px(15.))
-                                        .justify_center()
-                                        .w_full()
-                                        .h(px(105.))
-                                        .rounded(px(10.))
-                                        .bg(linear_gradient(
-                                            128.,
-                                            linear_color_stop(rgb(0x39367e), 0.),
-                                            linear_color_stop(rgb(0xd77abb), 1.),
-                                        ))
-                                        .child(preview),
-                                )
-                                .child(line(&ui().dock_size).child(sizes))
-                                .child(self.toggle(
-                                    &ui().reduce_motion,
-                                    |p| &mut p.reduce_motion,
-                                    cx,
-                                )),
-                        )
-                        .child(strong().mt(px(26.)).mb(px(10.)).child(ui().keys.as_str()))
-                        .child(
-                            group()
-                                .child(line(&ui().switch_desktops).child("⌃ ←   ⌃ →"))
-                                .child(div().h(px(1.)).bg(rgb(0xededf1)))
-                                .child(line(&ui().switch_apps).child("⌘ Tab")),
-                        );
+                    content = content.child(
+                        div()
+                            .id("dock-options")
+                            .overflow_y_scroll()
+                            .h(px(422.))
+                            .child(strong().mb(px(10.)).child("Dock"))
+                            .child(
+                                group()
+                                    .child(
+                                        row()
+                                            .mt(px(15.))
+                                            .justify_center()
+                                            .w_full()
+                                            .h(px(105.))
+                                            .rounded(px(10.))
+                                            .bg(linear_gradient(
+                                                128.,
+                                                linear_color_stop(rgb(0x39367e), 0.),
+                                                linear_color_stop(rgb(0xd77abb), 1.),
+                                            ))
+                                            .child(preview),
+                                    )
+                                    .child(self.size_row(false, cx))
+                                    .child(self.toggle(&ui().magnify, |p| &mut p.magnify, cx))
+                                    .when(self.prefs.magnify, |d| d.child(self.size_row(true, cx)))
+                                    .child(line(&ui().placement).child(positions))
+                                    .child(self.toggle(&ui().autohide, |p| &mut p.autohide, cx))
+                                    .child(self.toggle(&ui().bounce, |p| &mut p.bounce, cx))
+                                    .child(self.toggle(&ui().indicators, |p| &mut p.indicators, cx))
+                                    .child(self.toggle(
+                                        &ui().reduce_motion,
+                                        |p| &mut p.reduce_motion,
+                                        cx,
+                                    )),
+                            )
+                            .child(strong().mt(px(26.)).mb(px(10.)).child(ui().keys.as_str()))
+                            .child(
+                                group()
+                                    .child(line(&ui().switch_desktops).child("⌃ ←   ⌃ →"))
+                                    .child(div().h(px(1.)).bg(rgb(0xededf1)))
+                                    .child(line(&ui().switch_apps).child("⌘ Tab")),
+                            ),
+                    );
                 }
                 1 => {
                     content = content
@@ -705,6 +813,23 @@ impl Render for Settings {
         }
         base()
             .track_focus(&self.focus)
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|s, _, _, cx| {
+                    if let Some((peak, value)) = s.adjusting.take() {
+                        s.save(
+                            |p| {
+                                if peak {
+                                    p.peak = value
+                                } else {
+                                    p.custom_size = Some(value)
+                                }
+                            },
+                            cx,
+                        )
+                    }
+                }),
+            )
             .on_key_down(cx.listener(Self::key))
             .text_size(px(15.))
             .flex()

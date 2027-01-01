@@ -21,7 +21,9 @@ void main() {
     if (d > 0.5) discard;
     vec2 normal = sign(p) * max(q, 0.0) / max(length(max(q, 0.0)), 0.001);
     float rim = smoothstep(-10.0, 0.0, d);
-    vec2 uv = v_coords - normal * (rim * 6.0) / extent;
+    // Refract the perimeter while keeping the center legible.
+    float bevel = rim * rim;
+    vec2 uv = v_coords - normal * (rim * 3.5 + bevel * 5.0) / extent;
     vec2 dx = vec2(3.2, 1.4) / extent;
     vec2 dy = vec2(-1.4, 3.2) / extent;
     vec3 c = 0.2 * texture2D(tex, uv).rgb;
@@ -30,7 +32,11 @@ void main() {
               + texture2D(tex, uv + dx + dy).rgb + texture2D(tex, uv - dx - dy).rgb
               + texture2D(tex, uv + dx - dy).rgb + texture2D(tex, uv - dx + dy).rgb);
     float glint = max(0.0, dot(normal, vec2(-0.52, -0.85)));
-    c = mix(c, vec3(0.96, 0.98, 1.0), 0.08 + 0.13 * (1.0 - v_coords.y) + rim * (0.12 + 0.42 * glint));
+    float edge = smoothstep(-2.2, -0.4, d);
+    float light = 0.07 + 0.13 * (1.0 - v_coords.y);
+    float highlight = edge * (0.19 + 0.43 * glint) + bevel * 0.11;
+    c = mix(c, vec3(0.96, 0.98, 1.0), light + highlight);
+    c *= 1.0 - 0.08 * (rim - edge) * (1.0 - glint);
     float a = alpha * (1.0 - smoothstep(-0.5, 0.5, d));
     gl_FragColor = vec4(c * a, a);
 }

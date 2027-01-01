@@ -219,11 +219,7 @@ impl Frame {
             }
         }
         let [_, _, w, h] = layers[1].rect;
-        if w != 0
-            && ![40, 54, 66]
-                .iter()
-                .any(|&n| dock_layout::width(n) == w && dock_layout::height(n) == h)
-        {
+        if w != 0 && !(32..=72).any(|n| dock_layout::width(n) == w && dock_layout::height(n) == h) {
             return Err("Unexpected Dock dimensions".into());
         }
         for w in app.current.space.elements() {

@@ -32,6 +32,7 @@ pub(super) struct Desktops {
     pub grab: Option<PopupGrab<App>>,
     pub last_press: Option<Serial>,
     pub panel_menu: bool,
+    pub dock_visible: bool,
 }
 impl Default for Desktops {
     fn default() -> Self {
@@ -41,6 +42,7 @@ impl Default for Desktops {
             grab: None,
             last_press: None,
             panel_menu: false,
+            dock_visible: false,
         }
     }
 }
