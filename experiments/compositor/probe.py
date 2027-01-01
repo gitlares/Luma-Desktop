@@ -154,7 +154,7 @@ if sys.argv[1:] == ["--applications"]:
 if sys.argv[1:] == ["--finder"]:
     # Run with an isolated empty home containing only Documents/Example.txt.
     assert (w,h)==(1920,1080)
-    click(828,1025)
+    click(795,1025)
     time.sleep(1)
     move(10,10)
     def pane(name):
@@ -182,6 +182,88 @@ if sys.argv[1:] == ["--network"]:
     after=screen("network")
     assert before[200*w*4:-200*w*4]!=after[200*w*4:-200*w*4]
     print("Network page opened in existing Settings window")
+    s.close()
+    sys.exit(0)
+
+if sys.argv[1:] == ["--launcher"]:
+    # Use a uniquely named, harmless desktop entry inside the disposable preview.
+    from pathlib import Path
+    rt = Path(os.environ["XDG_RUNTIME_DIR"])
+    assert (w,h) == (1920,1080) and (rt / "config").is_dir()
+    apps = rt / "data/applications"
+    apps.mkdir(exist_ok=True)
+    marker = rt / "launcher-ok"
+    assert not marker.exists()
+    entry = apps / "org.luma.TestLaunch.desktop"
+    with entry.open("x") as f:
+        print("[Desktop Entry]", "Type=Application", "Name=LumaTestLaunch", "Categories=Development;",
+              f"Exec=/usr/bin/touch {marker}", sep=chr(10), file=f)
+
+    def body(label):
+        move(200,200)
+        data = screen(label)
+        return b"".join(data[(w*y+600)*4:(w*y+1260)*4] for y in range(255,760))
+    def type_text(text):
+        for c in text:
+            chord(ord(c))
+
+    cmd = {"mac": 0xffeb, "pc": 0xffe9}[os.environ.get("LUMA_KEYBOARD", "mac")]
+    initial = body("notes")
+    click(861,1025)
+    time.sleep(1.5)
+    grid = body("apps")
+    assert grid != initial
+    chord(0xff53)
+    assert body("next") != grid
+    chord(0xff09)
+    assert body("development") != grid
+    chord(0xff1b)
+    assert body("dismissed") == initial
+    chord(cmd,32)
+    time.sleep(1)
+    small = body("compact")
+    assert small != initial and small != grid
+    chord(cmd,ord("1"))
+    time.sleep(.5)
+    expanded = body("expanded")
+    assert expanded != small
+    click(1350,278)
+    assert body("folded") == small
+    click(1201,278)
+    assert body("reopened") == expanded
+    type_text("sys")
+    assert body("filtered") != grid
+    chord(cmd,ord("a"))
+    type_text("lumatestlaunch")
+    body("fixture")
+    assert not marker.exists()
+    chord(0xff0d)
+    for _ in range(30):
+        if marker.is_file():
+            break
+        time.sleep(.1)
+    assert marker.is_file(), "GIO did not activate the test entry"
+    assert body("returned") == initial
+    entry.unlink()
+    marker.unlink()
+    # Verify the English native match separately from external GIO launchers.
+    assert not (rt / "luma-settings").exists()
+    chord(cmd,32)
+    time.sleep(1)
+    type_text("sys")
+    chord(0xff0d)
+    for _ in range(30):
+        if (rt / "luma-settings").is_socket():
+            break
+        time.sleep(.1)
+    assert (rt / "luma-settings").is_socket(), "Expected System Settings"
+    assert body("settings") != initial
+    chord(cmd,ord("w"))
+    assert body("after-settings") == initial
+    chord(cmd,ord("n"))
+    chord(ord("z"))
+    assert body("editing") != initial, "Notes did not regain keyboard focus"
+    print("Dock, categories, search, GIO, native activation and Notes focus verified")
     s.close()
     sys.exit(0)
 
@@ -237,9 +319,9 @@ if sys.argv[1:] == ["--appearance"]:
         return b"".join(pixels[(w*y+825)*4:(w*y+1320)*4] for y in range(230, 770))
 
     # Open Settings from the part of its magnified icon above the shelf.
-    move(1092, 1025)
+    move(1125, 1025)
     time.sleep(.5)
-    click(1092, 982)
+    click(1125, 982)
     time.sleep(1)
     light = content("appearance")
     click(1180, 265)
@@ -269,7 +351,7 @@ if sys.argv[1:] == ["--wallpapers"]:
     saved=rt/"config/luma/wallpaper"
     assert (w,h)==(1920,1080) and (rt/"config").is_dir() and not saved.exists()
     assert (rt/"wall-active").read_text().strip()=="default"
-    click(1092,1025)
+    click(1125,1025)
     time.sleep(1)
     click(672,485)
     for _ in range(60):
@@ -341,7 +423,7 @@ if sys.argv[1:] == ["--dock"]:
     def dock(name):
         return screen(name)[-180*w*4:]
     before=dock("before")
-    for x in (828,894,960,1026,1092):
+    for x in (795,861,927,993,1059,1125):
         move(x,1025)
         time.sleep(.13)
     assert dock("magnified")!=before
@@ -369,7 +451,7 @@ if sys.argv[1:] == ["--workspaces"]:
     assert center('moved')==original
     chord(ctrl,left)
     assert center('previous')==empty
-    click(w//2+66,h-55)
+    click(w//2+99,h-55)
     # Move off the Dock so the tooltip does not cover the comparison area.
     move(120,200)
     time.sleep(2)

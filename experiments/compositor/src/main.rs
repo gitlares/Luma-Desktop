@@ -324,6 +324,10 @@ impl XdgShellHandler for App {
                     ((size.w - surfaces::WIDTH) / 2).max(0),
                     ((size.h - surfaces::settings_height(size.h)) / 2).max(36),
                 ),
+                "org.luma.Applications" => (
+                    ((size.w - surfaces::APP_WIDTH) / 2).max(0),
+                    ((size.h - surfaces::app_height(size.h)) / 2).max(36),
+                ),
                 "org.luma.Finder" => (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(36)),
                 "org.gnome.Calculator" => ((size.w - 400).max(0), 46),
                 _ => {

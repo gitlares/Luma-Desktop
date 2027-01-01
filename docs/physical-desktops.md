@@ -131,3 +131,19 @@ Same HDMI mode, original wallpaper, compact Vulkan client, optional notification
 Notes had resident Noto CJK mappings after the first test. They were absent from the leading mappings after the second. Text fallback remains enabled. The HDMI Notes captures matched pixel for pixel outside the clock with the pointer away from the controls. Empty session VRAM was 86.19 MiB in zglass2 and rose to 118.17 MiB with Notes. The new sidebar requires more graphics work. Investigate damage when the sidebar is hidden. The Dock sweep in both appearance trials recorded a median 13.34 ms and p95 93.37 ms between flips, including pauses.
 
 **Limitations.** An orphaned launcher from an earlier test was using approximately one CPU core outside the sampled scope during zbase, zbus1 and zglass1. We verified the old working directory and absence of children and stopped it before zglass2. This and low free space confound comparisons, especially frame pacing. Avoid attributing the whole PSS change to the symbols alone. The earlier GNOME run used a different Notes binary and service set.
+
+## Application browser
+
+[appsready samples](../experiments/compositor/measurements/desktop/appsready/) on the same Magnolia HDMI output, 1920 × 1080, 75 Hz, 1×, original sky and build options as zglass2. SHA-256 prefixes are fe71d72a677c (GLES compositor, 5,259,912 bytes) and d0bb7410ad0c (compact GPUI, 27,143,920 bytes, 69 s warm build). No new packages. The sixth Dock pin increases the always-visible surface. Compare medians of three intervals within one boot per build. The range within a boot can exceed the difference between builds.
+
+| Build and scene | Core PSS MiB | Session PSS MiB | Session CPU % of one core | Session VRAM MiB |
+| --- | ---: | ---: | ---: | ---: |
+| zglass2 startup | 69.43 | 90.36 | 0.000 | 86.19 |
+| appsready startup | 74.23 | 95.19 | 0.000 | 87.23 |
+| zglass2 Notes | 65.69 | 119.12 | 0.000 | 118.17 |
+| appsready Notes | 65.56 | 119.35 | 0.000 | 119.21 |
+| appsready Notes and Applications | 61.76 | 159.66 | 0.067 | 171.18 |
+
+The grid was opened after the effects sweep. Run `measure-session.py SERVER_PID applications` three seconds after opening with Notes still visible. The client column groups both GPUI clients. The separate 10-second sample put the browser alone at 49.28 MiB PSS and 41.14 MiB VRAM. Closing the grid ended that process. Shared pages change attribution with each client. The observed 40.31 MiB session increase includes other changes since the Notes reading. Check image decoding and graphics buffers separately before assigning causes.
+
+The sidebar workload used 0.699% session CPU in both builds and 62.46 ms of graphics work per ten seconds in appsready versus 68.21 in zglass2. The Dock sweep kept a 13.34 ms median and 93.37 ms p95 including pauses. Combined panel and compositor CPU rose from 5.495% to 5.795% of a core. The same four pin positions now include Applications. A single Applications request produced 20 KMS flips in the next three seconds, the last at +274 ms. These timestamps include panel responses and process startup. They cannot identify the first usable frame or input latency.

@@ -17,7 +17,7 @@
 
 Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
-![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-appearance/zglass2-dock.png)
+![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
 
 *Sesión física de Magnolia en inglés, por HDMI a 1920 × 1080, 75 Hz y escala del 100 %.* [Historial visual](docs/screenshots/README.md)
 
@@ -46,6 +46,7 @@ Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los se
 
 ## Explora el escritorio
 
+- Pulsa **Aplicaciones** junto a Finder en el Dock o usa **⌘Espacio** y escribe parte del nombre de una aplicación. **⌘1** abre la cuadrícula. Cambia de categoría con Tab o Mayús+Tab, elige con las flechas y abre con Intro. Esc cierra el buscador. Por ahora solo busca aplicaciones.
 - Abre **Finder → Aplicaciones** o pulsa **⌘⇧A** en Finder. Usa las flechas y pulsa Intro para abrir una aplicación. Finder consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
 - En **[Ajustes del Sistema → Apariencia](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** puedes cambiar el tema, la intensidad del vidrio y el color de acento. Las flechas recorren las páginas visitadas. Las [notas de diseño](docs/native-appearance.md) explican qué aplicaciones respetan esas opciones.
 - En **Ajustes del Sistema → Escritorio y Dock** puedes colocar el Dock a la izquierda, abajo o a la derecha. Ajusta el tamaño de los iconos y su ampliación o activa la ocultación automática.

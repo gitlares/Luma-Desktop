@@ -254,6 +254,20 @@ impl App {
                     self.notes_command("show")
                 }
             }
+            "applications" | "search" => {
+                if let Some(w) = self
+                    .front()
+                    .filter(|w| app_id(w) == "org.luma.Applications")
+                {
+                    top(&w).send_close();
+                } else if !self.activate_app("org.luma.Applications") {
+                    self.notify_panel(if verb == "search" {
+                        "launch-search"
+                    } else {
+                        "launch-applications"
+                    });
+                }
+            }
             "finder" => {
                 if !self.activate_app("org.luma.Finder") {
                     self.notify_panel("launch-finder")

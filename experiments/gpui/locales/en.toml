@@ -112,3 +112,4 @@ glass_label = "Liquid Glass"
 clear_tint = "Clear"
 strong_tint = "Tinted"
 window_style = "Windows"
+categories = ["All", "Developer Tools", "Social", "Productivity", "Utilities", "Media", "Games", "Creativity", "Education"]

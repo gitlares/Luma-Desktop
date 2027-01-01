@@ -19,7 +19,7 @@ pub(super) struct Effects {
     windows: HashMap<Id, (bool, PixelShaderElement)>,
     bar: Lens,
     dock: Lens,
-    sidebars: [Lens; 3],
+    sidebars: [Lens; 4],
 }
 
 impl Effects {
@@ -62,19 +62,25 @@ impl Effects {
                     continue;
                 };
                 // Foreign clients may already paint their own shadows or have arbitrary shapes.
-                if !self.windows.contains_key(&id)
-                    && !matches!(
-                        app_id(w).as_str(),
-                        "org.luma.Notes" | "org.luma.Settings" | "org.luma.Finder"
-                    )
-                {
-                    continue;
-                }
+                let field = match app_id(w).as_str() {
+                    "org.luma.Applications" => {
+                        let Some(bounds) = launcher_bounds(w) else {
+                            continue;
+                        };
+                        Some(bounds)
+                    }
+                    "org.luma.Notes" | "org.luma.Settings" | "org.luma.Finder" => None,
+                    _ => continue,
+                };
                 let mut rect = scene[i]
                     .geometry(scale)
                     .to_f64()
                     .to_logical(app.scale)
                     .to_i32_round::<i32>();
+                if let Some(bounds) = field {
+                    rect.loc += bounds.loc;
+                    rect.size = bounds.size;
+                }
                 rect.loc -= (40, 40).into();
                 rect.size.w += 80;
                 rect.size.h += 80;
@@ -106,12 +112,17 @@ impl Effects {
         let program = self.glass.as_ref().unwrap();
         // Composite back to front so a nearer lens samples the finished window
         // beneath it. Only native sidebar strips need an intermediate texture.
-        let mut strips = [None; 3];
+        let mut strips = [None; 4];
         for w in app.current.space.elements() {
             let (slot, width) = match app_id(w).as_str() {
                 "org.luma.Notes" => (0, surfaces::NOTES),
                 "org.luma.Finder" => (1, surfaces::FINDER),
                 "org.luma.Settings" => (2, surfaces::SETTINGS),
+                "org.luma.Applications"
+                    if launcher_bounds(w).is_some_and(|r| r.size == w.geometry().size) =>
+                {
+                    (3, surfaces::APP_WIDTH)
+                }
                 _ => continue,
             };
             let id = Id::from_wayland_resource(top(w).wl_surface());
@@ -142,7 +153,11 @@ impl Effects {
                 program,
                 app.scale,
                 rect,
-                17.,
+                if width == surfaces::APP_WIDTH {
+                    24.
+                } else {
+                    17.
+                },
                 (0, 0),
                 &scene[start..],
             )?;
@@ -218,6 +233,29 @@ impl Effects {
     }
 }
 
+// The launcher animates inside a fixed transparent surface. Follow its
+// visible field for shadows and sample the backdrop only at full expansion.
+fn launcher_bounds(w: &Window) -> Option<Rectangle<i32, Logical>> {
+    use smithay::wayland::compositor::SurfaceAttributes;
+    let size = w.geometry().size;
+    let rect = with_states(top(w).wl_surface(), |data| {
+        let mut attrs = data.cached_state.get::<SurfaceAttributes>();
+        attrs
+            .current()
+            .input_region
+            .as_ref()?
+            .rects
+            .first()
+            .map(|(_, r)| *r)
+    })?;
+    (rect.loc.y == 0
+        && rect.loc.x >= 0
+        && (58..=size.h).contains(&rect.size.h)
+        && (560..=size.w).contains(&rect.size.w)
+        && rect.loc.x <= size.w - rect.size.w)
+        .then_some(rect)
+}
+
 type Region = Rectangle<i32, Physical>;
 type Stamp = (Id, CommitCounter, Region);
 
@@ -244,7 +282,11 @@ impl Lens {
         let region = area.to_physical_precise_round(scale);
         // Diffuse small text behind a sidebar before the final filter. Retain
         // the full-resolution surface for the foreground text and controls.
-        let shrink = if radius == 17. { 1. / (8. * scale) } else { 1. };
+        let shrink = if radius == 17. || radius == 24. {
+            1. / (8. * scale)
+        } else {
+            1.
+        };
         let pixels = region.size.to_f64().upscale(shrink).to_i32_ceil::<i32>();
         let behind = || {
             scene.iter().rev().filter_map(|e| {

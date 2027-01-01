@@ -1,4 +1,4 @@
-//! Temporary Finder catalog. Never interpret Exec or start a shell.
+//! Shared XDG application catalog. Never interpret Exec or start a shell.
 use super::*;
 use std::{
     collections::HashSet,
@@ -10,6 +10,7 @@ pub struct Entry {
     pub name: String,
     pub icon: Option<PathBuf>,
     pub file: PathBuf,
+    pub category: usize,
 }
 
 pub fn roots() -> Vec<PathBuf> {
@@ -45,7 +46,44 @@ fn executable(name: &str) -> bool {
     }
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|p| ok(&p.join(name)))
 }
-fn parse(text: &str, lang: &str) -> Option<(String, String)> {
+// Zero represents uncategorized entries, which remain visible under All.
+pub const GROUPS: usize = 8;
+fn classify(values: &str) -> usize {
+    values
+        .split(';')
+        .find_map(|v| {
+            Some(match v.trim() {
+                "Development" | "IDE" => 1,
+                "Network" | "Chat" | "Email" => 2,
+                "Office" | "Finance" => 3,
+                "Utility" | "System" | "Settings" => 4,
+                "AudioVideo" | "Audio" | "Video" => 5,
+                "Game" => 6,
+                "Graphics" | "Photography" => 7,
+                "Education" | "Science" | "Reference" => 8,
+                _ => return None,
+            })
+        })
+        .unwrap_or(0)
+}
+impl Entry {
+    pub fn face(&self, n: f32) -> Div {
+        if let Some(path) = &self.icon {
+            div()
+                .size(px(n))
+                .child(img(path.clone()).size_full().object_fit(ObjectFit::Contain))
+        } else {
+            dock::icon_for('A', n)
+        }
+    }
+}
+#[::core::prelude::v1::test]
+fn main_category_ignores_unknown_keys() {
+    assert_eq!(classify("X-Vendor;Development;Utility;"), 1);
+    assert_eq!(classify("Unknown;"), 0);
+    assert_eq!(classify("System;"), 4);
+}
+fn parse(text: &str, lang: &str) -> Option<(String, String, usize)> {
     let mut lines = text
         .lines()
         .map(str::trim)
@@ -59,6 +97,7 @@ fn parse(text: &str, lang: &str) -> Option<(String, String)> {
     let mut name = None;
     let mut translation = None;
     let mut icon = "";
+    let mut category = 0;
     for (key, value) in &mut lines {
         let v = value.trim();
         match key.trim() {
@@ -72,11 +111,12 @@ fn parse(text: &str, lang: &str) -> Option<(String, String)> {
             "Name" => name = Some(v),
             k if k == local => translation = Some(v),
             "Icon" => icon = v,
+            "Categories" => category = classify(v),
             _ => {}
         }
     }
     let label = translation.or(name)?;
-    (is_app && launch && !label.is_empty()).then(|| (label.to_owned(), icon.to_owned()))
+    (is_app && launch && !label.is_empty()).then(|| (label.to_owned(), icon.to_owned(), category))
 }
 fn files(root: &Path, dir: &Path, output: &mut Vec<(String, PathBuf)>) {
     let Ok(entries) = dir.read_dir() else { return };
@@ -107,10 +147,11 @@ fn scan(roots: &[PathBuf], lang: &str) -> Vec<Entry> {
                 continue;
             }
             if let Ok(text) = fs::read_to_string(&file)
-                && let Some((name, key)) = parse(&text, lang)
+                && let Some((name, key, category)) = parse(&text, lang)
             {
                 out.push(Entry {
                     name,
+                    category,
                     icon: dock::resolve_icon(roots, &key),
                     file,
                 });

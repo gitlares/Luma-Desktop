@@ -834,7 +834,7 @@ impl Render for Settings {
                         .border_color(rgba(0xffffffcb))
                         .shadow_md();
                     for (code, _) in dock_layout::PINS {
-                        preview = preview.child(dock::icon_for(code, n));
+                        preview = preview.child(dock::icon_for(code, n.min(61.)));
                     }
                     content = content.child(
                         div()

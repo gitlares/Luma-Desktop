@@ -51,9 +51,7 @@ Aim to use less RAM and CPU than GNOME while preserving visual quality, smooth i
 
 ### Application discovery
 
-Finder currently offers a temporary Applications grid with Command + Shift + A, localized desktop entries, local icons and launching through GIO. The next step is to test launch behavior across toolkits and use the same catalog for search.
-
-Evaluate an Applications shortcut in the Dock and Command + Space to search. Present one virtual folder with localized names, the installed icons and an option to pin favorites. Keep executable files in their existing locations.
+Finder (Command + Shift + A) and the on-demand Applications browser (Dock or Command + Space) share catalog code, installed icons and GIO launching. The browser filters names and maps the first recognized desktop category to one of eight groups. Unclassified applications remain in All. Search across files, keywords and actions, pinning favorites and recent app ranking remain open.
 
 Maintain one catalog on demand from the [XDG application directories](https://specifications.freedesktop.org/basedir-spec/latest/) and the [Desktop Entry specification](https://specifications.freedesktop.org/desktop-entry-spec/latest/). Honor desktop file ID precedence, Hidden overrides, NoDisplay, OnlyShowIn, NotShowIn and TryExec. Include Snap and Flatpak exports when present in the session search path. Test localized names, keywords, duplicate IDs and missing icons. Verify the system GIO launcher for Exec field codes and D-Bus activation. Never interpret a desktop entry as a shell command. Verify focus and new-window behavior for running apps. Keep this proposal independent of the compositor and avoid a resident indexing service.
 

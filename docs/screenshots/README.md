@@ -108,3 +108,7 @@ Magnolia, 1 January 2027, Radeon RX 6500 XT. Physical HDMI captures at 1920 × 1
 ## 2027-01-01 · Native appearance
 
 Magnolia HDMI, 1920 × 1080, 75 Hz at scale 1. [First pass](2027-01-01-appearance/zglass1-settings.png) used text hover marks. The second pass used inline paths. [Notes](2027-01-01-appearance/ab-zglass2-notes.png), [Dock](2027-01-01-appearance/zglass2-dock.png), [Settings](2027-01-01-appearance/zglass2-settings.png) and [Finder](2027-01-01-appearance/zglass2-finder.png) use the original sky and isolated lab profile. Full build identifiers and caveats are in the [physical report](../physical-desktops.md#native-appearance). The earlier virtual layout draft and private HEIC trial remain local.
+
+## 2027-01-01 · Application browser
+
+Magnolia HDMI, 1920 × 1080 at 75 Hz, scale 1, original sky. [Startup](2027-01-01-appearance/ab-appsready-empty.png), [Notes](2027-01-01-appearance/ab-appsready-notes.png) and [Applications pin](2027-01-01-appearance/appsready-dock.png) use the [appsready build](../physical-desktops.md#application-browser). Installed applications, third-party marks, the private wallpaper and the initial virtual grid and shadow comparison remain in the local archive.

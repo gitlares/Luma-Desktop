@@ -12,6 +12,7 @@ const TERM: &[u8] = include_bytes!("../../../assets/brand/terminal.svg");
 
 pub fn label(code: char) -> &'static str {
     match code {
+        'L' => &ui().applications,
         'F' => &ui().finder,
         'N' => &ui().notes,
         'C' => &ui().calculator,
@@ -129,6 +130,7 @@ pub fn icon_for(code: char, n: f32) -> Div {
         };
     }
     let (glyph, top, bottom) = match code {
+        'L' => (launcher::GRID, 0x758aff, 0x3946c9),
         'N' => (PEN, 0xac73ff, 0x5336df),
         'S' => (GEAR, 0x929eaf, 0x384456),
         'C' => (CALC, 0x494d6c, 0x202038),
@@ -442,6 +444,7 @@ impl Render for Dock {
                             s.launch = Some((i, Instant::now()))
                         }
                         let action = match code {
+                            'L' => Action::Applications,
                             'F' => Action::Finder,
                             'N' => Action::Show,
                             'T' => Action::Terminal,

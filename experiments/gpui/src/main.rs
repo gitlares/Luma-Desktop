@@ -5,6 +5,7 @@ mod chrome;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 mod finder;
+mod launcher;
 mod network;
 mod notifications;
 mod session;
@@ -84,6 +85,10 @@ fn main() {
     }
     if args.get(1).is_some_and(|s| s == "--finder") {
         finder::run();
+        return;
+    }
+    if let Some("--applications" | "--search") = args.get(1).map(String::as_str) {
+        launcher::run(args[1] == "--applications");
         return;
     }
     let shell_only = args.iter().any(|a| a == "--shell-only");
@@ -222,6 +227,7 @@ enum Action {
     Network,
     Show,
     Finder,
+    Applications,
     Terminal,
     Calculator,
     New,
@@ -457,6 +463,7 @@ impl Desk {
             Action::Settings => window_command("settings", ""),
             Action::Network => window_command("settings-network", ""),
             Action::Calculator => Self::launch_external("gnome-calculator", cx),
+            Action::Applications => window_command("applications", ""),
             Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_external("ptyxis", cx),
             Action::Fault => self.time(true, cx),

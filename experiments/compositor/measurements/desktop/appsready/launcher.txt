@@ -1,0 +1,5 @@
+luma-gpui 591732 CPU 0.0 PSS 49.28 VRAM 41.14 gfx_ms 0.0
+luma-gpui 589630 CPU 0.1 PSS 28.65 VRAM 18.7 gfx_ms 0.0
+luma-compositor 589616 CPU 0.0 PSS 33.1 VRAM 90.19 gfx_ms 0.0
+luma-gpui 589632 CPU 0.0 PSS 27.86 VRAM 21.14 gfx_ms 0.0
+seconds 10.012011145998258

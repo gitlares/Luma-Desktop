@@ -30,3 +30,9 @@ Three useful comparisons for future work:
 - **Memory.** [Font checks](https://github.com/Zumka1991/feather-de/blob/master/docs/MEMORY_CHECKS.md) suggest tracking fallback families and glyph storage separately. Test Latin text, international text and icon-only controls. Keep normal language fallback intact.
 - **Window controls.** [Decorations](https://github.com/Zumka1991/feather-de/blob/master/docs/DECORATIONS.md) distinguish compositor-drawn and client-drawn headers. Validate each with real GTK and Qt applications before considering a policy for third-party clients.
 - **Actions.** [Global menu tests](https://github.com/Zumka1991/feather-de/blob/master/docs/APPMENU.md#gtk) are a useful precedent for [the Luma bridge study](gtk-bridge.md). The same normalized actions can feed menu search. Test stale focus and dynamic state first.
+
+## Application browser
+
+The owner's compact and expanded references show two states. The [Spotlight shortcuts](https://support.apple.com/en-mt/guide/mac-help/mchl4d69efd3/27/mac/27) inform the Applications command. Apple's [motion guidance](https://developer.apple.com/design/human-interface-guidelines/motion) describes interaction and accessibility. These references do not establish a timing curve for this transition. Luma uses its own exponential approach with a rate of 24 per second, a 32 ms step cap and a 1% settling threshold. The transition can reverse from its current position. Reduce Motion snaps directly to the destination.
+
+The 560 × 58 logical search field expands into a seven-column grid up to 846 × 580. The shadow follows its input rectangle. Only the fully expanded grid requests a fourth, downsampled backdrop. The catalog and image cache belong to the temporary process. Closing it releases them. This trades warm launch speed for lower residency. Only the Applications control is available in the compact view. The additional scopes, suggestions row and recent ranking in the reference remain open.

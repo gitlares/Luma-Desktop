@@ -9,7 +9,7 @@ import time
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("server", type=int)
-parser.add_argument("scene", choices=["empty", "notes", "sidebar", "network"])
+parser.add_argument("scene", choices=["empty", "notes", "sidebar", "network", "applications"])
 parser.add_argument("--notes", type=int, help="same Notes build started outside the GNOME scope")
 parser.add_argument("--tty", default="tty8", help="expected active virtual terminal")
 args = parser.parse_args()

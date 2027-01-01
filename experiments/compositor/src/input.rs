@@ -13,6 +13,7 @@ enum Shortcut {
     Switch(bool),
     Cancel,
     NextWindow,
+    Search,
     Minimize,
     Close,
     Full,
@@ -38,6 +39,7 @@ fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
         return (sym == KEY_f).then_some(Shortcut::Full);
     }
     match sym {
+        KEY_space if !m.iso_level3_shift => Some(Shortcut::Search),
         KEY_grave => Some(Shortcut::NextWindow),
         KEY_w => Some(Shortcut::Close),
         KEY_m => Some(Shortcut::Minimize),
@@ -123,13 +125,17 @@ impl App {
             return;
         }
         self.cancel_cycle();
+        if action == Shortcut::Search {
+            self.desktop_command("search");
+            return;
+        }
         if let Shortcut::Desktop(delta, carry) = action {
             self.adjacent(delta, carry);
             return;
         }
         let Some(w) = self.front() else { return };
         match action {
-            Shortcut::Desktop(..) | Shortcut::Switch(_) => unreachable!(),
+            Shortcut::Search | Shortcut::Desktop(..) | Shortcut::Switch(_) => unreachable!(),
             Shortcut::Cancel => (),
             Shortcut::NextWindow => {
                 let next = self
@@ -350,6 +356,14 @@ impl App {
                 self.notify_panel("dismiss");
                 self.desktops.panel_menu = false;
             }
+            if window.is_none()
+                && ptr.current_focus().is_none()
+                && let Some(w) = self
+                    .front()
+                    .filter(|w| app_id(w) == "org.luma.Applications")
+            {
+                top(&w).send_close();
+            }
             if let Some(w) = window {
                 self.focus(Some(w))
             }
@@ -429,6 +443,8 @@ fn shortcuts_keep_control_separate() {
         ctrl: true,
         ..Default::default()
     };
+    assert_eq!(shortcut(&cmd, KEY_space), Some(Shortcut::Search));
+    assert_eq!(shortcut(&ctrl, KEY_space), None);
     assert_eq!(shortcut(&cmd, KEY_m), Some(Shortcut::Minimize));
     assert_eq!(shortcut(&ctrl, KEY_m), None);
     assert_eq!(shortcut(&cmd, KEY_c), None);

@@ -4,8 +4,9 @@ pub const SIDE_LABEL: i32 = 130;
 pub const PAD: i32 = 66;
 pub const GUTTER: i32 = 8;
 pub const RADIUS: f32 = 21.;
-pub const PINS: [(char, &str); 5] = [
+pub const PINS: [(char, &str); 6] = [
     ('F', "org.luma.Finder"),
+    ('L', "org.luma.Applications"),
     ('N', "org.luma.Notes"),
     ('T', "org.gnome.Ptyxis"),
     ('C', "org.gnome.Calculator"),

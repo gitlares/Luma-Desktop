@@ -185,13 +185,7 @@ impl Finder {
         let mut tiles = row().h(px(110.)).gap(px(5.));
         for i in index * 5..(index * 5 + 5).min(apps.len()) {
             let app = &apps[i];
-            let face = if let Some(path) = &app.icon {
-                div()
-                    .size(px(58.))
-                    .child(img(path.clone()).size_full().object_fit(ObjectFit::Contain))
-            } else {
-                dock::icon_for('A', 58.)
-            };
+            let face = app.face(58.);
             let selected = self.selected == i;
             tiles = tiles.child(
                 div()

@@ -126,6 +126,8 @@ impl Desk {
                 }
             }
             "launch-calculator" => Self::launch_external("gnome-calculator", cx),
+            "launch-applications" => Self::launch_native("--applications", cx),
+            "launch-search" => Self::launch_native("--search", cx),
             "launch-finder" => Self::launch_native("--finder", cx),
             "launch-terminal" => Self::launch_external("ptyxis", cx),
             _ => {

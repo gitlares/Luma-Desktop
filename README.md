@@ -8,7 +8,7 @@
 
 Linux has sophisticated, capable desktops. Some of their workflows feel unfamiliar to those of us who spend our days on macOS. We started Luma to see how much of that everyday experience we can bring to Linux while preserving the behavior of Linux applications and UNIX tools.
 
-![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-appearance/zglass2-dock.png)
+![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
 
 *Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
 
@@ -35,6 +35,7 @@ See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [me
 
 ## Explore the desktop
 
+- Click **Applications** next to Finder in the Dock, or press **⌘Space** and type part of an app name. **⌘1** opens the grid. Tab and Shift+Tab cycle categories. Use the arrows and Return to launch, or Escape to dismiss. This first search covers applications only.
 - Open **Finder → Applications** or press **⌘⇧A** in Finder. Browse installed launchers, move with the arrow keys and press Return to open one. Finder reads desktop entries on demand and uses local icons when available.
 - Open **[System Settings → Appearance](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** to change the native theme, adjust glass tint and choose an accent color. Back and forward arrows revisit previous pages. [Design notes](docs/native-appearance.md) describe which applications follow these choices.
 - In **System Settings → Desktop & Dock**, choose the left, bottom or right edge. Adjust the icon size and magnification, or have the Dock hide until the pointer reaches its edge.
