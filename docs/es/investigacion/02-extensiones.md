@@ -1,6 +1,6 @@
 # Extensiones y comportamiento familiar de macOS
 
-El usuario pide que los plugins amplíen el escritorio y que los atajos, el ratón y la posición de los botones resulten familiares a quienes vienen de macOS. El [experimento de extensiones](../../experiments/extensions/README.md) evalúa dos módulos propios. La arquitectura final sigue abierta.
+El usuario pide que los plugins amplíen el escritorio y que los atajos, el ratón y la posición de los botones resulten familiares a quienes vienen de macOS. El [experimento de extensiones](../../../experiments/extensions/README.md) evalúa dos módulos propios. La arquitectura final sigue abierta.
 
 ## Qué puede ampliar un plugin
 

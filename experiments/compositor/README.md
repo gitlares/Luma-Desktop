@@ -1,24 +1,12 @@
-# Luma Compositor · laboratorio físico y virtual
+# Luma compositor lab
 
-El servidor Wayland pertenece a Luma. Está escrito en Rust sobre Smithay 0.7.1. Gestiona el foco, la colocación, el movimiento, el orden y el estado de ventanas y superficies layer-shell. El shell en GPUI dibuja el fondo, el panel, el Dock y Notas. El renderizador de composición usa EGL/GLES y el cliente GPUI usa wgpu/Vulkan. En este laboratorio los dos usan la Radeon mediante el nodo de renderizado de Magnolia. Esta prueba no inicia Sway ni usa el servidor de ventanas de GNOME.
+Luma owns the Wayland server. Smithay handles protocol infrastructure and Luma implements window placement, focus, stacking, movement and desktop shortcuts. The compositor uses EGL/GLES and the GPUI client uses Vulkan on Magnolia. Neither Sway nor a host GNOME compositor is needed here.
 
-## Primera sesión física
+**Use a trusted test environment and demo data.** There is no secure lock, crash recovery, complete popup handling or isolation from hostile clients. Notes disappear on exit. See [known limitations](../../docs/architecture.md) and [measurements](../../docs/development-log.md).
 
-En una consola local de pruebas con acceso al asiento, una sola pantalla 1080p a 75 Hz y los requisitos de GPUI ya compilados, activar la característica opcional monitor. Requiere las bibliotecas de desarrollo de GBM, DRM, libinput, udev y libseat. libseat debe estar disponible en tiempo de ejecución. Usar el usuario local del asiento, nunca root.
+## Virtual output
 
-```sh
-cd experiments/compositor
-cargo build --release --locked --features monitor
-./standalone.sh
-```
-
-El lanzador usa PC por defecto, acepta LUMA_KEYBOARD=mac y requiere una consola sin DISPLAY ni WAYLAND_DISPLAY. F12 termina el laboratorio. El retorno a la consola anterior en Magnolia lo proporciona el entorno temporal de la prueba. En otro arranque se regresa al lanzador. No existe aún una sesión persistente de GDM. El cambio de asiento termina el ensayo. No existe bloqueo de sesión seguro. No introducir credenciales.
-
-El [informe de Magnolia](../../docs/investigacion/06-magnolia-hdmi.md) documenta limitaciones, bibliotecas temporales y mediciones. La prueba virtual se mantiene separada.
-
-## Reproducir la prueba virtual en Magnolia
-
-Requiere el entorno de compilación de GPUI, Rust estable, Inter, rsvg-convert, dbus-run-session, la Calculadora de GNOME y un nodo /dev/dri/renderD128 accesible con Mesa. Compilar desde la raíz de Luma.
+Use recent stable Rust, the [GPUI Linux build prerequisites](https://gpui.rs/docs/platforms/linux/), Inter, rsvg-convert, dbus-run-session, GNOME Calculator and an accessible Mesa render node. Magnolia uses /dev/dri/renderD128. Start at the repository root.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -27,38 +15,39 @@ cargo build --release --locked --manifest-path experiments/gpui/Cargo.toml -j 3
 cd experiments/compositor
 cargo test --release --locked
 cargo build --release --locked
-LUMA_MODE=1920x1080 LUMA_SCALE=1.5 LUMA_KEYBOARD=mac ./lab.sh
+LUMA_LANGUAGE=en LUMA_MODE=1920x1080 LUMA_SCALE=1.5 LUMA_KEYBOARD=mac ./lab.sh
 ```
 
-El script usa un directorio de ejecución privado. La pantalla es virtual. Para abrir clientes desde el mismo equipo, usar el XDG_RUNTIME_DIR que imprime y WAYLAND_DISPLAY=wayland-luma. No cambiar los valores de la sesión principal. El parámetro --shell-only arranca sin la ventana de Notas para comparar consumos. No ejecutar dos servidores en el mismo directorio. La sesión de prueba no instala nada en GDM.
+This creates a private virtual output. Use the printed runtime directory and WAYLAND_DISPLAY=wayland-luma only in a separate test terminal to launch clients. Keep the host session environment unchanged. Pass `--shell-only` to omit Notes. Set LUMA_FONT_DIR to an absolute path for private fonts.
 
-## Teclado e interacción
+For an input test, start a fresh lab with `LUMA_PREVIEW=1 LUMA_SCALE=1.5 LUMA_MODE=1920x1080 LUMA_KEYBOARD=mac ./lab.sh`. With Notes in its initial state and no viewer connected, run `XDG_RUNTIME_DIR=/path/from/launcher python3 probe.py mac` in this directory. Use the same keyboard profile in both commands. The probe edits a temporary note, restores it and compares image samples.
 
-- LUMA_KEYBOARD=mac es el valor predeterminado. Super corresponde a Command y Control se mantiene separado.
-- LUMA_KEYBOARD=pc intercambia Alt y Super izquierdos mediante XKB. Alt izquierdo actúa como Command. AltGr conserva su ubicación.
-- Se retiró el perfil de intercambio global de Control y Command.
-- El compositor reconoce ⌘Tab, ⌘ con acento grave, ⌘M, ⌘H, ⌘W, ⌘Q y ⌃⌘F. La agrupación usa la conexión Wayland y el identificador de la aplicación. Solo se conmuta entre ventanas recientes. ⌘Q solicita cerrar ventanas de ese cliente sin matar el proceso. Faltan el selector visual y las aplicaciones con varios procesos.
-- Notas interpreta ⌘N, ⌘A, ⌘X, ⌘C, ⌘V, ⌘Z y ⇧⌘Z. Es un editor temporal de prueba con selección completa y escritura al final. El contenido se descarta al terminar la sesión.
-- El visor usa una entrada virtual de laboratorio con distribución estadounidense parcial. El navegador o el Mac pueden interceptar teclas. La entrada física usa libinput en la sesión independiente. Falta una política por aplicación para traducir órdenes dentro de clientes Linux.
+The optional RFB preview uses a private Unix socket for noVNC. Keep it behind a trusted tunnel. It has no host clipboard integration. Its virtual keyboard has partial US layout support. Browsers may intercept shortcuts. Disable preview when measuring performance because it reads pixels back from the GPU.
 
-## Escalado
+## Physical experiment
 
-El modo y la escala se leen al arrancar. Se anuncian wl_output, xdg-output, wp_viewporter y wp_fractional_scale_v1. Las ventanas se colocan en coordenadas lógicas. Probar contenido y eventos por separado. Que un cliente reciba la escala preferida no garantiza que genere sus buffers al tamaño ideal. Falta cambio de resolución en caliente, escalado por monitor y Xwayland.
+After building the shell, use the development packages for GBM, DRM, libinput, udev and libseat, plus a working seat provider. Use a local unprivileged console with seat access, no DISPLAY or WAYLAND_DISPLAY and one 1080p 75 Hz display. From this directory run
 
-## Alcance y privacidad
+```sh
+cargo build --release --locked --features monitor
+./standalone.sh
+```
 
-El visor es opcional. LUMA_PREVIEW=1 habilita un adaptador RFB mínimo para noVNC en un socket Unix local en el directorio privado. No comparte el portapapeles del Mac. Requiere un túnel privado de confianza. No publicar el visor en la red. La captura lee píxeles de la GPU y añade coste. No se activa durante las mediciones. Las aplicaciones del laboratorio y el canal de control local deben ser de confianza.
+F12 ends the experiment. The temporary Magnolia setup separately handled returning to the previous console. The script does not install a GDM entry or change the default desktop. Losing the seat ends the test. The physical default is the PC profile. The [physical report in Spanish](../../docs/es/investigacion/06-magnolia-hdmi.md) records the specific lab setup.
 
-El entorno sigue siendo experimental. Faltan recuperación de la sesión física, soporte completo de ventanas emergentes, gestión de monitores, aislamiento frente a clientes maliciosos, accesibilidad integral, atajos por distribución, menú global de terceros y Liquid Glass. No usar como sesión de trabajo.
+## Interaction and settings
 
-El código de delegación de protocolos parte del ejemplo minimal de Smithay. Véase [la licencia correspondiente](LICENSE-Smithay).
+- `LUMA_KEYBOARD=mac` uses Super as Command. The virtual lab defaults to this profile. `LUMA_KEYBOARD=pc` exchanges left Alt and Super through XKB so left Alt acts as Command. Control and AltGr remain separate.
+- The compositor recognizes Command+Tab, Command+grave, Command+M/H/W/Q and Control+Command+F. Switching uses recent windows, client connection and app ID. Quit requests window closure without killing processes. Multi-process grouping and the visual switcher are pending.
+- Notes handles Command+N/A/X/C/V/Z and Shift+Command+Z. The temporary editor supports whole-text selection and appending text. Linux client translation remains experimental in design.
+- `LUMA_LANGUAGE=en` or `es` overrides LC_ALL, LC_MESSAGES and LANG for shell strings. Unsupported locales fall back to English. See [catalogs](../gpui/locales/).
+- Output size and scale are selected at startup. The compositor advertises wl_output, xdg-output, viewporter and fractional scale. Check client buffers and pointer coordinates separately. Dynamic mode switching and per-monitor scaling remain open.
+- `LUMA_WALLPAPER_NAME=default` uses the bundled SVG. For local testing place your own PNG in assets/wallpapers as eclipse.png, magnolia.png or indigo.png and use the matching name without the extension. ImageMagick 7 prepares a centered cover texture once at launch. The GPUI fallback is also available with `LUMA_WALLPAPER_MODE=gpui`.
 
-## Prueba de entrada reproducible
+## Measurement and visual checks
 
-Si Inter está en un directorio privado, pasar su ruta absoluta mediante LUMA_FONT_DIR. Para repetir la prueba en una sesión nueva, iniciar `LUMA_PREVIEW=1 LUMA_SCALE=1.5 LUMA_MODE=1920x1080 ./lab.sh`. Desde otra terminal en este directorio, ejecutar `XDG_RUNTIME_DIR=/ruta/impresa python3 probe.py mac` con la ventana inicial de Notas y sin otro visor conectado. El programa envía teclas virtuales, modifica una nota temporal y compara muestras de la imagen antes y después de restaurar. Para los demás perfiles usar el mismo nombre en LUMA_KEYBOARD y en el argumento de probe.py. Las [mediciones](../../docs/investigacion/04-compositor.md) se hacen por separado con el visor desactivado.
+Run `./visual.sh` with release binaries, Python 3, Inter and ImageMagick 7. It creates disposable virtual sessions and compares every RGBA component between the GPUI and compositor wallpaper paths at 1280 × 800 at 100% and 1920 × 1080 at 100%, 125% and 150%. It rejects an empty background. Check clock changes and font loading if images differ. Use a new output directory as the first argument or the default under docs/.local. This is a within-build comparison. Review [versioned screenshots](../../docs/screenshots/README.md) for changes between builds.
 
-### Atribuir memoria y comprobar entrega de teclado
+Use `./components.sh --compare` for separate memory samples and `python3 latency.py` with weston-eventdemo for synthetic keyboard delivery. Neither measures physical input-to-display latency. LUMA_RENDER_NODE selects the render node.
 
-- components.sh usa sesiones virtuales efímeras y requiere los dos binarios release, el muestreador, dbus-run-session y rsvg-convert. Con --compare usa la utilidad magick de Magnolia para comparar el fondo en una superficie GPUI con una textura única del compositor. Las dos rutas conservan el mismo tamaño físico.
-- El próximo inicio de standalone.sh aprovechará la textura si magick está disponible. LUMA_WALLPAPER_MODE=gpui conserva la referencia. LUMA_RENDER_NODE permite seleccionar un nodo de renderizado. El modo físico permanece restringido a 1080p y 75 Hz.
-- latency.py mide eventos sintéticos en un entorno temporal con weston-eventdemo. La prueba no se conecta al teclado físico.
+The protocol delegation code adapts Smithay’s minimal example. See [its MIT notice](LICENSE-Smithay).

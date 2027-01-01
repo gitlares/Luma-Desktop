@@ -1,65 +1,51 @@
-<p align="center">
-  <img src="assets/brand/luma.png" width="112" alt="Icono de Luma Desktop">
-</p>
+<p align="center"><img src="assets/brand/luma.png" width="112" alt="Luma Desktop icon"></p>
 
 <h1 align="center">Luma Desktop</h1>
 
-<p align="center"><strong>Un escritorio Wayland para Linux, pensado para quienes vienen de macOS.</strong></p>
+<p align="center"><strong>A Wayland desktop for Linux, built for people coming from macOS.</strong></p>
 
-<p align="center">
-  <a href="#estado-del-proyecto">Estado</a> ·
-  <a href="#probar-luma">Probar Luma</a> ·
-  <a href="#cómo-contribuir">Contribuir</a> ·
-  <a href="https://github.com/gitlares/Luma-Desktop/issues">Issues</a>
-</p>
+<p align="center"><a href="README.es.md">Español</a> · <a href="experiments/compositor/README.md">Try Luma</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
+Linux has sophisticated, capable desktops. Some of their workflows feel unfamiliar to those of us who spend our days on macOS. We started Luma to see how much of that everyday experience we can bring to Linux while preserving the behavior of Linux applications and UNIX tools.
 
-![Luma Desktop con Notas, la barra de menús y el Dock](docs/capturas/0.1.0/escritorio-1920x1080-150.png)
+![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/0.1.0/desktop-en-1920x1080-150.png)
 
-*Captura real del prototipo en una sesión Wayland de prueba, a 1920 × 1080 con escala del 150 %.* [Historial visual](docs/capturas/README.md)
+*The actual prototype on a virtual Wayland output at 1920 × 1080 and 150% scale.* [Screenshot history](docs/screenshots/README.md)
 
-## Por qué Luma
+## What we are building
 
-Los escritorios de Linux han alcanzado un nivel técnico extraordinario. Sin embargo, algunos de sus flujos de trabajo no encajan con nuestra forma de usar la computadora. Quienes llevamos años trabajando en macOS hemos aprendido a distinguir entre cerrar una ventana y salir de una aplicación, a buscar las acciones en el menú superior y a movernos entre documentos sin soltar el teclado.
+We use [Apple’s Human Interface Guidelines for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/) to guide the implementation of menus, typography, window controls, shortcuts and accessible interaction. The details matter. Closing a window should be different from quitting an app. In a terminal, Command+C should copy and Control+C should still reach the foreground program.
 
-Luma nació para explorar cómo conservar esos hábitos en Linux. Tomamos las [Human Interface Guidelines de Apple para macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/) como referencia para diseñar e implementar la navegación, los menús, la tipografía, los atajos y la accesibilidad. Queremos comprobar cada comportamiento con aplicaciones reales y documentar los límites de compatibilidad.
+Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Mission Control and App Exposé interactions, hot corners, an application grid, keyboard search, full-screen spaces and gestures. We want to make these workflows feel familiar while keeping idle CPU and memory use low.
 
-Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe conservar su función de interrupción**. Para conseguirlo necesitamos entender qué acción espera la persona y qué admite la aplicación, además de reconocer las teclas que pulsó.
+## What works today
 
-## Estado del proyecto
+**Experimental prototype.** Luma has driven a physical monitor on Ubuntu LTS without GNOME Shell or Sway hosting it. The lab has no secure lock or session recovery. Notes are temporary. Use test data only.
 
-**Prototipo experimental.** Luma ya ha funcionado en una sesión física independiente de GNOME y Sway sobre Ubuntu LTS. Todavía no es adecuado para el trabajo diario. Faltan, entre otras cosas, el bloqueo seguro y la recuperación de sesión. Las notas de la demostración son temporales.
-
-| Área | Lo que funciona hoy | Siguiente objetivo |
+| Area | Demonstrated | Still needed |
 |---|---|---|
-| Compositor | Rust y Smithay, salida HDMI a 1080p y 75 Hz, teclado y mouse | Recuperar la sesión y admitir más configuraciones de pantalla |
-| Interfaz | Barra superior, Dock y Notas en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
-| Aplicaciones | Apertura de la Calculadora de GNOME desde el Dock | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
-| Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
+| Compositor | Rust and Smithay, HDMI at 1080p and 75 Hz, keyboard and mouse | Popup grabs, multiple desktops, more displays and recovery |
+| Shell | GPUI menu bar, Dock and Notes with English and Spanish catalogs | Third-party menus, application discovery and independent application lifetimes |
+| Applications | GNOME Calculator opens from the Dock | Real workflows in editors, browsers and terminals, plus XWayland |
+| Extensions | Rust/WebAssembly clock and reading time examples | Broader extension points, stronger isolation and resource limits |
 
-Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
+Ubuntu LTS is the first platform. We aim to remain independent of any specific init system. [Architecture and compatibility](docs/architecture.md) explains the tradeoffs. Our [measurements](docs/development-log.md) distinguish physical sessions from virtual tests and report graphics memory alongside CPU and PSS.
 
-Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los servicios del sistema sin exigir un gestor de inicio concreto. La portabilidad a otros entornos está pendiente de validación.
+## Try it and contribute
 
-## Probar Luma
+Start with the [virtual lab](experiments/compositor/README.md). It leaves the default desktop in place. Use `LUMA_LANGUAGE=en` or `LUMA_LANGUAGE=es` to override the session language.
 
-Empieza por la [guía del compositor y el laboratorio virtual](experiments/compositor/README.md). Incluye requisitos, compilación y pruebas de teclado. El laboratorio permite experimentar sin sustituir tu escritorio. Usa datos de prueba y evita introducir credenciales.
+**We need contributors to write code, design features and test Luma on more hardware.** Bring a specific workflow, a small patch or a reproducible result.
 
-Para conocer el diseño del proyecto, consulta la [arquitectura de sesión y teclado](docs/investigacion/05-sesion-y-teclado.md), los [experimentos de extensiones](docs/investigacion/02-extensiones.md) y la [bitácora](docs/bitacora.md).
+- Help with Rust, Wayland focus handling, session recovery and graphics performance.
+- Describe the keyboard, pointer and accessibility behavior of a workflow you rely on.
+- Test a Linux app you use every day. Report how menus, dialogs, clipboard operations and shortcuts behave.
+- Share repeatable measurements, translation fixes or screenshots of scaling and contrast issues.
 
-## Cómo contribuir
+[Open an issue](https://github.com/gitlares/Luma-Desktop/issues/new) or read the [contribution guide](CONTRIBUTING.md).
 
-**Necesitamos ayuda para escribir código, diseñar funcionalidades y probar Luma en más equipos.** También puedes contribuir sin programar.
+## License
 
-- **Desarrollo en Rust y Wayland.** Ayúdanos con la gestión de ventanas, la recuperación del panel, los dispositivos de entrada o el renderizado.
-- **Diseño y accesibilidad.** Describe un flujo que te gustaría conservar de macOS. Indica qué debería ocurrir con el foco, el teclado, el mouse y los menús en cada paso.
-- **Compatibilidad.** Prueba una aplicación que uses a diario. Cuéntanos qué ocurre al copiar, cambiar de documento, abrir un diálogo o cerrar una pestaña.
-- **Rendimiento y calidad visual.** Comparte mediciones reproducibles o capturas que muestren problemas de nitidez, escala o contraste.
-- **Documentación.** Prueba la guía en una instalación limpia y señala los pasos que falten.
+Original software and documentation are licensed under [MIT](LICENSE). See [third-party notices and asset scope](THIRD_PARTY.md).
 
-Puedes [abrir una propuesta o informar de un problema](https://github.com/gitlares/Luma-Desktop/issues/new) o consultar la [guía de contribución](CONTRIBUTING.md) para preparar un cambio.
-
----
-
-Luma Desktop es un proyecto independiente, sin afiliación con Apple. macOS es una marca de Apple Inc.
+Luma Desktop is an independent project unaffiliated with Apple. macOS is a trademark of Apple Inc.

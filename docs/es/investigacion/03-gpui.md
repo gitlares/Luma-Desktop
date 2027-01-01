@@ -4,7 +4,7 @@
 
 ## Qué se comprobó
 
-El [prototipo](../../experiments/gpui/README.md) se compiló en Magnolia con Rust 1.101.0 instalado dentro del proyecto. El compilador del sistema 1.93.1 no satisfacía el mínimo de oo7 0.7.3. Se fijaron GPUI y gpui_platform 0.3.0 con Cargo.lock. El árbol de dependencias incluye gpui_renderer_wgpu y wgpu 31.0.1. La interfaz y el ejecutor de plugins de esta versión están escritos en Rust.
+El [prototipo](../../../experiments/gpui/README.md) se compiló en Magnolia con Rust 1.101.0 instalado dentro del proyecto. El compilador del sistema 1.93.1 no satisfacía el mínimo de oo7 0.7.3. Se fijaron GPUI y gpui_platform 0.3.0 con Cargo.lock. El árbol de dependencias incluye gpui_renderer_wgpu y wgpu 31.0.1. La interfaz y el ejecutor de plugins de esta versión están escritos en Rust.
 
 Sway 1.11 se ejecutó sin salida física, con una sesión D-Bus privada, Xwayland deshabilitado y una pantalla virtual de 1280 × 800 configurada a 75 Hz. El compositor identificó la RX 6500 XT con radeonsi y GLES. GPUI confirmó RADV NAVI24 con Mesa 26.2.4, is_software_emulated=false y libvulkan_radeon cargada. La captura remota por WayVNC y noVNC llegó al Mac por SSH. No se alteró la sesión activa de GNOME.
 
@@ -38,7 +38,7 @@ La barra, el Dock y Notas son tres superficies del mismo proceso Rust. El menú 
 
 En una segunda sesión temporal con Xwayland habilitado y perfiles de prueba, el árbol de Sway confirmó ventanas xdg_shell de Brave, Inkscape y Editor de texto de GNOME. XCalc creó una ventana mediante Xwayland. Se lanzaron por comando. Se observó un aviso de credenciales y un error de portal al abrir Brave. No se respondieron solicitudes de credenciales. Solo se comprobó la creación de ventanas. La prueba externa desde el Dock sigue siendo la Calculadora de GNOME.
 
-En esa segunda sesión se enviaron 2250 órdenes de movimiento de Notas durante 30 s. CPU sobre un núcleo del proceso Luma 0.067 %, Sway 3.232 % y fondo 0 % a la resolución de la muestra. La carga corresponde a trasladar una superficie estática. No se midió presentación ni latencia. La PSS con dos instancias simultáneas no es comparable con una instancia. [Método de medición](../../experiments/gpui/measurements/README.md).
+En esa segunda sesión se enviaron 2250 órdenes de movimiento de Notas durante 30 s. CPU sobre un núcleo del proceso Luma 0.067 %, Sway 3.232 % y fondo 0 % a la resolución de la muestra. La carga corresponde a trasladar una superficie estática. No se midió presentación ni latencia. La PSS con dos instancias simultáneas no es comparable con una instancia. [Método de medición](../../../experiments/gpui/measurements/README.md).
 
 Tras cerrar la segunda sesión se midieron 60 segundos, sin cliente VNC al comienzo y al final. Medianas PSS por proceso y CPU sobre un núcleo en la salida virtual de desarrollo.
 

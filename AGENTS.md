@@ -1,39 +1,35 @@
-# Cómo colaborar en este proyecto
+# Working on Luma Desktop
 
-Trabaja en español, con explicaciones directas y ejemplos concretos. Este proyecto está explorando posibilidades. El usuario aún no ha escogido la arquitectura.
+Read [the project overview](README.md), [development log](docs/development-log.md) and [roadmap](docs/roadmap.md) first. Preserve the [original design brief in Spanish](docs/es/vision.md) as historical context.
 
-- Lee README.md y docs/bitacora.md antes de continuar. Consulta docs/vision.md para recuperar las preferencias del usuario.
-- Al explorar, compara alternativas con los mismos criterios. Incluye el coste de mantener código propio y el de integrar bibliotecas. Explica qué evidencia te haría cambiar de opinión.
-- Distingue las capacidades documentadas, lo observado en pruebas y las hipótesis. Incluye fuente, versión y fecha cuando importen. No inventes mediciones.
-- Una pregunta, una preferencia o una recomendación tuya no constituye aprobación. Registra como decisión solo una elección explícita del usuario. Un experimento autorizado sigue siendo reversible.
-- Mientras el encargo sea explorar, conserva el proyecto documental. Si el usuario pide un prototipo, limita los cambios a esa prueba e identifica qué pregunta responde. No hace falta reconfirmar trabajo ya autorizado.
-- En investigaciones que deban quedar en el proyecto, actualiza la bitácora con resultados, pendientes y enlaces. Para una pregunta de conversación basta responder.
-- Aplica KISS, DRY, SOLID y la filosofía UNIX con criterio. Justifica cada abstracción y cada proceso por una necesidad concreta.
+- Write code, identifiers, comments, documentation, examples, tests and commit messages in English. Keep user-facing messages localizable with English as the fallback. Maintain English and Spanish catalogs and test both. Respond to the project owner in Spanish.
+- Distinguish documented capabilities, observed results and hypotheses. Cite versions, dates and sources when relevant. Never invent measurements. Compare alternatives against the same criteria, including maintenance and integration costs, and state what evidence would change the recommendation.
+- Record only explicit decisions as approved. Questions and proposed ADRs do not grant approval. Present new architectural proposals for review before implementation. Require explicit approval for new dependencies or irreversible architecture changes. Keep authorized experiments reversible and scoped to the question. Do not seek repeated approval for authorized work.
+- For exploratory requests, keep work documentary unless a prototype is requested. Record substantive investigations, results, open questions and links in the log. Answer conversational questions directly.
+- Apply KISS, DRY, SOLID and UNIX principles. Justify every abstraction and resident process. Use Rust for Luma runtime code.
+- License original code under MIT. Review licenses, provenance, redistribution terms and cost before adding or updating dependencies, code, fonts, sounds or artwork. Follow [the review checklist](THIRD_PARTY.md), run the inventory check, preserve notices and flag uncertainty before distribution.
 
-## Requisitos permanentes de sesión y entrada
+## Session and input
 
-El usuario aprobó la primera sesión física en Magnolia y sus dependencias opcionales de pantalla, entrada y asiento. Ubuntu LTS es la primera plataforma. La propuesta está en [sesión independiente y teclado](docs/investigacion/05-sesion-y-teclado.md). Para cambios nuevos de arquitectura, presentar la propuesta y esperar aprobación. No interpretar un ADR propuesto como una autorización. No incorporar nuevas dependencias ni tomar decisiones arquitectónicas irreversibles sin aprobación explícita.
+The first physical test on Magnolia and its optional display, seat and input dependencies were approved. See [the decision records](docs/architecture.md).
 
-- El resultado exigido es una sesión Wayland nativa y autónoma, seleccionable junto a GNOME en Ubuntu LTS. Debe funcionar sin GNOME Shell, Mutter, Sway, compositor anfitrión, visor ni túnel. Mantener GNOME disponible. Magnolia es la referencia mínima. Una ventana anidada o una salida virtual sirve para ensayos.
-- Escribir en Rust el código propio. Mantener KISS, SOLID y DRY, minimizar dependencias, evitar acoplarse directamente a systemd y separar las particularidades de Linux para facilitar una futura adaptación a BSD. No modificar el kernel ni depender de servicios externos de remapeo.
-- Reproducir de forma predeterminada la semántica de macOS, incluida la posición de los modificadores en teclados Apple y convencionales. Command/Super para acciones de aplicación y escritorio, Control para terminal y sistema, Option/Alt para alternativas y texto, Shift para selección y variantes. Nunca intercambiar globalmente Command y Control. El antiguo perfil experimental swap-control queda fuera del diseño aprobado.
-- Cubrir edición, navegación por palabras y párrafos, selección, ventanas, aplicaciones, escritorios, capturas, lanzador, menús, preferencias, portapapeles, terminal, navegación por teclado, caracteres especiales y teclas muertas. Documentar diferencias con macOS y verificar el resultado de cada acción.
-- Las apps nativas deben declarar acciones semánticas compartidas como Copy, Paste, Undo, CloseWindow y QuitApplication. Usar una sola fuente de verdad para asignación, configuración, etiquetas y menús. Evitar propietarios duplicados de una misma acción.
-- Compatibilidad contextual para GTK, Qt, Electron, Wayland y cuando proceda XWayland. Considerar foco, contexto realmente disponible, reservas, atajos del cliente, inhibición, terminales, VM, escritorios remotos, juegos, métodos de entrada y conflictos. Conservar eventos originales ante información insuficiente o sin regla aplicable.
-- En terminal, ⌘C y ⌘V deben copiar y pegar. Preservar Ctrl+C, Ctrl+D, Ctrl+Z y Ctrl+L y dejar que la disciplina del terminal y el programa interpreten sus efectos UNIX.
-- Evitar residentes innecesarios, asignaciones evitables e IPC adicional sin justificar en el procesamiento del teclado. No introducir latencia perceptible. Cubrir pulsación, liberación, repetición, cambio de foco, desconexión, suspensión y recuperación sin modificadores atascados. Mantener accesibilidad y distribuciones internacionales.
-- Exigir pruebas unitarias y de integración. Comparar rendimiento en condiciones equivalentes y distinguir mediciones físicas de virtuales. Actualizar la matriz y los ADR cuando cambien la evidencia o las decisiones.
+- Target a standalone native Wayland session selectable alongside GNOME on Ubuntu LTS. Keep GNOME available. Luma must work without a host compositor, GNOME Shell, Mutter, Sway, viewer or tunnel. Magnolia is the minimum reference hardware. Distinguish virtual tests from physical validation.
+- Remain compatible with systemd and independent of any init. Use platform adapters and existing supervision, check direct and transitive dependencies, isolate Linux details for future BSD work and validate portability on real platforms. Avoid kernel changes and external keyboard remapping services.
+- Follow Apple Human Interface Guidelines for macOS workflows, including control positions, menus, keyboard, mouse, gestures, Spaces, overviews, launcher and hot corners. Keep customization purposeful. Verify outcomes and document differences.
+- Respect physical and logical positions on Apple and conventional keyboards. Command/Super controls applications and desktop actions, Control handles terminal and system operations, Option/Alt covers alternatives and text navigation, Shift modifies actions and selection. Never globally swap Control and Command.
+- Cover editing, word and paragraph navigation, selection, windows, applications, desktops, screenshots, search, menus, preferences, clipboard, terminal, keyboard navigation, special characters and dead keys.
+- Native apps declare semantic actions such as Copy, Paste, Undo, CloseWindow and QuitApplication. Use one owner per event and one source for bindings, configuration, labels and menus.
+- For GTK, Qt, Electron, Wayland and applicable XWayland clients consider focus, reliable context, reserved and client shortcuts, inhibition, terminals, VMs, remote desktops, games, input methods and conflicts. Preserve original events when uncertain or unmatched.
+- Command+C and Command+V should copy and paste in terminals. Preserve Control+C/D/Z/L for the terminal and its foreground process.
+- Avoid unnecessary allocation, latency and unjustified IPC on the input path. Cover press, release, repeat, focus changes, disconnects, suspend and recovery without stuck modifiers. Preserve accessibility and international layouts.
+- Require unit and integration tests. Update compatibility matrices and ADRs when evidence or decisions change.
 
-Luma debe ser compatible con systemd y mantenerse independiente de cualquier init. Usar interfaces de plataforma, aprovechar el supervisor disponible y evitar construir otro sistema de inicio. Comprobar dependencias directas y transitivas. Ubuntu LTS es la base actual. La independencia de un init específico requiere pruebas reales fuera de esa configuración.
+## Graphics and resource budgets
 
-## Cinco principios de rendimiento y calidad gráfica
+1. Skip unnecessary rendering and presentation when nothing changes. Check idle timers, damage and presentation counts.
+2. Reuse textures and buffers where possible. Justify copies and release temporary resources.
+3. Measure each change before and after with equivalent conditions. Record CPU, PSS, graphics memory and relevant latency or frame timing.
+4. Automate reproducible visual comparisons across resolutions and scales. Check text, icons, borders, layers and focus. Review and document intended differences before accepting a new baseline.
+5. Account for CPU, memory, GPU, startup and maintenance costs of each dependency and resident service. Explain the benefit, alternatives and verification method.
 
-1. **Cero trabajo gráfico innecesario.** Si nada cambia visualmente, evitar renderizar o presentar nuevos cuadros. Verificar el reposo, los temporizadores y las regiones que realmente se actualizan.
-2. **Cero duplicación innecesaria de recursos gráficos.** Compartir y reutilizar texturas y buffers cuando sea posible. Justificar las copias y liberar los recursos temporales tras su uso.
-3. **Rendimiento como requisito arquitectónico.** Medir cada funcionalidad antes y después de incorporarla en condiciones equivalentes. Registrar PSS, CPU, memoria gráfica y latencia o cadencia según corresponda.
-4. **Regresión visual automatizada.** Comparar automáticamente escenas reproducibles en distintas resoluciones y factores de escalado. Cubrir texto, iconos, bordes, capas y foco. Revisar y documentar las diferencias intencionales antes de aceptar una referencia nueva.
-5. **Presupuesto de recursos.** Justificar el coste de cada dependencia nueva y servicio residente en memoria, CPU, GPU, arranque y mantenimiento. Identificar qué aporta, qué alternativa se evaluó y cómo comprobar que el coste sigue siendo aceptable.
-
-## Historial visual
-
-Guardar capturas reales de cada versión en docs/capturas con un identificador de versión o compilación, sin sobrescribir las anteriores. Actualizar el índice y anotar revisión, plataforma, resolución, escala y escena. Usar datos de demostración y revisar que no se publiquen datos personales. Si una versión no puede capturarse, documentar el motivo en la bitácora.
+Archive original screenshots of every version or build under [docs/screenshots](docs/screenshots/README.md). Never overwrite earlier captures. Record revision, platform, resolution, scale and scene. Use demo data, review privacy and distribution rights before publication and log any missing captures.

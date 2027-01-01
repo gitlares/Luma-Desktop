@@ -8,11 +8,11 @@ El resultado visible será elegir Luma Desktop junto a Ubuntu, iniciar una sesi�
 
 | Inspección | Evidencia y límites |
 |---|---|
-| [Compositor](../../experiments/compositor/src/main.rs) | Rust, Smithay 0.7.1, wayland-server 0.31.14 y xkbcommon 0.8.0 en Cargo.lock. Un asiento con mapa XKB común y salida virtual EGL. Usa renderD128, no controla directamente el monitor. El grab de ventanas emergentes está vacío |
-| [Teclado](../../experiments/compositor/src/input.rs) | App::key recibe códigos del visor, usa KeyboardHandle::input y guarda las teclas consumidas en un vector. El filtro compara el símbolo modificado. No diferencia teclados físicos. same_app exige la misma conexión y app_id, insuficiente para algunas aplicaciones multiproceso |
-| [Visor](../../experiments/compositor/src/preview.rs) | Convierte un subconjunto de teclas de distribución estadounidense y comunica eventos por socket. No representa la experiencia física. Debe quedar fuera de una sesión normal |
-| [Foco y selección](../../experiments/compositor/src/delegates.rs) | El cambio de foco actualiza el cliente del portapapeles. Esto no equivale a conocer qué texto está seleccionado ni cuál es el campo activo |
-| [Interfaz](../../experiments/gpui/src/main.rs) | GPUI 0.3.0. Notes::key maneja edición limitada. Menú y código repiten combinaciones. ⌘M, ⌘W y ⌃⌘F tienen rutas en la interfaz y el compositor. El cliente Wayland de GPUI ya procesa RepeatInfo y Compose. El editor de prueba no acredita soporte integral de IME |
+| [Compositor](../../../experiments/compositor/src/main.rs) | Rust, Smithay 0.7.1, wayland-server 0.31.14 y xkbcommon 0.8.0 en Cargo.lock. Un asiento con mapa XKB común y salida virtual EGL. Usa renderD128, no controla directamente el monitor. El grab de ventanas emergentes está vacío |
+| [Teclado](../../../experiments/compositor/src/input.rs) | App::key recibe códigos del visor, usa KeyboardHandle::input y guarda las teclas consumidas en un vector. El filtro compara el símbolo modificado. No diferencia teclados físicos. same_app exige la misma conexión y app_id, insuficiente para algunas aplicaciones multiproceso |
+| [Visor](../../../experiments/compositor/src/preview.rs) | Convierte un subconjunto de teclas de distribución estadounidense y comunica eventos por socket. No representa la experiencia física. Debe quedar fuera de una sesión normal |
+| [Foco y selección](../../../experiments/compositor/src/delegates.rs) | El cambio de foco actualiza el cliente del portapapeles. Esto no equivale a conocer qué texto está seleccionado ni cuál es el campo activo |
+| [Interfaz](../../../experiments/gpui/src/main.rs) | GPUI 0.3.0. Notes::key maneja edición limitada. Menú y código repiten combinaciones. ⌘M, ⌘W y ⌃⌘F tienen rutas en la interfaz y el compositor. El cliente Wayland de GPUI ya procesa RepeatInfo y Compose. El editor de prueba no acredita soporte integral de IME |
 | Magnolia | Ubuntu 26.04.1 LTS, Radeon RX 6500 XT, libinput 1.31.1, libxkbcommon 1.13.1. GDM ofrece Ubuntu mediante /usr/share/wayland-sessions/ubuntu.desktop. No hay sesión Luma instalada. Un visor temporal funcionó a pantalla completa sobre GNOME y se cerró. El ensayo de acceso físico no llegó a compilar y se apartó |
 | Rendimiento | GNOME Shell 50.1 en la pantalla física, tres muestras de 60 s, PSS de 150.48, 150.55 y 150.53 MiB. Mediana de CPU de 0.083 % de un núcleo. Actividad de fondo sin controlar. Solo referencia. El [ensayo virtual](04-compositor.md) es distinto. No hay cifra física de Luma ni medición de Plasma |
 
@@ -104,4 +104,4 @@ Estimaciones orientativas de trabajo efectivo desde aprobación, con acceso a Ma
 
 ## Decisiones pendientes
 
-[ADR 001 · Sesión y hardware](../adr/001-sesion-independiente.md) · [ADR 002 · Acciones y atajos](../adr/002-acciones-y-atajos.md) · [ADR 003 · Compatibilidad contextual](../adr/003-compatibilidad-contextual.md). Los requisitos permanentes figuran en [AGENTS.md](../../AGENTS.md).
+[ADR 001 · Sesión y hardware](../adr/001-sesion-independiente.md) · [ADR 002 · Acciones y atajos](../adr/002-acciones-y-atajos.md) · [ADR 003 · Compatibilidad contextual](../adr/003-compatibilidad-contextual.md). Los requisitos permanentes figuran en [AGENTS.md](../../../AGENTS.md).

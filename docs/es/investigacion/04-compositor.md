@@ -4,7 +4,7 @@
 
 ## Qué funciona
 
-El [compositor de Luma](../../experiments/compositor/README.md) usa Rust y Smithay 0.7.1. Controla Wayland, las ventanas y los atajos del escritorio. El proceso GPUI 0.3.0 dibuja la interfaz y aloja Notas. Comprobamos RADV en GPUI y el nodo renderD128 en el compositor EGL/GLES. Desde el Dock abrimos la Calculadora de GNOME sobre nuestra salida sin Sway. Se conservó GNOME. La demostración inicial sobre Sway sigue disponible como referencia.
+El [compositor de Luma](../../../experiments/compositor/README.md) usa Rust y Smithay 0.7.1. Controla Wayland, las ventanas y los atajos del escritorio. El proceso GPUI 0.3.0 dibuja la interfaz y aloja Notas. Comprobamos RADV en GPUI y el nodo renderD128 en el compositor EGL/GLES. Desde el Dock abrimos la Calculadora de GNOME sobre nuestra salida sin Sway. Se conservó GNOME. La demostración inicial sobre Sway sigue disponible como referencia.
 
 ## Resultado provisional
 
@@ -28,10 +28,10 @@ Luma consumió un 12.6 % menos de PSS en reposo y un 29.3 % menos de CPU con la 
 
 - GNOME se inició con un perfil temporal y un bus D-Bus independiente mediante `gnome-shell --headless --no-x11 --virtual-monitor 1280x800@75 --wayland-display=wayland-bench`. Se comprobó que la vista de actividades estaba cerrada. Luma se ejecutó en release, con el panel, el fondo y el Dock, usando `--shell-only` para excluir Notas.
 - Se abrió la misma Calculadora con GDK_BACKEND=wayland y GSK_RENDERER=gl en ambos entornos. Se descartó una prueba previa en la que el cliente de Luma no usaba la GPU. Se habilitó la información de formatos y dispositivo de DMA-BUF v4 y se verificó el uso de VRAM de la Calculadora en ambos.
-- Tres rondas de 60 s con la Calculadora quieta y tres de 30 s añadiendo weston-simple-shm de 250 × 250 píxeles. El [muestreador](../../experiments/gpui/measurements/sample.py) consulta /proc cada segundo. Se suman las medianas por proceso para la memoria y el consumo de CPU por ronda, incluidos hijos ya recogidos. Se excluyen los clientes comunes y servicios auxiliares del total. La VRAM de fdinfo elimina duplicados por cliente DRM dentro de cada proceso, pero los buffers compartidos entre procesos pueden contarse dos veces.
-- Las [muestras](../../experiments/compositor/results/) conservan las lecturas por proceso de cada ronda. intervals.txt contiene ronda, avisos, frecuencia, p50 y p95 en milisegundos, calculados del registro WAYLAND_DEBUG del cliente. Las ventanas de tiempo de los avisos empiezan tres segundos después del primer evento, de modo que pueden diferir ligeramente de las de CPU.
+- Tres rondas de 60 s con la Calculadora quieta y tres de 30 s añadiendo weston-simple-shm de 250 × 250 píxeles. El [muestreador](../../../experiments/gpui/measurements/sample.py) consulta /proc cada segundo. Se suman las medianas por proceso para la memoria y el consumo de CPU por ronda, incluidos hijos ya recogidos. Se excluyen los clientes comunes y servicios auxiliares del total. La VRAM de fdinfo elimina duplicados por cliente DRM dentro de cada proceso, pero los buffers compartidos entre procesos pueden contarse dos veces.
+- Las [muestras](../../../experiments/compositor/results/) conservan las lecturas por proceso de cada ronda. intervals.txt contiene ronda, avisos, frecuencia, p50 y p95 en milisegundos, calculados del registro WAYLAND_DEBUG del cliente. Las ventanas de tiempo de los avisos empiezan tres segundos después del primer evento, de modo que pueden diferir ligeramente de las de CPU.
 - El perfil de GNOME ofrece más funciones. Había otros procesos, incluida la sesión física y compilaciones puntuales en segundo plano. La carga térmica no se controló. El intervalo de los contadores de CPU limita la precisión en reposo. Se midió antes de completar el visor opcional y ajustes de entrada y edición. La sesión transmitida tiene un coste adicional.
-- Para repetir en cada sesión aislada, ejecutar [measure.sh](../../experiments/compositor/measure.sh) con los PID del escritorio en el bus y entorno Wayland correspondientes. Para revisar las medianas guardadas desde experiments/compositor ejecutar `python3 summarize.py results/gnome results/luma`.
+- Para repetir en cada sesión aislada, ejecutar [measure.sh](../../../experiments/compositor/measure.sh) con los PID del escritorio en el bus y entorno Wayland correspondientes. Para revisar las medianas guardadas desde experiments/compositor ejecutar `python3 summarize.py results/gnome results/luma`.
 
 ## Teclado y pantallas
 

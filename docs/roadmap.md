@@ -1,0 +1,35 @@
+# Luma desktop workflows
+
+These are product requirements and proposed milestones. The current demo has one desktop, a Notes menu, two Dock buttons and basic keyboard switching. None of the overview, search, hot corner or workspace actions below are available yet. Apple product names describe the reference interactions.
+
+## What the user should be able to do
+
+| Workflow | Entry point | Result to verify |
+|---|---|---|
+| [Spaces](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac) | Control + Left / Right, horizontal trackpad swipe, or the overview strip | Switch desktops and restore each desktop's last valid focus, stacking order and window positions. Create, reorder and remove spaces without closing clients. Move windows by dragging to a space or dwelling at an edge. |
+| [Mission Control](https://support.apple.com/guide/mac-help/view-open-windows-spaces-mission-control-mh35798/mac) | Control + Up, Mission Control key, upward trackpad swipe or assigned corner | Arrange the current desktop's windows without overlap. Show a strip of desktops and full-screen spaces. Click or navigate with arrows and Return to select. Drag a window to another or new desktop. |
+| App Exposé | Control + Down, downward trackpad swipe or Dock action | Show only the target application's windows, including a separate minimized section. Selecting a window in a different space follows it and restores focus. |
+| Show Desktop | Assigned shortcut, gesture or corner | Reveal the desktop temporarily. Restore the original stack on exit without changing minimized state. |
+| [Application launcher](https://support.apple.com/guide/mac-help/mh35840/mac) | Command + Space for search, Apps in the Dock for a Launchpad-style grid | Browse installed applications, filter by localized name or keyword, and open the selected result with Return. Use one XDG application index for both views. Distinguish opening an app from starting a second instance. |
+| [Hot corners](https://support.apple.com/guide/mac-help/perform-quick-actions-with-hot-corners-mchlp3000/mac) | Move the pointer into an assigned display corner, optionally holding modifiers | Assign any corner to an overview, the launcher or Show Desktop. Allow Off, a modifier guard and one activation per entry. Offer lock only after a secure lock exists. |
+| Full screen and Split View | Green control, window menu, Control + Command + F for full screen | Give full-screen content a dedicated space. Pair compatible windows, resize the divider, and restore previous space and geometry when leaving. |
+| Application and window switchers | Command + Tab, Command + grave, Shift for reverse | Select applications separately from windows of one application. Keep Dock indicators and the menu bar in sync with focus. |
+
+Keyboard, pointer and gesture paths should invoke the same action. Escape cancels without committing a selection. Returning to a closed window must select a valid fallback. Respect reduced motion, keyboard-only navigation, input inhibition and international layouts. No global swap of Command and Control.
+
+## Proposed order and acceptance tests
+
+1. **Reliable focus and recovery.** Complete popup grabs, outside clicks, nested menus, Escape and focus restoration. Test with a GTK menu and a second Wayland client. Separate application lifetime from shell lifetime. Simulate a panel crash while editing, keep clients alive, restart the shell with bounded retries and preserve the document. A compositor failure needs a separate recovery plan.
+2. **Two real desktops on Magnolia.** Start Notes and Calculator on different spaces. Switch 100 times with Control + Left / Right, then move a window and remove a desktop. Verify that only visible clients receive pointer and keyboard input, the active menu and Dock match focus, and no keys stick. Repeat with an empty space, a dialog, minimized windows and a disconnected input device.
+3. **Window overviews and hot corners.** Implement a shared layout for Mission Control and App Exposé. Select, cancel, drag, close a client mid-transition and re-enter via a corner. Use pointer motion events and a single pending timer only if needed. Prevent repeated firing, accidental activation on entry from another monitor, and interference with menus, grabs, games or dragging.
+4. **App discovery.** Exercise search and the grid against the same installed applications. Check localized names, duplicates, hidden entries, keyboard navigation, unavailable executables and activation on other spaces. Never pass desktop entry text to a shell. Defer file indexing and third-party search providers.
+5. **Full-screen spaces, Split View, gestures and multiple displays.** Test fractional scaling, monitor removal, independent focus, saved positions, gesture cancellation and pointer-only equivalents. Verify with real hardware.
+6. **Daily work trial.** Before handling private data, require a secure lock, session recovery and tested storage. Run a full working day with browser, editor, terminal and database client. Record failures, workarounds, lost state and each return to GNOME. A target of eight hours is an experiment, not a release date.
+
+## Proposed implementation boundaries
+
+The compositor owns focus, workspace membership, hit testing and visible surfaces. The shell presents controls and requests semantic actions. Use the same state for the Dock, menu and overview. A plugin can request an approved action, never capture the keyboard or read another client's pixels. Compare extensions to the existing Smithay scene with a separate shell preview path before committing to an architecture.
+
+Prefer sampling existing surface textures for visible thumbnails. Avoid per-desktop framebuffers, CPU readback and continuously refreshed screenshots. Keep the current EGL/GLES compositor and Vulkan client as the measurement baseline. Inspect buffer imports and copies before considering a renderer migration.
+
+For each step, record CPU, PSS, per-process graphics memory, presentation count at idle and frame timing under interaction on the same hardware. Compare one, two and several empty spaces. Check that memory stabilizes after repeated creation and removal, idle work returns to baseline and hidden clients do not trigger visible redraws. Capture reproducible scenes at 100%, 125% and 150%. Report missed frames, including the 13.33 ms frame budget at 75 Hz, separately from end-to-end input latency.
