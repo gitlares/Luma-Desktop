@@ -257,11 +257,15 @@ The Dock hid when the pointer climbed more than 16 px above the shelf, although 
 
 Magnolia has 66 accessibility bus daemons left by earlier lab sessions, and D-Bus reported that no inotify instance was available. An orderly exit does not leave one. Sessions stopped by force are the suspected source, not a confirmed one.
 
-## January 1, 2027 · Terminal icon, and two findings from a MacBook
+## January 1, 2027 · Terminal icon, and findings from a MacBook
 
 The experimental terminal identifies itself as `org.luma.Terminal`. The compositor treated it as an unknown app, so it got a second Dock icon and the Terminal icon started another copy. Both names now share the Terminal icon. The [terminal probe](../experiments/compositor/probe-terminal.py) fails three of its eight checks on the previous build and passes on this one. It uses a test client, not the terminal itself. The panel still decides which program to start.
 
 The live image was tried on a MacBook with an HDMI monitor attached. The keyboard layout did not match and the monitor stayed dark. Reading the code gives a likely cause for each, neither reproduced on that machine yet.
 
 - The session never read the system keyboard layout, so libxkbcommon used US. The [launcher](../experiments/compositor/keyboard.sh) now passes it on, and an unavailable layout no longer prevents the session from starting. The [keyboard probe](../experiments/compositor/probe-keyboard.py) reads the keymap that a client receives. Typing on a physical keyboard has not been tested.
-- The compositor drives one output and prefers the built-in panel. The HDMI monitor stays unused until multiple outputs are supported.
+- The compositor drives one output and preferred the built-in panel. It now prefers an external monitor and turns the other displays off. Magnolia has a single output, so this choice still needs the MacBook. Plugging in during a session has no effect yet.
+
+The terminal window also opened there without doing anything. Ptyxis starts its shell with `systemd-run --user --scope`, which looks for the service manager in `XDG_RUNTIME_DIR`. Each Luma session uses a private directory there, so Ptyxis showed a window with no shell. This was reproduced on Magnolia in a virtual session. With a link to the user's systemd directory the shell was ready within one second. The launcher also links PipeWire and PulseAudio, which were hidden for the same reason. Sound has not been tested.
+
+On Magnolia's HDMI display, Ptyxis then ran two typed commands, including one with ñ from the Latin American layout, and Control+C stopped a running `sleep`. The output now opens before EGL, because software Mesa can otherwise take control of the display first. The live image work found and proposed that change. The capture shows account names and stays private.
