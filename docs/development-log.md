@@ -52,3 +52,61 @@ The added 22.68 MiB PSS (27.9%) is a regression against Luma. The implementation
 See the [HDMI archive](screenshots/README.md), [freedesktop.org audit](freedesktop-audit.md) and [GTK/KDE integration notes](gtk-bridge.md).
 
 A separate 60-second physical check of revision 998132a with the same initial scene measured 102.51 MiB PSS, 0.034% of one core, 115.15 MiB of reported VRAM and two presentations. This check is stored separately from the three-run comparison. All four isolated visual comparisons passed in both English and Spanish with the split processes. These comparisons check pixel equivalence only.
+
+## 0.1.0 · Glass, Dock and memory · Magnolia, 1 January 2027
+
+### Physical benchmark
+
+The [raw measurements](../experiments/compositor/measurements/hdmi/glass/) use the same Magnolia monitor and GPU, English UI, original wallpaper, PC profile, 100% scale, current release binaries and a private session bus. The compositor owns the physical output. GNOME stayed on another VT. The test launcher used systemd on this host. Luma gained no dependency on that launcher.
+
+Each idle row covers one 60-second interval. Values sum the per-process median PSS and driver-reported VRAM. CPU is percent of one core. The empty desktop includes the small shell process waiting for the first Notes launch. That process becomes Notes via exec. Neither case includes the host portal services, session bus or supervising shell. GPU allocations may be counted by multiple clients. These are process measurements, not whole-login figures.
+
+| Revision and scene | PSS MiB | CPU | Reported VRAM MiB | KMS presentations |
+|---|---:|---:|---:|---:|
+| 998132a · Notes at launch, previous shell | 102.51 | 0.034% | 115.15 | 2 |
+| 33e5fd8 · Empty desktop | 80.54 | 0.017% | 105.19 | 3 |
+| 33e5fd8 · Notes after motion tests | 105.67 | 0.017% | 139.17 | Unrecorded |
+| a0e4296 · Empty desktop | 79.01 | 0.017% | 105.19 | 2 |
+| a0e4296 · Notes opened from the empty desktop | 104.85 | 0.033% | 139.17 | 2 |
+
+The 50 MiB PSS target remains open. On a0e4296, the compositor used 30.72 MiB, the panel used 47.98 MiB and the one-shot launcher used 0.31 MiB before Notes opened. Opening Notes increased the measured total by 25.84 MiB. The two GPUI processes share mapped code, so their individual PSS changes as the second process starts.
+
+With Notes visible, the latest sample **regressed by 2.34 MiB PSS and 24.02 MiB of reported VRAM** against 998132a. The panel's VRAM went from 20.67 to 37.68 MiB and the compositor's from 69.34 to 76.35 MiB. This comparison includes the Dock, installed icons, shadows, material, different startup sequence and build flags. Do not assign this entire difference to a particular effect. The short samples have different startup histories. Repeat across fresh boots before drawing conclusions about small differences. See the [next experiments](roadmap.md#memory-target-and-next-checks).
+
+### Isolating the effects
+
+On 33e5fd8, the [physical replay](../experiments/compositor/measure-effects.py) requested 60 position changes per second for 10 seconds per mode. It moved a real Notes surface behind the Dock. The compositor drew the normal live scene. Frame timestamps came from page flips. The CPU and DRM samples include only the three Luma processes. The last column is accumulated graphics-engine time for the compositor divided by measured flips.
+
+| Mode | Presentations | CPU | PSS MiB | DRM graphics time | Mean per flip |
+|---|---:|---:|---:|---:|---:|
+| Both off | 600 | 2.797% | 105.12 | 218.90 ms | 0.365 ms |
+| Shadows | 600 | 2.797% | 105.13 | 273.10 ms | 0.455 ms |
+| Glass | 600 | 3.596% | 105.13 | 256.06 ms | 0.427 ms |
+| Both | 600 | 3.297% | 105.13 | 296.35 ms | 0.494 ms |
+
+All four runs had 13.34 ms median and 26.68 ms p95 flip spacing. The 60 Hz input and 75 Hz monitor have different periods. The count includes any unrelated presentations. This test does not measure input latency, missed deadlines or sustained 75 fps. Both effects added 0.129 ms of GPU work per presentation on average, about 35% relative to the plain compositor. One run per mode cannot rank small CPU differences. The same process switched modes after a warm start, so driver pools and shader programs could stay allocated. Reported VRAM remained 139.17 MiB throughout.
+
+The separate ten-second Dock pass requested four hover changes per second. The panel used 90.72 ms of graphics work and the compositor used 26.46 ms across 243 presentations, at 2.897% combined CPU. The first pass exposed a stale tooltip after the pointer left the layer. The subsequent build checks actual window hover and has a pixel regression test for exit. Pauses between transitions make this count unsuitable as a continuous animation frame rate.
+
+### Implementation and limits
+
+- The compositor reuses client surfaces and computes a soft shadow from the rounded outline of Notes and Settings. Limiting it to known window shapes avoids a second shadow around many client-decorated applications. The desktop never gets a second full-resolution blur buffer. The shade is calculated with a distance function in a fragment shader.
+- Two clipped GPU textures hold the content behind the menu bar and Dock. Ordered surface identities, commits and geometry determine when to refresh them. A nine-sample filter, small edge displacement and highlights create the lens. The medium Dock and bar require 356,992 bytes of RGBA texels at 1080p and scale 1 before driver overhead. No CPU screenshot feeds the shader. This is an experimental material inspired by Apple's [materials guidance](https://developer.apple.com/design/human-interface-guidelines/materials) and [layer composition](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CoreAnimation_guide/CoreAnimationBasics/CoreAnimationBasics.html).
+- The Dock has fixed pins, magnification, a launch bounce, labels, window indicators and reduced motion. It does not implement free reordering, arbitrary app pinning, automatic hiding, minimized thumbnails or a Trash target. Its desktop-entry lookup is limited to the two known external apps. Closing a Notes window leaves the document owner alive to preserve unsaved text.
+- The physical 33e5fd8 lab reported a failed clock worker after a build replaced the executable on disk. The worker uses the current executable. Use immutable per-revision binary directories during future live upgrades. Old diagnostic frames with a failed clock stay private.
+- The [build report](../tools/measure_build.py) counts locked normal dependency edges for Linux x86-64 with the monitor enabled, excluding build and proc-macro edges. GPUI moved from 394 to 381 package versions when its X11 backend became optional. The compositor has 70. The union went from 425 to 412 with 21 names at multiple versions. The all-feature license inventory still matches 541 versions. No dependency was added. GPUI on disk went from 46.22 to 44.60 MiB. The compositor is 4.91 MiB. The first offline feature-only rebuild took 51.03 s with three jobs and warm dependencies. A clean build and separately attributed runtime cost of both frameworks remain unmeasured.
+
+### Final physical replay and checks
+
+Replaying the same paths on a0e4296 produced 600 flips in each 10-second window trial. The median remained 13.34 ms and p95 remained 26.68 ms. Graphics memory remained at 139.17 MiB as reported by the driver. Each trial showed 104.86 MiB proportional RAM.
+
+| Effects | CPU, one core | Compositor graphics time | Mean per presentation |
+|---|---:|---:|---:|
+| Off | 2.697% | 225.85 ms | 0.376 ms |
+| Shadows | 2.897% | 276.49 ms | 0.461 ms |
+| Glass | 3.496% | 246.16 ms | 0.410 ms |
+| Both | 3.497% | 303.28 ms | 0.505 ms |
+
+The corrected Dock run recorded 242 presentations with 2.997% CPU over ten seconds, 92.02 ms of graphics time for the panel and 29.09 ms for the compositor. The lower 180 rows of the HDMI capture matched pixel for pixel before hover and after exit. The lab also exercised panel recovery after an on-demand Notes launch, the Dock exit probe and the workspace movement probe on isolated Wayland displays. See [original frames](screenshots/README.md#physical-hdmi-lab--33e5fd8-and-a0e4296).
+
+On a0e4296, all seven compositor and six GPUI tests passed. The English and Spanish catalogs each passed four private visual comparisons at 1280 × 800 (100%) and 1920 × 1080 (100%, 125% and 150%). These check equivalence between wallpaper paths. The physical tests above used the single native wallpaper texture.

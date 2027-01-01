@@ -33,3 +33,12 @@ The compositor owns focus, workspace membership, hit testing and visible surface
 Prefer sampling existing surface textures for visible thumbnails. Avoid per-desktop framebuffers, CPU readback and continuously refreshed screenshots. Keep the current EGL/GLES compositor and Vulkan client as the measurement baseline. Inspect buffer imports and copies before considering a renderer migration.
 
 For each step, record CPU, PSS, per-process graphics memory, presentation count at idle and frame timing under interaction on the same hardware. Compare one, two and several empty spaces. Check that memory stabilizes after repeated creation and removal, idle work returns to baseline and hidden clients do not trigger visible redraws. Capture reproducible scenes at 100%, 125% and 150%. Report missed frames, including the 13.33 ms frame budget at 75 Hz, separately from end-to-end input latency.
+
+## Memory target and next checks
+
+The first target is 50 MiB of proportional RAM on Magnolia. Always publish both the empty desktop and the Notes workload. The panel has the largest share in the empty desktop. Measure these in order.
+
+1. Compare the panel with and without color image uploads in an isolated physical build. Track GPU allocation granularity, application image caching, font residency and allocation peaks. Retain installed icons in the normal build.
+2. Compare release linking and optimization profiles on identical hardware. Report the clean build time, peak compiler memory, file size, mapped code pages and runtime PSS separately.
+3. Keep the compositor and document owner resilient to panel crashes. Measure shader compilation and driver caches separately from window movement. Repeat with several overlapping applications before adding an overview.
+4. Add CI for the catalog tests, workspace checks, lockfile inventory and visual probes. Keep the HDMI run as an independent physical check.

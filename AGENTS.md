@@ -33,3 +33,5 @@ The first physical test on Magnolia and its optional display, seat and input dep
 5. Account for CPU, memory, GPU, startup and maintenance costs of each dependency and resident service. Explain the benefit, alternatives and verification method.
 
 Archive original screenshots of every version or build under [docs/screenshots](docs/screenshots/README.md). Never overwrite earlier captures. Record revision, platform, resolution, scale and scene. Use demo data, review privacy and distribution rights before publication and log any missing captures.
+
+Use 50 MiB PSS as the optimization target on Magnolia. State the process boundary, include any on-demand launcher, and report the desktop at startup and again with Notes open. Keep before/after workloads comparable. Report CPU, graphics memory and presentation cadence separately. Use physical sessions for performance claims. Track release graph size, duplicate versions, binary size and build time alongside the all-features license inventory.

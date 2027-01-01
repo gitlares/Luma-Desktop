@@ -8,9 +8,9 @@
 
 Linux has sophisticated, capable desktops. Some of their workflows feel unfamiliar to those of us who spend our days on macOS. We started Luma to see how much of that everyday experience we can bring to Linux while preserving the behavior of Linux applications and UNIX tools.
 
-![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/0.1.0/desktop-en-1920x1080-150.png)
+![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/a0e4296/desktop-hdmi.png)
 
-*The actual prototype on a virtual Wayland output at 1920 × 1080 and 150% scale.* [Screenshot history](docs/screenshots/README.md)
+*Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
 
 ## What we are building
 
@@ -25,13 +25,21 @@ Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Mission Control
 | Area | Demonstrated | Still needed |
 |---|---|---|
 | Compositor | Rust and Smithay, HDMI at 1080p and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, multiple displays and seat recovery |
-| Shell | GPUI panel, Dock, separate Notes process, initial System Settings and English/Spanish catalogs | Third-party menus, application discovery and document recovery |
-| Applications | GNOME Calculator opens from the Dock | Real workflows in editors, browsers and terminals, plus XWayland |
+| Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus, application discovery and document recovery |
+| Applications | Pins for Notes, Ptyxis, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly clock and reading time examples | Broader extension points, stronger isolation and resource limits |
 
 Ubuntu LTS is the first platform. We aim to remain independent of any specific init system. [Architecture and compatibility](docs/architecture.md) explains the tradeoffs. Our [measurements](docs/development-log.md) distinguish physical sessions from virtual tests and report graphics memory alongside CPU and PSS.
 
 See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [menu protocol review](docs/gtk-bridge.md) for the next integration tests.
+
+## A lighter desktop
+
+The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The shell resolves installed icons for Calculator and Ptyxis from their desktop entries and uses original Luma artwork for its own apps.
+
+Luma reuses application surfaces, computes shadows on the GPU and filters only the regions behind the Dock and menu bar. The two effects are independently switchable. On Magnolia, moving Notes behind the Dock with both effects enabled added about **0.13 ms of GPU work per presentation** in a ten-second comparison. All four variants recorded 600 presentations each. Input latency requires a separate test.
+
+Our target is **50 MiB of proportional RAM** for the desktop. We measured **79.01 MiB** before opening Notes and **104.85 MiB** with Notes open on a Ryzen 5 5500 and Radeon RX 6500 XT. Graphics memory is tracked separately. See the [physical tests, regressions and limits](docs/development-log.md#physical-benchmark) and [build inventory tool](tools/measure_build.py).
 
 ## Try it and contribute
 

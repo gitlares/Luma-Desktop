@@ -28,3 +28,19 @@ Magnolia, Ubuntu 26.04.1 LTS, RX 6500 XT, 1920 × 1080 at 75 Hz and 100% scale. 
 ## Physical HDMI lab · 998132a
 
 Same Magnolia output and scale. This revision keeps Notes documents in memory after closing a window and adjusts icon contrast and popup placement. The foreground applications in the two captures are [System Settings](998132a/settings-final.png) and [Calculator](998132a/second-final.png).
+
+## Glass and Dock development builds
+
+These unedited, disposable Wayland previews on Magnolia use the English catalog, 1920 × 1080 and 100% scale. They document visual changes only. All performance data comes from HDMI.
+
+- [First glass and shadow preview](dd74bd6/glass-preview.png) shows the development build immediately before the diagnostic controls were split from timing in dd74bd6.
+- [Four pinned applications and magnification](10abc46/dock-hover.png) shows 10abc46. Calculator and Ptyxis artwork is rendered from locally installed desktop entries. No icon theme is bundled.
+
+## Physical HDMI lab · 33e5fd8 and a0e4296
+
+Magnolia on Ubuntu 26.04.1 LTS, Radeon RX 6500 XT, original Luma wallpaper, 1920 × 1080 HDMI at 75 Hz, scale 1, English. These are direct captures outside the measurement intervals.
+
+- The first [empty desktop](33e5fd8/glass-cold.png) and [animated Dock](33e5fd8/glass-dock.png) show the on-demand launch build.
+- The final [desktop](a0e4296/desktop-hdmi.png), [hover](a0e4296/hover.png), [pointer exit](a0e4296/exit.png) and [Settings](a0e4296/settings.png) show the Wayland-only client build.
+- With Notes crossing the Dock, compare [plain](a0e4296/off.png), [shadows](a0e4296/shadows.png), [glass](a0e4296/glass.png) and [both](a0e4296/both.png).
+- See [asset provenance](../../THIRD_PARTY.md#locally-resolved-dock-artwork) before external distribution. Diagnostic builds with identical runtime code share their corresponding runtime capture.

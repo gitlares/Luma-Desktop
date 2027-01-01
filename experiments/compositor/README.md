@@ -60,3 +60,17 @@ The physical and virtual launchers use the same lab session script. It needs Bas
 - Hold Command and press Tab repeatedly. The candidate list stays in its original order until release. Shift reverses direction. Escape cancels. The prototype cycles through apps on the current desktop, including minimized windows. Identity uses the Wayland client and app ID.
 - Select the Luma symbol for System Settings. Dock size, date and weekday preferences use the isolated XDG profile. Network reads the current connection through the optional, already installed nmcli tool. It does not edit configuration, scan for networks or request passwords. Open the Wi-Fi menu to refresh. On unsupported systems the status may be unavailable.
 - For functional testing only, start an isolated 1920 × 1080 virtual lab at scale 1 with the PC profile and preview enabled. Run `XDG_RUNTIME_DIR=/path/from/launcher python3 probe.py --workspaces`. This modifies a disposable note. Performance results for this milestone must come from physical sessions.
+
+## Dock and effects lab
+
+The physical launcher starts the desktop with Notes available on demand. Select the first Dock icon to open a note. Use `--with-notes` for the original startup scene, `--on-demand` for the same behavior in the virtual lab or `--shell-only` to omit the Notes launcher. Session shutdown still discards all notes.
+
+The Dock pins Notes, Ptyxis, GNOME Calculator and System Settings. It uses the external apps' local desktop entries with a limited hicolor and pixmaps lookup. Install `ptyxis` and `gnome-calculator` to test both launchers. Open **System Settings → Desktop & Dock → Reduce motion** to disable magnification and launch movement.
+
+Set `LUMA_EFFECTS` to `off`, `shadows`, `glass` or `both` (default). Glass applies to the menu bar and Dock. Shadows apply to Notes and Settings. Neither effect is applied in the full-screen path. The fallback retains the ordinary shell colors.
+
+For a disposable physical benchmark only, start the launcher with `LUMA_EFFECTS_LAB=1 LUMA_TIMING=1 LUMA_SCALE=1 ./standalone.sh --with-notes > /path/to/private-log 2>&1`. Use a new private log, 1920 × 1080 at 75 Hz and medium Dock icons. From a second terminal as the same user, run `python3 measure-effects.py /path/to/private-log` in this directory. The sampler uses noninteractive sudo to read per-process memory and DRM counters on Magnolia. Inspect it before use. The script moves the foreground demo note and the pointer. Do not interact with the lab until it finishes. Keep lab controls disabled in regular sessions.
+
+For Dock regression checks use a fresh virtual lab at scale 1 and 1920 × 1080 with the private preview enabled. Use the printed runtime directory to run `python3 probe.py --dock` and `python3 probe.py --workspaces` on separate fresh sessions. The first checks magnification and exact restoration of the lower 180 pixels after exit. The second moves a note between desktops and launches Calculator.
+
+The GPUI build selects Wayland by default. Its optional `--features x11` flag restores the old client backend. It does not add XWayland support to the compositor. Run `python3 tools/measure_build.py` at the repository root after building both Linux binaries. Use the release output sizes together with the per-process measurements.

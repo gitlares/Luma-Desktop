@@ -17,9 +17,9 @@
 
 Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
-![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/0.1.0/desktop-es-1920x1080-150.png)
+![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/a0e4296/desktop-hdmi.png)
 
-*Captura real del prototipo en una sesión Wayland de prueba, a 1920 × 1080 con escala del 150 %.* [Historial visual](docs/screenshots/README.md)
+*Sesión física de Magnolia en inglés, por HDMI a 1920 × 1080, 75 Hz y escala del 100 %.* [Historial visual](docs/screenshots/README.md)
 
 ## Por qué Luma
 
@@ -35,14 +35,20 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 
 | Área | Lo que funciona hoy | Siguiente objetivo |
 |---|---|---|
-| Compositor | Rust y Smithay, salida HDMI a 1080p y 75 Hz, teclado y mouse | Recuperar la sesión y admitir más configuraciones de pantalla |
-| Interfaz | Barra superior, Dock y Notas en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
+| Compositor | Rust y Smithay, salida HDMI a 1080p y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y admitir más configuraciones de pantalla |
+| Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
 | Aplicaciones | Apertura de la Calculadora de GNOME desde el Dock | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
 
 Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/es/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
 
 Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los servicios del sistema sin exigir un gestor de inicio concreto. La portabilidad a otros entornos está pendiente de validación.
+
+## Vidrio y rendimiento
+
+El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. Al mover Notas detrás del Dock, ambos efectos añadieron unos 0,13 ms de trabajo de GPU por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora y la Terminal usan sus iconos instalados.
+
+El objetivo es llegar a **50 MiB de RAM proporcional**. En el monitor de Magnolia medimos **79,01 MiB** al arrancar y **104,85 MiB** al abrir Notas. La memoria gráfica se mide aparte. Consulta las [mediciones y sus límites](docs/development-log.md#physical-benchmark).
 
 ## Probar Luma
 

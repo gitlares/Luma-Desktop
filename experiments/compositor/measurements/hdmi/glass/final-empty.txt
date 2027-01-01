@@ -1,0 +1,5 @@
+luma-compositor 134443 CPU 0.0 PSS 30.72 VRAM 67.52 gfx_ms 0.25
+luma-gpui 134457 CPU 0.017 PSS 47.98 VRAM 37.67 gfx_ms 1.28
+bash 134459 CPU 0.0 PSS 0.31 VRAM 0.0 gfx_ms unavailable
+seconds 60.00727283000015
+flips 2

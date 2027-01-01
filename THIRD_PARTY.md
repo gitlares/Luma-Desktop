@@ -26,3 +26,7 @@ This is a metadata check. It cannot verify authorship, inspect bundled files, id
 Review the source, license files, exceptions and notices for every dependency change. Include required texts, attribution, source access and relinking arrangements where applicable in the actual package. Check binary contents and system libraries, document unresolved items and withhold any asset or package whose distribution rights remain uncertain. No binary release has been cleared by this inventory.
 
 References include the [MIT text](https://opensource.org/license/mit), [Apache 2.0 terms](https://www.apache.org/licenses/LICENSE-2.0) and [Mozilla MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
+
+## Locally resolved Dock artwork
+
+The Dock, switcher and preferences load locally installed icons at runtime. The repository contains original fallback marks and no copy of an external icon pack. The Magnolia captures may show GNOME Calculator (Ubuntu package `gnome-calculator` 1:50.0-1ubuntu1) and Ptyxis (`ptyxis` 50.1-1ubuntu2). The Ubuntu copyright files list multiple terms. They do not establish an individual license for every visible icon. Keep these depictions outside the MIT grant for Luma software. Review the original artwork and applicable notices before distributing screenshots or bundling artwork.
