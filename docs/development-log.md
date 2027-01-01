@@ -223,4 +223,4 @@ Virtual 1920 × 1080 results on Magnolia, release build, four-second samples. An
 | Ball visible, no viewer | 8.16 | 66.0 |
 | Same silent app, pointer elsewhere, no viewer | 0.00 | 0.0 |
 
-The ball appeared 2.01 s after input at 1× and 2.04 s at 1.5×, and left as soon as Notes resumed. Compositor PSS at startup was 31.5 and 31.3 MiB on 1b6232b and 31.3 and 31.5 MiB with this change. Those runs had no viewer. Physical HDMI, a hardware cursor plane and motion cost remain untested.
+The ball appeared 2.01 s after input at 1× and 2.04 s at 1.5×, and left as soon as Notes resumed. Compositor PSS at startup was 31.5 and 31.3 MiB on 1b6232b and 31.3 and 31.5 MiB with this change. Those runs had no viewer. A GTK 4.22.4 window showed the text beam over its text view and its own texture pointer centered on the requested hotspot. The monitor, menu-lab and vulkan-lab features pass a compile check. The Vulkan trial keeps its fixed arrow. Physical HDMI, a hardware cursor plane and motion cost remain untested.
