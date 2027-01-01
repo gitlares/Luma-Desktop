@@ -824,18 +824,7 @@ impl Render for Settings {
                                 ),
                         );
                     }
-                    let n = self.prefs.pixels();
-                    let mut preview = row()
-                        .p(px(9.))
-                        .gap(px(12.))
-                        .rounded(px(23.))
-                        .bg(rgba(0xfaf6ffb8))
-                        .border_1()
-                        .border_color(rgba(0xffffffcb))
-                        .shadow_md();
-                    for (code, _) in dock_layout::PINS {
-                        preview = preview.child(dock::icon_for(code, n.min(61.)));
-                    }
+                    let preview = dock::preview(self.prefs.pixels().min(61.) as i32);
                     content = content.child(
                         div()
                             .id("dock-options")

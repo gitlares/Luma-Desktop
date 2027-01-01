@@ -90,6 +90,26 @@ pub fn icon_for(code: char, n: f32) -> Div {
     app_tile(code, n, false)
 }
 
+pub fn preview(n: i32) -> Div {
+    let mut shelf = row()
+        .px(px(END_INSET as f32))
+        .h(px(thickness(n) as f32))
+        .rounded(px(RADIUS))
+        .bg(rgba(0xfaf6ffb8))
+        .border_1()
+        .border_color(rgba(0xffffffcb))
+        .shadow_md();
+    for (code, _) in PINS {
+        shelf = shelf.child(
+            row()
+                .w(px(pitch(n) as f32))
+                .justify_center()
+                .child(app_tile(code, face_size(n as f32), true)),
+        )
+    }
+    shelf
+}
+
 fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
     static CALCULATOR: OnceLock<Option<PathBuf>> = OnceLock::new();
     let tile = row().size(px(n)).justify_center();
@@ -175,22 +195,29 @@ pub struct Dock {
     step: f32,
     hit_regions: Option<([Bounds<Pixels>; COUNT + 2], usize)>,
 }
-// The wave is symmetric in the interior. At either end the missing neighbor
-// shifts the outer center and the first midpoint. Interpolate between those
-// settled positions, never feeding last frame's moving bounds back into focus.
+// Near an end the missing neighbors displace the magnified centers.
+// Interpolate between settled centers and midpoints without feeding the
+// previous frame's moving bounds back into the next frame.
 fn focus(axis: f32, pitch: f32, gain: f32, count: usize) -> f32 {
     let last = (count - 1) as f32;
     let distance = axis.min(last * pitch - axis);
-    if distance >= pitch || gain == 0. || count < 4 {
+    if distance >= 2. * pitch || gain == 0. || count < 6 {
         return (axis / pitch).clamp(0., last);
     }
-    let tip = -0.5 * (gain * weight(1, Some(0.))).round();
-    let split = 0.5 * (pitch - (gain * weight(2, Some(0.5))).round());
-    let index = if distance < split {
-        0.5 * ((distance - tip) / (split - tip)).max(0.)
-    } else {
-        0.5 + 0.5 * (distance - split) / (pitch - split)
-    };
+    let growth = |d| (gain * weight(0, Some(d))).round();
+    let mut prev = -0.5 * (growth(1.) + growth(2.));
+    let mut index = 0.;
+    for (k, missing) in [growth(1.5) + growth(2.5), growth(2.), growth(2.5), 0.]
+        .into_iter()
+        .enumerate()
+    {
+        let next = ((k + 1) as f32 * pitch - missing) * 0.5;
+        if distance <= next {
+            index = (k as f32 + ((distance - prev) / (next - prev)).max(0.)) * 0.5;
+            break;
+        }
+        prev = next;
+    }
     if axis == distance {
         index
     } else {
@@ -198,11 +225,15 @@ fn focus(axis: f32, pitch: f32, gain: f32, count: usize) -> f32 {
     }
 }
 
+fn face_size(slot: f32) -> f32 {
+    (slot * 0.79).round()
+}
+
 fn weight(i: usize, pointer: Option<f32>) -> f32 {
     let Some(x) = pointer else {
         return 0.;
     };
-    let t = (x - i as f32).abs() / 2.;
+    let t = (x - i as f32).abs() / 3.;
     if t >= 1. {
         return 0.;
     }
@@ -234,12 +265,13 @@ impl Dock {
                 }) as i32
             })
             .unwrap_or(800);
-        let available = (extent - 2 * PAD - 8).max(192);
-        let count = (PINS.len() + desk.running.items.len()).min((available / 32) as usize);
+        let available = (extent - 2 * (PAD + END_INSET)).max(pitch(MIN_SIZE) * PINS.len() as i32);
+        let count =
+            (PINS.len() + desk.running.items.len()).min((available / pitch(MIN_SIZE)) as usize);
         (
             p.edge,
             p.autohide,
-            (p.pixels() as i32).min(available / count as i32 - 12),
+            (p.pixels() as i32).min(available / count as i32 - SLOT_GAP),
             count,
         )
     }
@@ -408,7 +440,11 @@ impl Render for Dock {
         }
         let (w, h) = Self::dimensions(edge, n as i32, count);
         let (x, y, sw, sh) = shelf(Self::anchor(edge, auto).0, w, h).unwrap();
-        let shift = (1. - self.slide) * (n + 20. + GUTTER as f32);
+        let depth = thickness(pixels) as f32;
+        let step = pitch(pixels) as f32;
+        let first = END_INSET as f32 + step * 0.5;
+        let inset = (depth - face_size(n)) * 0.5;
+        let shift = (1. - self.slide) * (depth + GUTTER as f32);
         let x = x as f32
             + if vertical {
                 if edge == Edge::Left { -shift } else { shift }
@@ -475,15 +511,16 @@ impl Render for Dock {
                 .and_then(|idx| desk.running.items.get(idx));
             let active = external.map_or_else(|| desk.opened.contains(code), |e| e.open);
             let pinnable = external.is_some_and(|e| e.entry.is_some());
-            let center = 10. + n * 0.5 + i as f32 * (n + 12.) + displacement + extra[i] * 0.5;
+            let center = first + i as f32 * step + displacement + extra[i] * 0.5;
             displacement += extra[i];
-            let size = n + extra[i];
-            let offset = lift[i] + (self.levels[i] * 3.).round();
+            let slot = step + extra[i];
+            let size = face_size(n + extra[i]);
+            let offset = lift[i] + (self.levels[i] * 4.).round();
             let along = center - size * 0.5;
             let cross = if edge == Edge::Left {
-                10. + offset
+                inset + offset
             } else {
-                n + 10. - offset - size
+                depth - inset - offset - size
             };
             let (dx, dy) = if vertical {
                 (cross, along)
@@ -495,7 +532,7 @@ impl Render for Dock {
                 .map_or_else(|| app_tile(code, size, true), |e| e.face(size));
             stage = stage.child(face.absolute().left(px(x + dx)).top(px(y + dy)));
             if active && desk.prefs.indicators {
-                let edge_pos = if edge == Edge::Left { 5.5 } else { n + 14.5 };
+                let edge_pos = if edge == Edge::Left { 6. } else { depth - 6. };
                 let (dx, dy) = if vertical {
                     (edge_pos, center)
                 } else {
@@ -512,15 +549,20 @@ impl Render for Dock {
                 );
             }
             let bounce = desk.prefs.bounce;
+            // Adjacent slots share one boundary. Only the painted area
+            // above the shelf extends the target towards the desktop.
+            let start = center - slot * 0.5;
+            let outside = cross.min(0.);
+            let reach = (cross + size).max(depth) - outside;
             let bounds = if vertical {
                 Bounds::new(
-                    point(px(x + cross.min(0.)), px(y + along - 6.)),
-                    gpui::size(px((n + 20.).max(size + 10.)), px(size + 12.)),
+                    point(px(x + outside), px(y + start)),
+                    gpui::size(px(reach), px(slot)),
                 )
             } else {
                 Bounds::new(
-                    point(px(x + along - 6.), px(y + cross.min(0.))),
-                    gpui::size(px(size + 12.), px((n + 20.).max(size + 10. + offset))),
+                    point(px(x + start), px(y + outside)),
+                    gpui::size(px(slot), px(reach)),
                 )
             };
             if self.hover.is_some() && bounds.contains(&mouse) {
@@ -539,9 +581,8 @@ impl Render for Dock {
                     .on_mouse_move(cx.listener(move |s, _, w, cx| {
                         let pos = w.mouse_position();
                         let axis = f32::from(if vertical { pos.y } else { pos.x });
-                        let pointer = (gain > 0. && !reduced).then(|| {
-                            focus(axis - PAD as f32 - 10. - n * 0.5, n + 12., gain, count)
-                        });
+                        let pointer = (gain > 0. && !reduced)
+                            .then(|| focus(axis - PAD as f32 - first, step, gain, count));
                         if w.is_window_hovered() && (s.pointer != pointer || s.hover != Some(i)) {
                             s.pointer = pointer;
                             s.hover = Some(i);
@@ -589,7 +630,7 @@ impl Render for Dock {
                 .and_then(|j| desk.running.items.get(j))
             {
                 let id = item.id.clone();
-                let along = PAD as f32 + 10. + n * 0.5 + i as f32 * (n + 12.);
+                let along = PAD as f32 + first + i as f32 * step;
                 let (mx, my) = match edge {
                     Edge::Bottom => ((along - 88.).clamp(0., w as f32 - 176.), 20.),
                     Edge::Left => (n + 34., along - 20.),
@@ -643,7 +684,8 @@ impl Render for Dock {
             }
         } else if let Some((i, hover_center)) = hovered {
             let along = PAD as f32 + hover_center;
-            let extent = n + extra[i] + lift[i] + 24.;
+            let rise = face_size(n + extra[i]) + lift[i] + (self.levels[i] * 4.).round();
+            let extent = inset + rise + 10.;
             let label = div()
                 .px(px(9.))
                 .py(px(4.))
@@ -663,7 +705,7 @@ impl Render for Dock {
             let slot = match edge {
                 Edge::Bottom => slot
                     .left(px((along - 72.).clamp(0., w as f32 - 144.)))
-                    .top(px((HEADROOM as f32 - extra[i] - lift[i] - 34.).max(0.)))
+                    .top(px((HEADROOM as f32 + depth - extent - 29.).max(0.)))
                     .w(px(144.))
                     .justify_center(),
                 Edge::Left => slot.left(px(x + extent)).top(px(along - 14.)),
@@ -700,7 +742,7 @@ fn magnification_falls_off_symmetrically() {
 #[::core::prelude::v1::test]
 fn wave_matches_visible_midpoints() {
     for (n, peak) in [(20., 86.), (35., 80.), (54., 96.), (72., 72.)] {
-        let pitch = n + 12.;
+        let pitch = pitch(n as i32) as f32;
         let gain = peak - n;
         for count in [6, 12, COUNT] {
             for i in 0..count - 1 {
@@ -720,9 +762,9 @@ fn focus_is_continuous_and_reversible() {
     let mut previous = 0.;
     for x in -200..1200 {
         let axis = x as f32 * 0.25;
-        let current = focus(axis, 47., 45., 6);
+        let current = focus(axis, 37., 45., 6);
         assert!((0.0..0.01).contains(&(current - previous)));
-        assert!((current + focus(235. - axis, 47., 45., 6) - 5.).abs() < 0.001);
+        assert!((current + focus(185. - axis, 37., 45., 6) - 5.).abs() < 0.001);
         previous = current;
     }
     assert_eq!(previous, 5.);
@@ -741,4 +783,11 @@ fn glass_tint_preserves_transparency_and_fallback() {
         assert_eq!(shelf_colors(dark, true, 255), shelf_colors(dark, true, 100));
         assert_eq!(shelf_colors(dark, false, 0), shelf_colors(dark, false, 100));
     }
+}
+
+#[::core::prelude::v1::test]
+fn reference_face_sizes() {
+    let sizes = [0, 1, 2, 3].map(|i| face_size(35. + (45. * weight(i, Some(0.))).round()));
+    assert_eq!(sizes, [63., 55., 36., 28.]);
+    assert_eq!(focus(-22.5, 37., 45., 6), 0.);
 }

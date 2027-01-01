@@ -92,3 +92,40 @@ The initial series overlapped with another build and virtual sessions. We exclud
 The process CPU clocks include process threads and exclude reaped children. The earlier tick-based samples are coarser. The four paired CPU totals were A (6.902, 6.305, 7.372, 6.406), B (7.007, 6.660, 7.034, 6.812) and C (6.952, 6.353, 6.960, 6.418). Differences between A and C are small compared with run-to-run variation. No sustained speedup over A has been established. Whole-output KMS cadence can include cursor updates.
 
 Private physical captures cover first, middle, last, between tiles, hidden, dark, reduced motion and disabled magnification. The latter two Dock crops matched exactly. The raised Settings target opened and closed. Compared with the Mac reference, icon spacing and the shelf silhouette still differ. Side placement and fractional scaling remain unverified in this trial.
+
+### Dock geometry on physical HDMI, 2027-01-01
+
+The macOS 27.3.1 (26C91) reference uses size 35 and maximum 80.
+At 2× the approximate center spacing is 74 pixels and the shelf is 98 pixels
+deep. The new profile maps these to 37 and 49 logical units. Six resting
+items occupy 234 × 49 instead of 290 × 55, with a five-unit screen gap.
+The first three magnified images are approximately 63, 55 and 36 units
+against 63, 55 and 38 in the reference. Artwork bounds vary by app.
+The preview uses the same geometry. Existing preferences are preserved.
+Rebuild both the compositor and panel together for the new layer dimensions.
+
+Two clean boots per variant in A/B/B/A order on Magnolia, 1920 × 1080
+at 74.973 Hz, bottom edge, auto-hide enabled, six icons, size 35 and
+maximum 80. Each boot included six seconds stationary and two six-second
+pointer sweeps at 150 input samples/s. Medians combine panel and compositor
+per sample before aggregation. A is dc3c3bc and B includes the geometry change.
+
+| Measurement | A | B |
+|---|---:|---:|
+| Stationary CPU (% of one core) | 0.011 | 0.011 |
+| Stationary PSS (MiB) | 80.27 | 80.18 |
+| Stationary flips | 0 | 0 |
+| Motion CPU (% of one core) | 6.63 | 6.39 |
+| Motion PSS (MiB) | 80.29 | 80.16 |
+| Reported VRAM (MiB) | 86.20 | 86.20 |
+| Graphics engine time per sweep (ms) | 160.72 | 164.28 |
+| KMS presentation interval p99 (ms) | 13.339 | 13.339 |
+| Motion intervals above 20 ms | 0 | 0 |
+
+CPU ranges overlap (6.286–6.830% and 6.247–6.696%). Graphics engine
+time increased about 2.2% in this sample. More runs would be needed to
+establish a sustained change. KMS includes pointer updates and measures
+whole-output presentation. Private captures cover rest, both ends, center
+and dark appearance. Clicking the raised Settings icon opened Settings.
+Side placement, fractional scaling and auto-hide at the highest tip of
+the wave still need physical verification.
