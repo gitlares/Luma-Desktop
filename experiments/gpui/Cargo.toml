@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+luma-ui = { path = "src/luma-ui" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["wayland"] }
 chrono = "0.4"
@@ -29,3 +30,7 @@ opt-level = "s"
 lto = "thin"
 codegen-units = 8
 strip = "symbols"
+
+[workspace]
+members = ["src/luma-ui"]
+exclude = ["terminal"]

@@ -46,7 +46,12 @@ fn order(pins: &[String], ids: &[String]) -> Vec<String> {
         if list.len() == MAX_ITEMS - PINS.len() {
             break;
         }
-        if valid_id(id) && !PINS.iter().any(|p| p.1 == id) && !list.contains(id) {
+        // Older panel builds could pin the native client before it shared slot T.
+        if id != "org.luma.Terminal"
+            && valid_id(id)
+            && !PINS.iter().any(|p| p.1 == id)
+            && !list.contains(id)
+        {
             list.push(id.clone());
         }
     }
@@ -146,12 +151,14 @@ impl Running {
 
 #[::core::prelude::v1::test]
 fn pins_precede_running_windows_and_survive_close() {
-    let pins = ["blender".into()];
+    let pins = ["org.luma.Terminal".into(), "blender".into()];
     let ids = [
         "brave-browser".into(),
         "blender".into(),
         "brave-browser".into(),
         "org.luma.Notes".into(),
+        "org.gnome.Ptyxis".into(),
+        "org.luma.Terminal".into(),
         "bad\nid".into(),
     ];
     assert_eq!(order(&pins, &ids), ["blender", "brave-browser"]);
