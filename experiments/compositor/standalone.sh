@@ -28,6 +28,9 @@ if [ -n "$base" ]; then
             break
         fi
     done
+    # Terminals ask the user's service manager to start a shell, and the private
+    # directory hides it.
+    ln -s "$base/systemd" "$rt/systemd"
 fi
 # Sound servers keep their sockets in the user's runtime directory, not in the private one.
 if [ -n "$base" ]; then
