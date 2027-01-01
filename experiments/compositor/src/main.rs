@@ -105,7 +105,9 @@ mod wallpapers;
 #[cfg(not(feature = "vulkan-lab"))]
 use smithay::backend::renderer::element::texture::{TextureRenderBuffer, TextureRenderElement};
 #[cfg(not(feature = "vulkan-lab"))]
-use smithay::backend::renderer::element::{Kind, memory::MemoryRenderBufferRenderElement};
+use smithay::backend::renderer::element::{
+    Kind, memory::MemoryRenderBufferRenderElement, utils::RescaleRenderElement,
+};
 #[cfg(not(feature = "vulkan-lab"))]
 use smithay::backend::renderer::gles::element::{PixelShaderElement, TextureShaderElement};
 #[cfg(not(feature = "vulkan-lab"))]
@@ -116,6 +118,7 @@ smithay::backend::renderer::element::render_elements! {
     Shadow=PixelShaderElement,
     Glass=&'a TextureShaderElement,
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
+    Enlarged=RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>,
     Pointer=MemoryRenderBufferRenderElement<GlesRenderer>,
     Desktop=Scene,
     Wallpaper=TextureRenderElement<GlesTexture>,
@@ -293,7 +296,7 @@ impl App {
         self.focus(Some(w));
     }
     fn control(&mut self, verb: &str) {
-        if self.desktop_command(verb) {
+        if self.cursor_command(verb) || self.desktop_command(verb) {
             return;
         }
         let target = self

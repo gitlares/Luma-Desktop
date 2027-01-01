@@ -9,6 +9,7 @@ import signal
 import socket
 import struct
 import sys
+import threading
 import time
 
 server, notes = map(int, sys.argv[1:3])
@@ -109,4 +110,38 @@ time.sleep(1)
 connect()
 move(*text); time.sleep(.6)
 assert shot("recovered", *text) == before, "ball must leave as soon as the app answers"
+
+
+def say(message):
+    control.send(message.encode())
+
+
+def shake(buttons=0):
+    for i in range(14):
+        say(f"pointer {desk[0] + 20 + 220 * (i % 2)} {desk[1]} {buttons}"); time.sleep(.06)
+    say(f"pointer {desk[0] + 120} {desk[1]} {buttons}"); time.sleep(.05)
+
+
+spot = (desk[0] + 120, desk[1])
+move(*spot); time.sleep(.5)
+rest = shot("size-100", *spot, r=100)
+for percent in (150, 200, 400):
+    say(f"cursor {percent} 1"); time.sleep(.8)
+    assert shot(f"size-{percent}", *spot, r=100) != rest
+say("cursor 100 1"); time.sleep(1.2)
+assert shot("size-restored", *spot, r=100) == rest
+shake()
+assert shot("shaken", *spot, r=100) != rest, "shaking must enlarge"
+time.sleep(1.4)
+assert shot("shake-over", *spot, r=100) == rest, "must return to the chosen size"
+say("cursor 100 0"); shake()
+assert shot("shake-off", *spot, r=100) == rest
+say("cursor 100 1")
+stream.close(); s.close(); time.sleep(.5)
+print("after shaking     ", cost(3))
+threading.Thread(target=lambda: [shake() for _ in range(3)]).start()
+print("while shaking     ", cost(2.5))
+time.sleep(2)
+print("at rest           ", cost(3))
+connect()
 print("OK")

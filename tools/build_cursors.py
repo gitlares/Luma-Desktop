@@ -3,6 +3,7 @@
 
 Apps and the compositor read the same files. The artwork is 32 logical pixels for a
 nominal size of 24, rendered once per supported output scale so nothing is resampled.
+Two larger sizes keep enlarged pointers sharp. Update SIZES in cursor.rs with SCALES.
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -15,7 +16,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets/cursors/shapes.svg"
 OUTPUT = ROOT / "experiments/compositor/target/cursors/Luma"
-SCALES = (1, 1.25, 1.5, 1.75, 2)
+SCALES = (1, 1.25, 1.5, 1.75, 2, 4, 8)
+ANIMATED_LIMIT = 4  # Thirty frames at the largest size would take 8 MB per shape.
 CANVAS, NOMINAL, PERIOD = 32, 24, 1000
 # CSS names first, then names that older X11 and toolkit code asks for.
 ALIASES = {
@@ -91,7 +93,8 @@ def build(output):
             hot = [float(v) for v in group.get("data-hotspot").split()]
             frames = int(group.get("data-frames", 1))
             body = ET.tostring(group, encoding="unicode")
-            jobs = [(s, f) for s in SCALES for f in range(frames)]
+            jobs = [(s, f) for s in SCALES
+                    if frames == 1 or s <= ANIMATED_LIMIT for f in range(frames)]
             pixels = pool.map(lambda j: render(defs, body, j[0], 360 * j[1] / frames), jobs)
             delay = round(PERIOD / frames) if frames > 1 else 0
             (folder / name).write_bytes(pack([

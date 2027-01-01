@@ -34,6 +34,8 @@ Apps name a shape through cursor-shape-v1 and the compositor draws it at the exa
 
 The ball replaces the pointer over an app that leaves an xdg-shell ping unanswered for two seconds. Apps are only asked after input reaches them, at most once per second, so an idle session has no timer. Each app receives at most one outstanding ping. The panel and the Dock are layer surfaces without a ping, so they never show the ball. An app can still request the `wait` or `progress` shape itself.
 
+The pointer size ranges from 1× to 4×. Send `cursor 150 1` to the private control socket for 150% with shake to enlarge, or `cursor 100 0` for the normal size without it. The setting covers pointers that apps draw themselves, which are magnified and lose sharpness. Shaking is four changes of direction of at least 60 logical pixels within 600 ms and no button held. The pointer grows to 4×, then returns 400 ms after the last stroke. Still shapes stay sharp up to 8× output pixels. The ball is rendered up to 4×. The preferences that own these values are pending in the shell.
+
 A virtual output leaves the pointer to the viewer. Set LUMA_CURSOR=1 to draw it. To repeat the check, start a lab with `LUMA_PREVIEW=1 LUMA_CURSOR=1`, then run `XDG_RUNTIME_DIR=/path/from/launcher python3 probe-cursor.py COMPOSITOR_PID NOTES_PID OUTPUT_DIR`. It pauses and resumes that Notes process.
 
 ## Physical experiment
