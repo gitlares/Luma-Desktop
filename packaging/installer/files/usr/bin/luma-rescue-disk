@@ -11,7 +11,7 @@ written unless exactly one internal disk matches all three.
 4. Write and read back the whole disk to find the healthy part.
 
 Yellow: about to start or waiting for the charger. Blue: working. Green: the whole disk
-works. Cyan: part of it works. Magenta: it still refuses. Red: nothing was done, or the
+works. White: part of it works. Magenta: it still refuses. Red: nothing was done, or the
 report was not saved.
 """
 import glob
@@ -28,7 +28,7 @@ LOG = "/tmp/luma-rescue.txt"
 CHUNK = 4 << 20
 SPOTS = 256
 PASSWORD = "luma"
-RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN = range(41, 47)
+RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE = range(41, 48)
 
 
 def log(*words):
@@ -198,6 +198,34 @@ def security(disk):
     return {name: bool(re.search(rf"(?<!not ){name}", section)) for name in ("supported", "enabled", "locked", "frozen")}
 
 
+def controllers():
+    found = []
+    for path in glob.glob("/sys/bus/pci/devices/*"):
+        if open(path + "/class").read().startswith("0x0106"):
+            found.append(path)
+    return found
+
+
+def wait_for_disk():
+    """A failing drive may not answer at power on. Restart its controller a few times."""
+    for turn in range(4):
+        disk = find()
+        if disk:
+            return disk
+        log("The disk is not there. Attempt", turn + 1)
+        for path in controllers():
+            name = os.path.basename(path)
+            for action in ("unbind", "bind"):
+                try:
+                    with open("/sys/bus/pci/drivers/ahci/" + action, "w") as out:
+                        out.write(name)
+                except OSError as error:
+                    log(action, name, error)
+                time.sleep(3)
+        time.sleep(20)
+    return find()
+
+
 def charger():
     mains = [p for p in glob.glob("/sys/class/power_supply/*/type") if open(p).read().strip() == "Mains"]
     return not mains or any(open(p[:-4] + "online").read().strip() == "1" for p in mains)
@@ -247,6 +275,14 @@ def erase(disk):
     run("hdparm", "--user-master", "u", "--security-erase", PASSWORD, disk)
     if security(disk)["enabled"]:
         unlock(disk)
+
+
+def save():
+    environment = {**os.environ, "LUMA_QUICK": "1", "LUMA_EXTRA": LOG}
+    done = subprocess.run(["bash", "-c", ". /usr/bin/luma-console library; save"], env=environment,
+                          text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    log("Report", done.returncode, done.stdout)
+    return done.returncode == 0
 
 
 def finish(color, words, seconds=120):
@@ -305,7 +341,7 @@ def rescue(disk):
     if all(works):
         return GREEN, "The whole disk works"
     if length:
-        return CYAN, f"{length * CHUNK / 1e9:.0f} GB in one piece work"
+        return WHITE, f"{length * CHUNK / 1e9:.0f} GB in one piece work"
     return MAGENTA, "No part of the disk works"
 
 
@@ -315,10 +351,16 @@ def main():
     # With the system in memory, the original drive goes back to its usual place for reports.
     if not os.path.ismount(USB) or subprocess.run(["findmnt", "-rnt", "vfat", USB], stdout=subprocess.DEVNULL).returncode:
         subprocess.run(["umount", "-l", USB])
-        subprocess.run(["mount", "-o", "ro", "-L", "LUMA", USB])
-    disk = None if os.path.exists(MARK + "done") else find()
-    if not disk or not mark("started"):
-        finish(RED, "Nothing was done", 30)
+        run("mount", "-o", "ro", "-L", "LUMA", USB)
+    log("Drive", run("findmnt", USB).stdout)
+    screen.color(BLUE)
+    screen.text("Looking for the disk")
+    disk = None if os.path.exists(MARK + "done") else wait_for_disk()
+    if not disk:
+        run("lsblk", "-o", "NAME,SIZE,TYPE,TRAN,MODEL,LABEL,MOUNTPOINTS")
+        finish(RED, "The disk was not found" if save() else "The disk was not found and no report was saved")
+    if not mark("started"):
+        finish(RED, "The drive cannot save the report. Nothing was done")
     screen.color(YELLOW)
     screen.text("Turn off now to cancel. Keep the charger connected")
     time.sleep(60)
@@ -328,8 +370,7 @@ def main():
         log("Stopped:", repr(error))
         color, words = RED, "Stopped by an error"
     log(words)
-    environment = {**os.environ, "LUMA_QUICK": "1", "LUMA_EXTRA": LOG}
-    saved = subprocess.run(["bash", "-c", ". /usr/bin/luma-console library; save"], env=environment).returncode == 0
+    saved = save()
     if not (mark("done", words) and saved):
         color, words = RED, "The report was not saved"
     finish(color, words)
