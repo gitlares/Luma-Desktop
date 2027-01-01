@@ -122,9 +122,6 @@ fn group() -> Div {
 fn line(title: &'static str) -> Div {
     row().h(px(54.)).w_full().justify_between().child(title)
 }
-fn mark(data: &'static [u8], size: f32) -> impl IntoElement {
-    svg().data(data).size(px(size)).text_color(white())
-}
 impl Settings {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |view, cx| {
@@ -385,7 +382,7 @@ impl Render for Settings {
                                 .rounded(px(n * 0.29))
                                 .bg(rgb(color))
                                 .justify_center()
-                                .child(icon(glyph, n * 0.59)),
+                                .child(mark(glyph, n * 0.59)),
                         );
                     }
                     content = content

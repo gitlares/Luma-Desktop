@@ -40,7 +40,9 @@ pub fn listen(role: Role, cx: &mut Context<Desk>) {
             }
         }
     });
-    cx.spawn(async move |desk, cx| {
+    // The session listener owns the documents even while the Notes window is closed.
+    let documents = cx.entity();
+    cx.spawn(async move |_, cx| {
         while let Some((bytes, n)) = poll_fn(|task| {
             let mut guard = wake.lock().unwrap();
             match recv.try_recv() {
@@ -57,9 +59,7 @@ pub fn listen(role: Role, cx: &mut Context<Desk>) {
             let Ok(msg) = std::str::from_utf8(&bytes[..n]) else {
                 continue;
             };
-            if desk.update(cx, |d, cx| d.receive(msg, cx)).is_err() {
-                break;
-            }
+            documents.update(cx, |d, cx| d.receive(msg, cx));
         }
     })
     .detach();
@@ -179,7 +179,7 @@ pub fn switcher(selected: usize, apps: &str) -> Div {
                         .rounded(px(18.))
                         .justify_center()
                         .bg(rgb(color))
-                        .child(icon(glyph, 40.)),
+                        .child(mark(glyph, 40.)),
                 )
                 .child(div().text_size(px(13.)).child(label)),
         );

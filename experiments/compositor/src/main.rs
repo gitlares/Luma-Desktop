@@ -186,6 +186,26 @@ impl App {
             }
         }
     }
+    fn position_popup(&self, s: &PopupSurface, p: PositionerState) {
+        use smithay::desktop::{find_popup_root_surface, get_popup_toplevel_coords};
+        let popup = PopupKind::Xdg(s.clone());
+        let origin = find_popup_root_surface(&popup)
+            .ok()
+            .and_then(|r| self.find(&r))
+            .and_then(|w| self.current.space.element_location(&w))
+            .map(|pos| pos + get_popup_toplevel_coords(&popup));
+        let geometry = match origin {
+            Some(pos) => p.get_unconstrained_geometry(Rectangle::new(
+                (0 - pos.x, 0 - pos.y).into(),
+                self.extent(),
+            )),
+            None => p.get_geometry(),
+        };
+        s.with_pending_state(|state| {
+            state.positioner = p;
+            state.geometry = geometry;
+        });
+    }
     fn extent(&self) -> smithay::utils::Size<i32, Logical> {
         self.output
             .current_mode()
@@ -327,7 +347,7 @@ impl XdgShellHandler for App {
         }
     }
     fn new_popup(&mut self, s: PopupSurface, p: PositionerState) {
-        s.with_pending_state(|state| state.geometry = p.get_geometry());
+        self.position_popup(&s, p);
         let _ = self.popups.track_popup(PopupKind::Xdg(s));
     }
     fn grab(&mut self, s: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
@@ -364,7 +384,7 @@ impl XdgShellHandler for App {
         self.dirty = true;
     }
     fn reposition_request(&mut self, s: PopupSurface, p: PositionerState, token: u32) {
-        s.with_pending_state(|state| state.geometry = p.get_geometry());
+        self.position_popup(&s, p);
         s.send_repositioned(token);
     }
 }

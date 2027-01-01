@@ -56,6 +56,8 @@ fn main() {
     gpui_platform::application().run(move |cx: &mut App| {
         let desk = cx.new(|cx| Desk::new(role, cx));
         if role == Role::Notes {
+            // Closing a document window must not discard the session's notes.
+            cx.set_quit_mode(QuitMode::Explicit);
             open_notes(desk, cx);
             return;
         }
@@ -169,10 +171,10 @@ fn strong() -> Div {
     div().font_weight(FontWeight::BOLD)
 }
 fn icon(data: &'static [u8], n: f32) -> impl IntoElement {
-    svg()
-        .data(data)
-        .size(px(n))
-        .text_color(if n > 25. { rgb(0xffffff) } else { rgb(INK) })
+    svg().data(data).size(px(n)).text_color(rgb(INK))
+}
+fn mark(data: &'static [u8], size: f32) -> impl IntoElement {
+    svg().data(data).size(px(size)).text_color(white())
 }
 const PEN:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7M9 15l1-4 9-9 3 3-9 9zM17 4l3 3"/></svg>"#;
 const CALC:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="4"/><path d="M8 7h8m-8 5h.2m4 0h.2m4 0h.2M8 17h.2m4 0h.2m4 0h.2"/></svg>"#;
@@ -745,7 +747,7 @@ impl Render for Dock {
                     .bg(rgb(color))
                     .hover(|s| s.bg(rgb(PURPLE)).border_2().border_color(white()))
                     .text_color(white())
-                    .child(icon(asset, n * 0.59)),
+                    .child(mark(asset, n * 0.59)),
             );
         }
         base().flex().justify_center().items_start().child(dock)
