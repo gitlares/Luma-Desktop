@@ -44,7 +44,7 @@ luma_prepare_wallpaper() {
         export LUMA_BACKGROUND_RGBA="$1/wall.rgba" LUMA_WALLPAPER_TOOL="$PWD/wallpaper.sh"
         printf '%s\n' "$name" > "$1/wall-active"
         # The compositor removes wall.rgba once loaded. The menu bar picks its text color from these rows.
-        head -c "$((${2%x*} * 32 * 4))" "$1/wall.rgba" > "$1/wall-top.rgba"
+        head -c "$((${2%x*} * 32 * 4))" "$1/wall.rgba" > "$1/wall-top.raw"
     else
         export LUMA_WALLPAPER="$wall_file"
     fi

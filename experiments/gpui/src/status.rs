@@ -79,7 +79,7 @@ const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 fn runtime() -> Option<std::path::PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(Into::into)
 }
-const TOP: &str = "wall-top.rgba";
+const TOP: &str = "wall-top.raw";
 const ROWS: usize = 32;
 fn wallpaper_width() -> Option<usize> {
     let size = std::env::var("LUMA_WALLPAPER_SIZE").ok()?;

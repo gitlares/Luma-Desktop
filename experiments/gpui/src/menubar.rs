@@ -793,9 +793,9 @@ impl Render for MenuBar {
             // Without a sampled wallpaper, a plain background keeps the text readable.
             .when(d.light.is_none(), |b| b.bg(rgba(0xfffcfff0)));
         for (i, menu) in list.iter().enumerate() {
-            let cell = self.cell(i, open, ink, cx).px(px(11.));
+            let cell = self.cell(i, open, ink, cx).px(px(10.));
             let cell = if i == 0 {
-                cell.child(glyph(LOGO, 16., 16., ink))
+                cell.px(px(9.)).child(glyph(LOGO, 16., 16., ink))
             } else {
                 cell.when(i == 1, |b| b.font_weight(FontWeight::BOLD))
                     .child(menu.title.clone())
