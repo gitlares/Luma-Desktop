@@ -7,7 +7,31 @@ pub(super) fn load(
     path: &Path,
     width: i32,
     height: i32,
-) -> Result<TextureBuffer<GlesTexture>> {
+) -> Result<TextureRenderBuffer<GlesTexture>> {
+    let bytes = pixels(path, width, height)?;
+    Ok(TextureRenderBuffer::from_memory(
+        renderer,
+        &bytes,
+        Fourcc::Abgr8888,
+        (width, height),
+        false,
+        1,
+        Transform::Normal,
+        Some(vec![Rectangle::from_size((width, height).into())]),
+    )?)
+}
+
+// glibc can keep a full temporary image in the heap after the upload.
+// Never run this on normal frames, mouse motion or idle timers.
+pub(super) fn release_staging_pages() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: glibc accepts zero padding and requires no caller-owned pointers.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
+fn pixels(path: &Path, width: i32, height: i32) -> Result<Vec<u8>> {
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -22,34 +46,29 @@ pub(super) fn load(
     if bytes.len() != length || bytes.chunks_exact(4).any(|px| px[3] != 255) {
         return Err("Expected opaque RGBA at output resolution".into());
     }
-    Ok(TextureBuffer::from_memory(
-        renderer,
-        &bytes,
-        Fourcc::Abgr8888,
-        (width, height),
-        false,
-        1,
-        Transform::Normal,
-        Some(vec![Rectangle::from_size((width, height).into())]),
-    )?)
+    Ok(bytes)
 }
 
 pub(super) fn replace(
     app: &mut App,
-    current: &mut Option<TextureBuffer<GlesTexture>>,
+    current: &mut Option<TextureRenderBuffer<GlesTexture>>,
     name: &str,
     width: i32,
     height: i32,
 ) -> Result<()> {
-    if current.is_none() || !wallpapers::WALLPAPERS.contains(&name) {
+    let texture = current.as_mut().ok_or("Missing wallpaper")?;
+    if !wallpapers::WALLPAPERS.contains(&name) {
         return Err("Invalid wallpaper".into());
     }
     let path = app.runtime.join(format!("next-{name}.rgba"));
-    let next = load(&mut app.renderer, &path, width, height)?;
+    let bytes = pixels(&path, width, height)?;
+    let area = Rectangle::from_size((width, height).into());
     let tmp = app.runtime.join("wall-active.tmp");
     fs::write(&tmp, name)?;
-    fs::rename(tmp, app.runtime.join("wall-active"))?;
-    *current = Some(next);
+    texture.update_from_memory(&mut app.renderer, &bytes, area, Some(vec![area]))?;
+    drop(bytes);
+    release_staging_pages();
     app.dirty = true;
+    fs::rename(tmp, app.runtime.join("wall-active"))?;
     Ok(())
 }

@@ -83,7 +83,7 @@ mod preview;
 mod wallpaper;
 #[path = "../../wallpapers.rs"]
 mod wallpapers;
-use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
+use smithay::backend::renderer::element::texture::{TextureRenderBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::{Kind, memory::MemoryRenderBufferRenderElement};
 use smithay::backend::renderer::gles::element::{PixelShaderElement, TextureShaderElement};
 type Scene = SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>;
@@ -790,7 +790,7 @@ fn main() -> Result<()> {
                 if let Some(bg) = &wallpaper {
                     let src = Rectangle::from_size((width as f64, height as f64).into());
                     extra.push(
-                        TextureRenderElement::from_texture_buffer(
+                        TextureRenderElement::from_texture_render_buffer(
                             (0., 0.),
                             bg,
                             None,
@@ -823,14 +823,8 @@ fn main() -> Result<()> {
                 &extra,
                 [0.14, 0.12, 0.26, 1.],
             )?;
-            // The driver and the full-size wallpaper upload can leave a large
-            // temporary heap behind. Return unused pages once, outside steady state.
-            #[cfg(all(target_os = "linux", target_env = "gnu"))]
             if first {
-                // SAFETY: glibc accepts zero padding and requires no caller-owned pointers.
-                unsafe {
-                    libc::malloc_trim(0);
-                }
+                wallpaper::release_staging_pages();
             }
             first = false;
             if preview.needed(result.damage.is_some()) {
