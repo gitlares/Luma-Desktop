@@ -11,7 +11,7 @@ use smithay::{
 const BUTTONS: [(u8, u32); 3] = [(1, 272), (2, 274), (4, 273)];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Shortcut {
+pub(super) enum Shortcut {
     Desktop(isize, bool),
     Switch(bool),
     Cancel,
@@ -128,7 +128,7 @@ impl App {
             }
         }
     }
-    fn execute(&mut self, action: Shortcut) {
+    pub(super) fn execute(&mut self, action: Shortcut) {
         if let Shortcut::Switch(back) = action {
             self.step_cycle(back);
             return;
@@ -191,6 +191,47 @@ impl App {
                     }
                 }
             }
+        }
+    }
+    /// Type a Command shortcut for the focused window, as the Edit menu of its app.
+    /// A real key press also gives the client the serial that the clipboard requires.
+    /// An uppercase letter adds Shift.
+    pub(super) fn type_command(&mut self, letter: &str) {
+        let Some(letter) = letter.chars().next().filter(char::is_ascii_alphabetic) else {
+            return;
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        // Never mix with keys the person is holding.
+        if !keyboard.pressed_keys().is_empty() {
+            return;
+        }
+        let mut syms = vec![KEY_Super_L];
+        if letter.is_ascii_uppercase() {
+            syms.push(KEY_Shift_L);
+        }
+        syms.push(letter.to_ascii_lowercase() as u32);
+        // Look each key up, since profiles and layouts move them.
+        let keys: Option<Vec<u32>> = keyboard.with_xkb_state(self, |context| {
+            let xkb = context.xkb().lock().unwrap();
+            let layout = xkb.active_layout();
+            let code = |wanted: &u32| {
+                (9..=255u32).find(|&code| {
+                    xkb.raw_syms_for_key_in_layout(code.into(), layout)
+                        .iter()
+                        .any(|sym| sym.raw() == *wanted)
+                })
+            };
+            syms.iter().map(code).collect()
+        });
+        let Some(keys) = keys else {
+            eprintln!("Luma: the keyboard layout cannot type Command + {letter}");
+            return;
+        };
+        for &key in &keys {
+            self.key(key, true, 0);
+        }
+        for &key in keys.iter().rev() {
+            self.key(key, false, 0);
         }
     }
     /// Returns the virtual terminal requested by this key. Only the seat owner can switch.
@@ -404,7 +445,7 @@ impl App {
     fn move_drag(&mut self) {
         if let Some((w, delta)) = self.drag.clone() {
             let mut loc = self.pointer.to_i32_round() + delta;
-            loc.y = loc.y.clamp(36, self.extent().h - 50);
+            loc.y = loc.y.clamp(surfaces::BAR, self.extent().h - 50);
             loc.x = loc.x.clamp(40 - w.geometry().size.w, self.extent().w - 40);
             self.current.space.map_element(w.clone(), loc, true);
             self.current.raise(&w);

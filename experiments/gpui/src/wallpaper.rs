@@ -81,6 +81,9 @@ fn apply(id: &str) -> io::Result<()> {
         if &answer[..n] != b"ok" {
             return Err(io::Error::other("Wallpaper rejected"));
         }
+        // The menu bar picks dark or light text from the pixels behind it.
+        status::keep_top(&dir.join(format!("next-{id}.rgba")))?;
+        window_command("preferences", "");
         Ok(())
     })();
     let _ = fs::remove_file(reply);

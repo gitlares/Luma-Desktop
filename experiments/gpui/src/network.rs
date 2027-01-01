@@ -1,6 +1,29 @@
 //! Optional NetworkManager adapter. Settings connects only after explicit user confirmation.
 use super::*;
-pub const WIFI:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round"><path d="M2 8Q12 0 22 8M5.5 12Q12 6.5 18.5 12M9 16Q12 13.4 15 16"/><circle cx="12" cy="19" r=".95" fill="black"/></svg>"#;
+macro_rules! wifi {
+    ($outer:literal, $middle:literal) => {
+        concat!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.9"><path d="M1.9 9.5Q12-.3 22.1 9.5" opacity=""#,
+            $outer,
+            r#""/><path d="M5.7 13.6Q12 7.6 18.3 13.6" opacity=""#,
+            $middle,
+            r#""/><path d="M12 20.6 8.4 16.7Q12 13.5 15.6 16.7Z" fill="black" stroke="none"/></svg>"#
+        )
+        .as_bytes()
+    };
+}
+pub const WIFI: &[u8] = wifi!("1", "1");
+const WIFI_FAIR: &[u8] = wifi!(".3", "1");
+const WIFI_WEAK: &[u8] = wifi!(".3", ".3");
+pub const LOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10.5" rx="2.4"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11" fill="none" stroke="black" stroke-width="2"/></svg>"#;
+/// The bars a person sees, not the exact percentage.
+pub fn bars(strength: u8) -> &'static [u8] {
+    match strength {
+        0..=34 => WIFI_WEAK,
+        35..=64 => WIFI_FAIR,
+        _ => WIFI,
+    }
+}
 pub const OFFLINE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><path d="M2 8Q12 0 22 8M6 12Q12 7 18 12M9 16Q12 13.4 15 16M3 3L21 21"/></svg>"#;
 pub const WIRED:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2"><rect x="2" y="5" width="20" height="13" rx="3"/><path d="M7 5v5m5-5v5m5-5v5"/></svg>"#;
 #[derive(Clone, Default, PartialEq)]
@@ -71,34 +94,9 @@ impl Network {
     }
     pub fn symbol(&self) -> &'static [u8] {
         match self {
-            Self::Wifi(..) => WIFI,
+            Self::Wifi(_, strength) => bars(strength.unwrap_or(100)),
             Self::Wired => WIRED,
             _ => OFFLINE,
-        }
-    }
-    pub fn title(&self) -> &'static str {
-        match self {
-            Self::Wifi(..) => "Wi-Fi",
-            Self::Wired => "Ethernet",
-            _ => &ui().network,
-        }
-    }
-    pub fn details(&self) -> String {
-        match self {
-            Self::Wifi(name, strength) => {
-                let mut text = if name.is_empty() {
-                    ui().connected.clone()
-                } else {
-                    name.clone()
-                };
-                if let Some(n) = strength {
-                    text.push_str(&format!("  ·  {n}%"));
-                }
-                text
-            }
-            Self::Wired => ui().connected.clone(),
-            Self::Offline => ui().offline.clone(),
-            Self::Unknown => ui().unknown.clone(),
         }
     }
 }
@@ -127,11 +125,15 @@ pub struct Choice {
     pub available: bool,
     pub strength: u8,
     pub security: String,
+    /// A saved profile carries this network's name.
+    pub known: bool,
     bssid: String,
 }
 #[derive(Default)]
 pub struct Snapshot {
     pub choices: Vec<Choice>,
+    /// Whether Wi-Fi is on. None without a Wi-Fi adapter.
+    pub radio: Option<bool>,
     pub error: bool,
 }
 
@@ -186,6 +188,7 @@ fn wifi(line: &str) -> Option<Choice> {
         available: true,
         strength: signal.parse::<u8>().ok()?.min(100),
         security: security.clone(),
+        known: false,
         bssid: bssid.clone(),
     })
 }
@@ -216,11 +219,13 @@ impl Snapshot {
                     available: state == "disconnected",
                     strength: 0,
                     security: String::new(),
+                    known: false,
                     bssid: String::new(),
                 });
             }
         }
         if radio {
+            result.radio = query(&["WIFI", "radio"]).map(|s| s.trim() == "enabled");
             if let Some(rows) = query(&[
                 "IN-USE,SIGNAL,SECURITY,BSSID,DEVICE,SSID",
                 "device",
@@ -229,12 +234,22 @@ impl Snapshot {
                 "--rescan",
                 if scan { "yes" } else { "no" },
             ]) {
-                result.add_wifi(&rows)
+                result.add_wifi(&rows);
+                result.mark_known(&query(&["TYPE,NAME", "connection", "show"]).unwrap_or_default());
             } else {
                 result.error = true
             }
         }
         result
+    }
+    fn mark_known(&mut self, rows: &str) {
+        let saved: std::collections::HashSet<_> = rows
+            .lines()
+            .filter_map(|s| s.strip_prefix("802-11-wireless:"))
+            .collect();
+        for c in &mut self.choices {
+            c.known = c.auth != Auth::Wired && saved.contains(c.name.as_str());
+        }
     }
     fn add_wifi(&mut self, rows: &str) {
         let mut aps: Vec<_> = rows.lines().filter_map(wifi).collect();
@@ -246,7 +261,41 @@ impl Snapshot {
         )
     }
 }
+/// Turn the Wi-Fi radio on or off. Physical sessions only.
+pub fn set_radio(on: bool) -> bool {
+    std::env::var_os("LUMA_DIRECT").is_some()
+        && Command::new("nmcli")
+            .args(["radio", "wifi", if on { "on" } else { "off" }])
+            .status()
+            .is_ok_and(|s| s.success())
+}
+
+// The menu hands a network that needs a password to System Settings, which has a keyboard.
+fn request_file() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::PathBuf::from(d).join("join-network"))
+}
+impl Snapshot {
+    /// Take the network chosen in the menu, once.
+    pub fn take_request(&self) -> Option<Choice> {
+        let path = request_file()?;
+        let bssid = std::fs::read_to_string(&path).ok()?;
+        let _ = std::fs::remove_file(path);
+        self.choices
+            .iter()
+            .find(|c| c.bssid == bssid && c.can_join())
+            .cloned()
+    }
+}
 impl Choice {
+    pub fn request(&self) {
+        if let Some(path) = request_file() {
+            let _ = std::fs::write(path, &self.bssid);
+        }
+    }
+    /// Joining needs no password from the user.
+    pub fn is_direct(&self) -> bool {
+        self.can_join() && (self.known || self.auth == Auth::Open)
+    }
     pub fn can_join(&self) -> bool {
         self.available && !self.active && self.auth != Auth::Unsupported
     }
@@ -304,6 +353,12 @@ fn wifi_identity_and_security() {
 :36:WPA2:11\:22\:33\:44\:55\:70:wlan0:",
     );
     assert_eq!(snapshot.choices.len(), 3);
+    snapshot.mark_known("802-11-wireless:Lab:2\\a\n802-3-ethernet:Office\nvpn:--other");
+    assert_eq!(
+        snapshot.choices.iter().map(|c| c.known).collect::<Vec<_>>(),
+        [true, false, false]
+    );
+    assert!(snapshot.choices[2].is_direct() && !snapshot.choices[1].is_direct());
     let active = &snapshot.choices[0];
     assert!(active.active && !active.can_join());
     assert_eq!(active.name, r"Lab:2\a");

@@ -46,7 +46,13 @@ fn order(pins: &[String], ids: &[String]) -> Vec<String> {
         if list.len() == MAX_ITEMS - PINS.len() {
             break;
         }
-        if valid_id(id) && !PINS.iter().any(|p| p.1 == id) && !list.contains(id) {
+        // Older panel builds could pin the native client before it shared slot T.
+        // About and alerts have no Dock icon, as on macOS.
+        if !["org.luma.Terminal", "org.luma.About", "org.luma.Alert"].contains(&id.as_str())
+            && valid_id(id)
+            && !PINS.iter().any(|p| p.1 == id)
+            && !list.contains(id)
+        {
             list.push(id.clone());
         }
     }
@@ -146,12 +152,15 @@ impl Running {
 
 #[::core::prelude::v1::test]
 fn pins_precede_running_windows_and_survive_close() {
-    let pins = ["blender".into()];
+    let pins = ["org.luma.Terminal".into(), "blender".into()];
     let ids = [
         "brave-browser".into(),
         "blender".into(),
         "brave-browser".into(),
         "org.luma.Notes".into(),
+        "org.gnome.Ptyxis".into(),
+        "org.luma.Terminal".into(),
+        "org.luma.About".into(),
         "bad\nid".into(),
     ];
     assert_eq!(order(&pins, &ids), ["blender", "brave-browser"]);

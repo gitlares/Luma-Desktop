@@ -34,6 +34,10 @@ if [ -n "$base" ]; then
         ln -s "$base/$name" "$rt/$name"
     done
 fi
+# Sound servers keep their sockets in the user's runtime directory, not in the private one.
+if [ -n "$base" ]; then
+    export PIPEWIRE_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-$base}" PULSE_RUNTIME_PATH="${PULSE_RUNTIME_PATH:-$base/pulse}"
+fi
 export XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY LUMA_CONTROL="$rt/luma-control"
 export LUMA_DIRECT=1 LUMA_SCALE="${LUMA_SCALE:-auto}" LUMA_KEYBOARD="${LUMA_KEYBOARD:-pc}"
 . ./keyboard.sh

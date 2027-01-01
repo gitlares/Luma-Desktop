@@ -105,7 +105,7 @@ fn centered(
 ) -> Pt {
     let x = at.x + (size.w - own.w) / 2;
     let y = at.y + (size.h - own.h) / 2;
-    (x.min(area.w - own.w).max(0), y.min(area.h - own.h).max(36)).into()
+    (x.min(area.w - own.w).max(0), y.min(area.h - own.h).max(surfaces::BAR)).into()
 }
 impl App {
     /// A dialog joins the desktop where its parent is, even if it is not in view.
@@ -139,5 +139,5 @@ fn dialogs_center_and_stay_reachable() {
     };
     assert_eq!(place((100, 100), (600, 400), (200, 100)), (300, 250));
     assert_eq!(place((-300, 700), (400, 300), (300, 200)), (0, 600));
-    assert_eq!(place((0, 36), (200, 100), (1200, 900)), (0, 36));
+    assert_eq!(place((0, surfaces::BAR), (200, 100), (1200, 900)), (0, surfaces::BAR));
 }
