@@ -36,6 +36,24 @@ def click(x,y):
     for down in (0,1,0):
         s.sendall(struct.pack('!BBHH',5,down,int(x),int(y)))
         time.sleep(.08)
+def move(x, y):
+    s.sendall(struct.pack('!BBHH', 5, 0, x, y))
+
+if sys.argv[1:] == ["--dock"]:
+    assert (w,h)==(1920,1080)
+    def dock(name):
+        return screen(name)[-180*w*4:]
+    before=dock("before")
+    for x in (861,927,993,1059):
+        move(x,1025)
+        time.sleep(.13)
+    assert dock("magnified")!=before
+    move(960,540)
+    assert dock("restored")==before
+    print("Dock hover and pointer exit verified")
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--workspaces"]:
     # Disposable lab only. Compare the window area, excluding clock and Dock.
     assert (w,h)==(1920,1080)
@@ -55,6 +73,8 @@ if sys.argv[1:] == ["--workspaces"]:
     chord(ctrl,left)
     assert center('previous')==empty
     click(w//2+35,h-55)
+    # Move off the Dock so the tooltip does not cover the comparison area.
+    move(120,200)
     time.sleep(2)
     assert center('calculator')!=empty
     chord(ctrl,right)

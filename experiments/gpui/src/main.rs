@@ -90,16 +90,20 @@ fn main() {
         )
         .detach_and_log_err(cx);
         let dock = desk.clone();
-        cx.open_window(
-            layer(
-                "luma-dock",
-                Anchor::BOTTOM,
-                dock_layout::width(54) as f32,
-                92.,
-            ),
-            move |_, cx| cx.new(|cx| Dock::new(dock, cx)),
-        )
-        .detach_and_log_err(cx);
+        let n = dock.read(cx).prefs.pixels() as i32;
+        let mut options = layer(
+            "luma-dock",
+            Anchor::BOTTOM,
+            dock_layout::width(n) as f32,
+            dock_layout::height(n) as f32,
+        );
+        if let WindowKind::LayerShell(ref mut layer) = options.kind {
+            // Tooltip space is temporary and should not reduce the work area.
+            layer.exclusive_zone =
+                Some(px((dock_layout::height(n) - dock_layout::HEADROOM) as f32));
+        }
+        cx.open_window(options, move |_, cx| cx.new(|cx| Dock::new(dock, cx)))
+            .detach_and_log_err(cx);
         if role == Role::Combined && !shell_only {
             open_notes(desk, cx);
         }
@@ -592,7 +596,7 @@ impl Render for Surface {
         let label = match d.app.as_str() {
             "calculator" => ui().calculator.as_str(),
             "settings" => ui().settings.as_str(),
-            "terminal" => "Terminal",
+            "terminal" => ui().terminal.as_str(),
             _ => "",
         };
         if !label.is_empty() {

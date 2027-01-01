@@ -199,6 +199,11 @@ impl Dock {
 
 impl Render for Dock {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // GPUI may replay the last pointer position after an animation frame.
+        // A Wayland leave invalidates that position even without a final motion.
+        if !window.is_window_hovered() {
+            self.hover = None;
+        }
         let lift = self.animate(self.desk.read(cx).prefs.reduce_motion, window);
         let desk = self.desk.read(cx);
         let n = desk.prefs.pixels();
@@ -252,13 +257,11 @@ impl Render for Dock {
                     .w(px(n + 12.))
                     .h(px(n + 20.))
                     .cursor_pointer()
-                    .on_hover(cx.listener(move |s, over: &bool, _, cx| {
-                        if *over {
+                    .on_mouse_move(cx.listener(move |s, _, window, cx| {
+                        if window.is_window_hovered() && s.hover != Some(i) {
                             s.hover = Some(i);
-                        } else if s.hover == Some(i) {
-                            s.hover = None;
+                            cx.notify();
                         }
-                        cx.notify();
                     }))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         if !active {
