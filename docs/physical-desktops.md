@@ -18,7 +18,7 @@ Use the following command at the repository root to regenerate the medians. Each
 
 ```sh
 cd experiments/compositor/measurements/desktop
-python3 ../../../../tools/desktop_results.py real1 netbase finalnet hidpiready dockready fontready alertsready
+python3 ../../../../tools/desktop_results.py real1 netbase finalnet hidpiready dockready fontready alertsready paceready
 ```
 
 ## Observations
@@ -90,3 +90,18 @@ After the three standard scenes we ran [the effects trace](../experiments/compos
 | Both | 600 | 291.83 | 13.34 / 26.68 |
 
 Both effects together added about 0.154 ms of compositor graphics work per presentation in this trace. A clock update can cause an additional presentation. KMS intervals include the 60 Hz request cadence on a 75 Hz output. They do not measure input latency. In a separate ten-second Dock sweep at four targets per second we saw 242 presentations with a median interval of 40.02 ms. There were no additional presentations in a subsequent six-second quiet window.
+
+## Dock frame pacing
+
+The Dock never takes keyboard focus. GPUI 0.3.0 applies a 33,333 µs minimum interval to inactive windows by default. The pace1 build sets the Dock's `inactive_frame_interval` to `None`, leaving thermal limits, power policy and Reduce Motion intact. The compositor is unchanged from alerts1. The compact GPUI executable (827ad67c394c, 26,789,904 bytes) built in 57.81 s on a warm cache.
+
+On the same physical HDMI output, run `python3 experiments/compositor/measure-effects.py "$log" --dock-only` from the project root in an isolated effects lab with Notes in front. Each ten-second window alternates four target changes per second over four pinned apps. The clock stays enabled. The table shows medians over three windows. Each sample sums the panel, compositor and Notes, excluding the supporting services. GPU time is the sum of reported graphics engine work, which can overlap.
+
+| Build | Presentations / 10 s | Interval p50 / p95 ms | CPU % of one core | PSS MiB | VRAM MiB | Graphics ms / 10 s | Graphics ms / presentation |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [alerts1](../experiments/compositor/measurements/desktop/alertsready/dock.txt) | 242 | 40.02 / 80.03 | 2.098 | 97.90 | 116.17 | 118.12 | 0.488 |
+| [pace1](../experiments/compositor/measurements/desktop/paceready/dock.txt) | 561 | 13.34 / 80.03 | 4.396 | 98.70 | 116.17 | 234.97 | 0.419 |
+
+The faster animation uses more CPU and GPU while moving. It presents 2.32 times as many frames in this trace. The p95 still includes pauses between animations. KMS intervals include any idle time and cannot establish a sustained frame rate or input latency. Once the pointer left the Dock, the pace1 presentation counter remained at 1,751 for six seconds. The empty capture matched exactly outside the clock. One pixel changed by a single channel level in the hover capture.
+
+The [pace1 session](../experiments/compositor/measurements/desktop/paceready/) ran the Dock sweep after the empty-desktop measurement and before the Notes and sidebar samples. The control had already completed the full effects sweep when we repeated its Dock test. This order can affect warm caches and PSS. The empty core used 77.89 MiB and the private session used 98.75 MiB. With Notes the core and client used 67.53 + 31.16 MiB, and the private session used 119.33 MiB. Both idle scenes recorded median core and session CPU of zero at the sampler's resolution. During sidebar changes core CPU was 0.200%, session CPU 0.599%, core graphics time 12.88 ms and session graphics time 58.47 ms per ten seconds. Reported session VRAM was 86.19 MiB empty and 116.17 MiB with Notes. The [Notes capture](screenshots/2027-01-01-cadence/ab-paceready-notes.png) matched the control outside the clock.

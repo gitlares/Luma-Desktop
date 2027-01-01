@@ -59,7 +59,11 @@ def play(mode, seconds=10):
 
 
 try:
-    if sys.argv[2:] == ["--compare-renderers"]:
+    if sys.argv[2:] == ["--dock-only"]:
+        for _ in range(3):
+            send("bench-dock 4")
+            play("dock")
+    elif sys.argv[2:] == ["--compare-renderers"]:
         for name in ("both", "dock") * 3:
             play(name, 5)
     else:

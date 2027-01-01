@@ -174,3 +174,7 @@ Clicking the date and time opens a panel with a month view and recent notices. T
 The [macOS reference](https://support.apple.com/guide/mac-help/get-notifications-mchl2fb1258f/mac) also covers grouped notices, trackpad gestures and widgets. These are pending along with banners, accessible keyboard traversal and a [freedesktop notification endpoint](https://specifications.freedesktop.org/notification/latest/protocol.html). The current panel receives no third-party notifications. Keep previews out of locked sessions. Resolve D-Bus ownership, untrusted content limits, replacement IDs, application actions and closing semantics before enabling a service.
 
 The compact GPUI experiment reduced private session PSS with Notes by 10.13 MiB with identical captured pixels outside the clock. See [results and limitations](physical-desktops.md). The standard Cargo build keeps the upstream text path.
+
+### Dock frame pacing · 1 January 2027
+
+A GPUI layer without keyboard focus was subject to the inactive-window frame limit. Removing that limit for the Dock alone reduced the median interval between presentations during repeated hover transitions from 40.02 ms to 13.34 ms. This costs more CPU and graphics work while moving. No new timer drives the Dock. Keep testing on lower-power hardware and with real pointer trajectories. [Raw observations and method](physical-desktops.md#dock-frame-pacing).

@@ -152,3 +152,56 @@ fn filters_and_translations() {
         "One"
     );
 }
+
+#[::core::prelude::v1::test]
+fn user_entries_override_system_ids_without_running_commands() {
+    use std::os::unix::fs::symlink;
+    let root = std::env::temp_dir().join(format!("luma-catalog-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let user = root.join("user");
+    let system = root.join("system");
+    let home = user.join("applications");
+    let global = system.join("applications");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(global.join("tools")).unwrap();
+    let marker = root.join("unexpected-launch");
+    let command = format!(
+        "[Desktop Entry]\nType=Application\nExec=touch {}\n",
+        marker.display()
+    );
+    fs::write(
+        global.join("tools/paint.desktop"),
+        format!("{command}Name=Paint"),
+    )
+    .unwrap();
+    fs::write(
+        home.join("tools-paint.desktop"),
+        "[Desktop Entry]\nHidden=true",
+    )
+    .unwrap();
+    fs::write(
+        global.join("files.desktop"),
+        format!("{command}Name=System Files"),
+    )
+    .unwrap();
+    fs::write(
+        home.join("files.desktop"),
+        format!("{command}Name=Files\nName[es]=Archivos\nIcon=unknown"),
+    )
+    .unwrap();
+    fs::write(
+        global.join("clock.desktop"),
+        "[Desktop Entry]\nType=Application\nDBusActivatable=true\nOnlyShowIn=Luma;\nName=Clock",
+    )
+    .unwrap();
+    symlink(&global, global.join("tools/loop")).unwrap();
+    let apps = scan(&[user, system], "es");
+    assert_eq!(
+        apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+        ["Archivos", "Clock"]
+    );
+    assert_eq!(apps[0].file, home.join("files.desktop"));
+    assert!(apps[0].icon.is_none());
+    assert!(!marker.exists());
+    fs::remove_dir_all(root).unwrap();
+}

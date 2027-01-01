@@ -17,7 +17,7 @@
 
 Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
-![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-center/ab-alertsready-notes.png)
+![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-cadence/paceready-hover.png)
 
 *Sesión física de Magnolia en inglés, por HDMI a 1920 × 1080, 75 Hz y escala del 100 %.* [Historial visual](docs/screenshots/README.md)
 
@@ -57,9 +57,11 @@ En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todo
 
 El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. Al mover Notas detrás del Dock, ambos efectos añadieron unos 0,15 ms de trabajo de GPU del compositor por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora usa su icono instalado. Finder y el acceso a Terminal usan iconos propios. Desde la barra puedes consultar redes Wi-Fi y Ethernet. Falta validar el cambio de red en el equipo.
 
-En la misma pantalla HDMI, el compositor y el panel de la última prueba compacta de GPUI usaron **76,86 MiB** de memoria proporcional al arrancar. GNOME Shell usó **158,76 MiB**. Al alternar la barra lateral de Notas, el núcleo de Luma usó el 0,200 % de un núcleo de CPU frente al 0,595 % de GNOME, pero necesitó más tiempo de GPU (12,77 frente a 8,76 ms cada diez segundos).
+En la misma pantalla HDMI, el compositor y el panel de la última prueba compacta de GPUI usaron **77,89 MiB** de memoria proporcional al arrancar. GNOME Shell usó **158,76 MiB**. Al alternar la barra lateral de Notas, el núcleo de Luma usó el 0,200 % de un núcleo de CPU frente al 0,595 % de GNOME, pero necesitó más tiempo de GPU (12,88 frente a 8,76 ms cada diez segundos).
 
-La sesión de prueba de Luma completa usó 97,75 MiB al arrancar y 117,99 MiB con Notas. Los escritorios incluyen servicios distintos y en GNOME se usó una versión anterior de Notas. La optimización de fuentes es opcional. Consulta la [comparación física y sus limitaciones](docs/physical-desktops.md) y las [pruebas de renderizado](docs/renderer-lab.md).
+En la [prueba del Dock](docs/physical-desktops.md#dock-frame-pacing), ajustar la animación al ritmo de la pantalla redujo el intervalo mediano entre imágenes de 40,02 a 13,34 ms. Durante el recorrido, el uso de CPU pasó del 2,10 % al 4,40 % de un núcleo.
+
+La sesión de prueba de Luma completa usó 98,75 MiB al arrancar y 119,33 MiB con Notas. Los escritorios incluyen servicios distintos y en GNOME se usó una versión anterior de Notas. La optimización de fuentes es opcional. Consulta la [comparación física y sus limitaciones](docs/physical-desktops.md) y las [pruebas de renderizado](docs/renderer-lab.md).
 
 ## Probar Luma
 

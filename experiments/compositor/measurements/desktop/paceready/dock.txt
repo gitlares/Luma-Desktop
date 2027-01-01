@@ -1,0 +1,17 @@
+dock flips 561 interval ms p50/p95 13.34 80.03
+luma-gpui 388681 CPU 2.897 PSS 33.83 VRAM 18.18 gfx_ms 155.8
+luma-gpui 388683 CPU 0.0 PSS 31.16 VRAM 21.14 gfx_ms 0.0
+luma-compositor 388666 CPU 1.499 PSS 33.71 VRAM 76.85 gfx_ms 79.17
+seconds 10.008991841001261
+
+dock flips 561 interval ms p50/p95 13.34 79.36
+luma-gpui 388681 CPU 2.698 PSS 33.83 VRAM 18.18 gfx_ms 152.54
+luma-gpui 388683 CPU 0.0 PSS 31.16 VRAM 21.14 gfx_ms 0.0
+luma-compositor 388666 CPU 1.698 PSS 33.71 VRAM 76.85 gfx_ms 79.61
+seconds 10.009038165000675
+
+dock flips 561 interval ms p50/p95 13.34 80.03
+luma-gpui 388681 CPU 2.698 PSS 33.83 VRAM 18.18 gfx_ms 158.46
+luma-gpui 388683 CPU 0.0 PSS 31.16 VRAM 21.14 gfx_ms 0.0
+luma-compositor 388666 CPU 1.599 PSS 33.71 VRAM 76.85 gfx_ms 79.77
+seconds 10.008968589994765

@@ -8,7 +8,7 @@
 
 Linux has sophisticated, capable desktops. Some of their workflows feel unfamiliar to those of us who spend our days on macOS. We started Luma to see how much of that everyday experience we can bring to Linux while preserving the behavior of Linux applications and UNIX tools.
 
-![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-center/ab-alertsready-notes.png)
+![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-cadence/paceready-hover.png)
 
 *Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
 
@@ -46,9 +46,11 @@ Open **System Settings → Wallpaper** to change the background across desktops.
 
 Luma reuses application surfaces, computes shadows on the GPU and filters only the regions behind the Dock and menu bar. The two effects are independently switchable. Moving Notes behind the Dock on Magnolia with both effects enabled added about **0.15 ms of compositor GPU work per presentation** in a ten-second comparison. Input latency requires a separate test.
 
-On the same HDMI display, the compositor and panel in the latest compact GPUI trial used **76.86 MiB** of proportional memory at startup. GNOME Shell used **158.76 MiB**. While toggling the Notes sidebar, the Luma core used 0.200% of one CPU core versus 0.595% for GNOME, but spent more time on the graphics engine (12.77 vs 8.76 ms per ten seconds).
+On the same HDMI display, the compositor and panel in the latest compact GPUI trial used **77.89 MiB** of proportional memory at startup. GNOME Shell used **158.76 MiB**. While toggling the Notes sidebar, the Luma core used 0.200% of one CPU core versus 0.595% for GNOME, but spent more time on the graphics engine (12.88 vs 8.76 ms per ten seconds).
 
-The full Luma test session used 97.75 MiB at startup and 117.99 MiB with Notes. The desktops offer different services, and the GNOME run used an earlier Notes build. The optional font experiment is separate from the default Cargo build. See the [physical comparison, raw samples and limitations](docs/physical-desktops.md), [renderer trials](docs/renderer-lab.md) and [build inventory](tools/measure_build.py).
+In the [Dock test](docs/physical-desktops.md#dock-frame-pacing), letting the display pace the animation brought the median presentation interval down from 40.02 to 13.34 ms. CPU use during the sweep rose from 2.10% to 4.40% of one core.
+
+The full Luma test session used 98.75 MiB at startup and 119.33 MiB with Notes. The desktops offer different services, and the GNOME run used an earlier Notes build. The optional font experiment is separate from the default Cargo build. See the [physical comparison, raw samples and limitations](docs/physical-desktops.md), [renderer trials](docs/renderer-lab.md) and [build inventory](tools/measure_build.py).
 
 ## Try it and contribute
 

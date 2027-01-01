@@ -190,6 +190,9 @@ impl Dock {
         let (name, anchor) = Self::anchor(p.edge, p.autohide);
         let (w, h) = Self::dimensions(p.edge, n);
         let mut options = layer(name, anchor, w as f32, h as f32);
+        // A layer without keyboard focus is always inactive to GPUI. Pace its
+        // brief animations with the display, retaining thermal and power limits.
+        options.inactive_frame_interval = None;
         if let WindowKind::LayerShell(ref mut l) = options.kind {
             l.exclusive_zone = Some(px(if p.autohide {
                 0.

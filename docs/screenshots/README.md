@@ -96,3 +96,7 @@ Magnolia, 1 January 2027, Radeon RX 6500 XT. These original **virtual** captures
 - [Spanish notices](2027-01-01-center/center-es.png)
 
 The [clock extension failure](2027-01-01-center/clock-notice.png) shows a real local notice after the built-in fault test and a successful restart. This is a separate virtual capture. The [empty desktop](2027-01-01-center/ab-alertsready-empty.png), [Notes](2027-01-01-center/ab-alertsready-notes.png) and [Dock hover](2027-01-01-center/alertsready-hover.png) are physical HDMI captures on the same machine at 1920 × 1080, 75 Hz and 1×.
+
+## Dock cadence · pace1
+
+Magnolia, 1 January 2027, Radeon RX 6500 XT. Physical HDMI captures at 1920 × 1080, 75 Hz and 1× with the compact font experiment. Compare [empty desktop](2027-01-01-cadence/ab-paceready-empty.png), [Notes](2027-01-01-cadence/ab-paceready-notes.png) and [Terminal hover](2027-01-01-cadence/paceready-hover.png) against alerts1. See the [frame intervals](../physical-desktops.md#dock-frame-pacing) for the cost of the animation.
