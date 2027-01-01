@@ -38,6 +38,7 @@ report() {
     date; uname -a; cat /proc/cmdline
     cat /sys/class/dmi/id/{sys_vendor,product_name,board_name,bios_version} 2>/dev/null
     grep -m1 'model name' /proc/cpuinfo; free -m
+    [ -f "${LUMA_EXTRA:-}" ] && cat "$LUMA_EXTRA"
     luma-disks 2>&1
     for disk in $(lsblk -dnro NAME,TYPE,TRAN | awk '$2 == "disk" && $3 != "usb" && $1 !~ /^(zram|ram)/ { print $1 }'); do
         printf '\n== Details /dev/%s\n' "$disk"
@@ -129,6 +130,7 @@ font() {
 }
 
 case ${1:-} in
+library) ;;
 report) save ;;
 automatic) automatic ;;
 shell)

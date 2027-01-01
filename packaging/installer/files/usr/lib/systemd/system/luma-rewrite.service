@@ -1,0 +1,16 @@
+[Unit]
+Description=Rewrite and verify the disk named in the boot entry
+ConditionKernelCommandLine=boot=casper
+ConditionKernelCommandLine=luma.rewrite
+Wants=NetworkManager.service systemd-udev-settle.service
+FailureAction=poweroff-force
+After=basic.target NetworkManager.service systemd-udev-settle.service
+Conflicts=getty@tty1.service plymouth-start.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/luma-rewrite-disk
+StandardInput=tty-force
+StandardOutput=tty
+TTYPath=/dev/tty1
+TimeoutStartSec=3h

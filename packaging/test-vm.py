@@ -33,6 +33,7 @@ parser.add_argument("--memory", default="3G")
 parser.add_argument("--out", default="/shots")
 parser.add_argument("--debug", action="store_true")
 parser.add_argument("--writable", action="store_true", help="let the guest write to the image")
+parser.add_argument("--qemu", default="", help="extra QEMU arguments, separated by spaces")
 parser.add_argument("--keep", action="store_true")
 parser.add_argument("steps", nargs="*")
 args = parser.parse_args()
@@ -61,7 +62,7 @@ if args.debug:
                 "boot=casper ignore_uuid console=tty0 console=ttyS0 systemd.debug_shell=ttyS0"]
 if args.disk:
     command += ["-drive", f"if=virtio,format=qcow2,file={args.disk}"]
-vm = subprocess.Popen(command)
+vm = subprocess.Popen(command + args.qemu.split())
 link = socket.socket(socket.AF_UNIX)
 for _ in range(50):
     try:

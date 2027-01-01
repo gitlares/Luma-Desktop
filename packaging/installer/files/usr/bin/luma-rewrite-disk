@@ -1,0 +1,75 @@
+#!/bin/bash
+# DESTROYS one internal disk: writes every block and reads it back, to tell lost charge
+# from worn-out memory. Started only by its own boot entry, which names the computer
+# model, disk model and exact size: luma.rewrite=PRODUCT:DISK_MODEL:BYTES, with _ for
+# spaces. Nothing is written unless exactly one internal disk matches all three.
+# Yellow: about to start, turn off to cancel. Blue filling up: working. Green: no
+# errors. Magenta: errors remain. Red: nothing was done, or no report was saved.
+set -u
+. /usr/bin/luma-console library
+
+paint() { printf '\033[%sm\033[2J\033[H' "$1"; }
+finish() {
+    paint "$1"; sleep 30; systemctl poweroff; exit 0
+}
+
+find_target() {
+    local wanted product model bytes name found=()
+    wanted=$(sed -n 's/.*luma\.rewrite=\([^ ]*\).*/\1/p' /proc/cmdline | tr _ ' ')
+    IFS=: read -r product model bytes <<<"$wanted"
+    [ -n "$product" ] && [ -n "$model" ] && [ -n "$bytes" ] || return 1
+    [ "$(cat /sys/class/dmi/id/product_name)" = "$product" ] || return 1
+    while read -r name; do
+        [ "$(lsblk -dnro TYPE,TRAN "/dev/$name")" = 'disk sata' ] || continue
+        [ "$(lsblk -dnbo SIZE "/dev/$name" | tr -d ' ')" = "$bytes" ] || continue
+        # sysfs cuts the model at 16 characters, so ask udev for the full one.
+        [ "$(udevadm info -q property --property=ID_MODEL --value "/dev/$name" | tr _ ' ')" = "$model" ] || continue
+        [ -z "$(lsblk -nro MOUNTPOINTS "/dev/$name" | tr -d '[:space:]')" ] || return 1
+        found+=("/dev/$name")
+    done < <(lsblk -dnro NAME)
+    [ "${#found[@]}" = 1 ] && echo "${found[0]}"
+}
+
+# Fill the screen from the bottom. Writing is the first half and reading the second.
+progress() {
+    local pass=0 last=-1 value rows cols percent row tick=0
+    read -r rows cols < <(stty size </dev/tty1)
+    while IFS= read -r -d $'\b' value || [ -n "$value" ]; do
+        case $value in
+        *'Reading and comparing'*) pass=50 ;;
+        esac
+        [[ $value =~ ([0-9]+)\.[0-9]+%\ done ]] || continue
+        percent=$((pass + BASH_REMATCH[1] / 2)); tick=$((1 - tick))
+        for ((row = rows - rows * percent / 100 + 1; row <= rows; row++)); do
+            [ "$percent" != "$last" ] && printf '\033[46m\033[%d;1H\033[K' "$row"
+        done
+        printf '\033[44;97m\033[2;%dH %3d %% %s ' $((cols * 2 / 3)) "$percent" "${tick/0/ }"
+        last=$percent
+    done
+}
+
+dmesg -n 1
+setterm --blank 0 --cursor off
+# A later start from the same drive must not erase a system installed meanwhile.
+done_mark=/cdrom/luma-reports/rewrite-done
+[ ! -e "$done_mark" ] && target=$(find_target) || { LUMA_QUICK=1 save; finish 41; }
+paint 43; sleep 60
+paint 44
+exec 3>/tmp/luma-rewrite.txt
+{
+    echo "== Rewrite $target"; date
+    smartctl -s on "$target"; smartctl -x "$target"
+    blkdiscard -f "$target" && echo 'Discarded'
+} >&3 2>&1
+# 200 bad blocks are enough to decide.
+LC_ALL=C badblocks -w -s -v -b 4096 -c 4096 -e 200 -t random -o /tmp/luma-bad.txt "$target" 2> >(tee /tmp/luma-badblocks.log | progress)
+status=$?
+{
+    date; echo "badblocks status $status"
+    tr '\b' '\n' </tmp/luma-badblocks.log | grep -v '% done' | grep .
+    echo "Bad blocks: $(wc -l </tmp/luma-bad.txt)"; head -n 200 /tmp/luma-bad.txt
+    smartctl -x "$target"
+} >&3 2>&1
+LUMA_QUICK=1 LUMA_EXTRA=/tmp/luma-rewrite.txt save || finish 41
+mount -o remount,rw /cdrom && date > "$done_mark"; sync -f /cdrom; mount -o remount,ro /cdrom
+if [ "$status" = 0 ] && [ ! -s /tmp/luma-bad.txt ]; then finish 42; else finish 45; fi
