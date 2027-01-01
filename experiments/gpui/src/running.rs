@@ -47,7 +47,8 @@ fn order(pins: &[String], ids: &[String]) -> Vec<String> {
             break;
         }
         // Older panel builds could pin the native client before it shared slot T.
-        if id != "org.luma.Terminal"
+        // About and alerts have no Dock icon, as on macOS.
+        if !["org.luma.Terminal", "org.luma.About", "org.luma.Alert"].contains(&id.as_str())
             && valid_id(id)
             && !PINS.iter().any(|p| p.1 == id)
             && !list.contains(id)
@@ -159,6 +160,7 @@ fn pins_precede_running_windows_and_survive_close() {
         "org.luma.Notes".into(),
         "org.gnome.Ptyxis".into(),
         "org.luma.Terminal".into(),
+        "org.luma.About".into(),
         "bad\nid".into(),
     ];
     assert_eq!(order(&pins, &ids), ["blender", "brave-browser"]);

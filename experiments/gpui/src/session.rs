@@ -111,7 +111,10 @@ impl Desk {
                 );
                 Self::refresh_network(cx)
             }
-            "preferences" => self.prefs = settings::Preferences::load(),
+            "preferences" => {
+                self.prefs = settings::Preferences::load();
+                self.light = status::light_text();
+            }
             "launch-settings" => Self::launch_native("--settings", cx),
             "launch-network" => Self::launch_native("--settings-network", cx),
             "cancel-cycle" => self.cycle = None,

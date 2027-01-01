@@ -5,10 +5,14 @@ mod chrome;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 mod finder;
+mod about;
+mod hardware;
 mod launcher;
+mod menubar;
 mod network;
 mod notifications;
 mod session;
+mod status;
 mod settings;
 #[path = "../../surfaces.rs"]
 mod surfaces;
@@ -92,6 +96,16 @@ fn main() {
         launcher::run(args[1] == "--applications");
         return;
     }
+    if args.get(1).is_some_and(|s| s == "--about") {
+        about::run();
+        return;
+    }
+    if args.get(1).is_some_and(|s| s == "--confirm") {
+        if let Some(power) = args.get(2).and_then(|s| about::Power::parse(s)) {
+            about::confirm(power);
+        }
+        return;
+    }
     let shell_only = args.iter().any(|a| a == "--shell-only");
     let role = match args.get(1).map(String::as_str) {
         Some("--panel") => Role::Panel,
@@ -123,11 +137,11 @@ fn main() {
                 "luma-panel",
                 Anchor::LEFT | Anchor::RIGHT | Anchor::TOP,
                 1280.,
-                36.,
+                surfaces::BAR as f32,
             ),
             move |window, cx| {
                 eprintln!("Luma GPUI: {:?}", window.gpu_specs());
-                cx.new(|cx| Surface::new(panel, cx))
+                cx.new(|cx| menubar::MenuBar::new(panel, cx))
             },
         )
         .detach_and_log_err(cx);
@@ -219,7 +233,7 @@ const CALC:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
 const CLOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>"#;
 const LOGO: &[u8] = include_bytes!("../../../assets/brand/luma-symbolic.svg");
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Action {
     Settings,
     Network,
@@ -228,10 +242,10 @@ enum Action {
     Applications,
     Terminal,
     Calculator,
+    About,
+    Power(about::Power),
     New,
     Read,
-    Fault,
-    Restart,
     Hide,
     Full,
     Close,
@@ -261,9 +275,15 @@ struct Desk {
     open: bool,
     hidden: bool,
     center: notifications::Center,
-    clock: String,
-    clock_fault: bool,
-    clock_generation: u64,
+    wifi: network::Snapshot,
+    wifi_busy: bool,
+    battery: Option<status::Battery>,
+    sound: Option<status::Sound>,
+    sound_busy: bool,
+    /// Light menu bar text, or none when the wallpaper could not be sampled.
+    light: Option<bool>,
+    mac: bool,
+    about: bool,
     review: Option<String>,
     revision: u64,
     selected: bool,
@@ -313,9 +333,14 @@ impl Desk {
             open: false,
             hidden: false,
             center: Default::default(),
-            clock: String::new(),
-            clock_fault: false,
-            clock_generation: 0,
+            wifi: Default::default(),
+            wifi_busy: false,
+            battery: None,
+            sound: None,
+            sound_busy: false,
+            light: None,
+            mac: false,
+            about: false,
             review: None,
             revision: 0,
         };
@@ -325,25 +350,33 @@ impl Desk {
         if role == Role::Notes {
             return d;
         }
+        d.mac = hardware::is_mac();
+        d.light = status::light_text();
         if role == Role::Panel {
             Self::refresh_network(cx);
+            Self::refresh_sound(cx);
             #[cfg(feature = "notifications")]
-            notifications::bus::start(cx);
+            {
+                notifications::bus::start(cx);
+                status::watch(cx);
+            }
         }
-        d.time(false, cx);
+        d.battery = status::Battery::read();
         cx.spawn(async move |desk, cx| {
             loop {
+                let now = Local::now();
+                let wait = 60_050 - (now.second() * 1000 + now.timestamp_subsec_millis()) as i64;
                 cx.background_executor()
-                    .timer(Duration::from_secs(60 - Local::now().second() as u64))
+                    .timer(Duration::from_millis(wait.max(50) as u64))
                     .await;
-                if desk
-                    .update(cx, |d, cx| {
-                        if !d.clock_fault {
-                            d.time(false, cx)
-                        }
-                    })
-                    .is_err()
-                {
+                // Share the clock's wakeup. A machine without a battery reads nothing.
+                let alive = desk.update(cx, |d, cx| {
+                    if d.battery.is_some() {
+                        Self::refresh_battery(cx);
+                    }
+                    cx.notify();
+                });
+                if alive.is_err() {
                     break;
                 }
             }
@@ -351,43 +384,66 @@ impl Desk {
         .detach();
         d
     }
-    fn time(&mut self, fault: bool, cx: &mut Context<Self>) {
-        self.clock_generation += 1;
-        let generation = self.clock_generation;
-        let now = Local::now();
-        let n = if fault {
-            1440
-        } else {
-            now.hour() * 60 + now.minute()
-        };
-        cx.spawn(async move |desk, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { plugins::invoke("clock", n) })
-                .await;
-            let _ = desk.update(cx, |d, cx| {
-                if d.clock_generation == generation {
-                    if !d.clock_fault && result.is_none() {
-                        d.center.post(
-                            &ui().clock,
-                            &ui().clock_off,
-                            d.menu == Some(notifications::MENU),
-                        );
-                    }
-                    d.clock_fault = result.is_none();
-                    d.clock = result.unwrap_or_else(|| ui().clock_off.as_str().into());
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
     fn remember(&mut self) {
         if self.history.len() >= 64 {
             self.history.remove(0);
         }
         self.history.push(self.notes[self.index].body.clone());
         self.redo.clear();
+    }
+    /// Editing commands from the keyboard and the Edit menu.
+    fn edit(&mut self, key: &str, shift: bool, cx: &mut Context<Self>) -> bool {
+        match key {
+            "a" => {
+                self.selected = true;
+                cx.notify();
+            }
+            "c" | "x" => {
+                if self.selected {
+                    cx.write_to_clipboard(ClipboardItem::new_string(
+                        self.notes[self.index].body.clone(),
+                    ));
+                    if key == "x" {
+                        self.remember();
+                        self.notes[self.index].body.clear();
+                        self.changed();
+                        cx.notify()
+                    }
+                }
+            }
+            "v" => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|v| v.text()) {
+                    let used = if self.selected {
+                        0
+                    } else {
+                        self.notes[self.index].body.len()
+                    };
+                    if used + text.len() <= 8192 {
+                        self.remember();
+                        if self.selected {
+                            self.notes[self.index].body.clear()
+                        }
+                        self.notes[self.index].body.push_str(&text);
+                        self.changed();
+                        cx.notify()
+                    }
+                }
+            }
+            "z" => {
+                let (undo, redo) = if shift {
+                    (&mut self.redo, &mut self.history)
+                } else {
+                    (&mut self.history, &mut self.redo)
+                };
+                if let Some(prev) = undo.pop() {
+                    redo.push(std::mem::replace(&mut self.notes[self.index].body, prev));
+                    self.changed();
+                    cx.notify()
+                }
+            }
+            _ => return false,
+        }
+        true
     }
     fn reset_edit(&mut self) {
         self.history.clear();
@@ -415,10 +471,14 @@ impl Desk {
         .detach();
     }
     fn launch_native(flag: &'static str, cx: &mut Context<Self>) {
+        Self::launch_native_with(&[flag], cx)
+    }
+    fn launch_native_with(args: &[&'static str], cx: &mut Context<Self>) {
+        let args = args.to_vec();
         cx.background_executor()
             .spawn(async move {
                 if let Ok(path) = std::env::current_exe() {
-                    if let Ok(mut app) = Command::new(path).arg(flag).spawn() {
+                    if let Ok(mut app) = Command::new(path).args(args).spawn() {
                         let _ = app.wait();
                     }
                 }
@@ -486,8 +546,9 @@ impl Desk {
             Action::Applications => window_command("applications", ""),
             Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_terminal(cx),
-            Action::Fault => self.time(true, cx),
-            Action::Restart => self.time(false, cx),
+            Action::About => self.open_about(cx),
+            Action::Power(about::Power::Sleep) => Self::sleep(cx),
+            Action::Power(power) => Self::launch_native_with(&["--confirm", power.name()], cx),
             Action::New => {
                 self.notes.insert(
                     0,
@@ -584,290 +645,6 @@ impl Surface {
     }
 }
 
-impl Render for Surface {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let d = self.desk.read(cx);
-        let external = d
-            .running
-            .items
-            .iter()
-            .find(|e| e.id == d.running.front)
-            .map(|e| e.label().chars().take(32).collect::<String>());
-        let menus = if d.active {
-            vec![
-                "",
-                ui().notes.as_str(),
-                ui().file.as_str(),
-                ui().view.as_str(),
-                ui().window.as_str(),
-            ]
-        } else if external.is_some() {
-            vec!["", ui().window.as_str()]
-        } else {
-            vec![""]
-        };
-        let chosen = d
-            .menu
-            .filter(|&i| i < menus.len() || i == 5 || i == notifications::MENU);
-        let height = if d.cycle.is_some() {
-            window
-                .display(cx)
-                .map(|m| f32::from(m.bounds().size.height) * 0.5 + 86.)
-                .unwrap_or(440.)
-        } else if chosen == Some(notifications::MENU) {
-            window
-                .display(cx)
-                .map(|m| f32::from(m.bounds().size.height))
-                .unwrap_or(600.)
-                .clamp(160., 720.)
-        } else if chosen.is_some() {
-            224.
-        } else {
-            36.
-        };
-        if window.viewport_size().height != px(height) {
-            window.resize(size(window.viewport_size().width, px(height)))
-        }
-        let mut bar = row()
-            .w_full()
-            .h(px(36.))
-            .bg(rgba(if d.glass {
-                0xffffff00 | (128 + d.prefs.tint.min(100) as u32)
-            } else {
-                0xfffcfff0
-            }))
-            .px(px(16.))
-            .gap(px(2.));
-        for (i, name) in menus.into_iter().enumerate() {
-            let desk = self.desk.clone();
-            bar = bar.child(
-                div()
-                    .id(i)
-                    .cursor_pointer()
-                    .rounded(px(7.))
-                    .px(px(10.))
-                    .py(px(4.))
-                    .when(i < 2, |s| s.font_weight(FontWeight::BOLD))
-                    .when(chosen == Some(i), |s| s.bg(rgba(0x28245220)))
-                    .hover(|s| s.bg(rgba(0x28245214)))
-                    .when(i == 0, |b| b.child(icon(LOGO, 19.)))
-                    .when(i != 0, |b| {
-                        b.child(external.clone().unwrap_or_else(|| name.to_owned()))
-                    })
-                    .on_click(move |_, _, cx| {
-                        desk.update(cx, |d, cx| {
-                            d.menu = if d.menu == Some(i) { None } else { Some(i) };
-                            if d.role == Role::Panel {
-                                window_command(
-                                    if d.menu.is_some() {
-                                        "menu-open"
-                                    } else {
-                                        "menu-close"
-                                    },
-                                    "",
-                                );
-                            }
-                            cx.notify()
-                        })
-                    }),
-            );
-        }
-        let label = match d.app.as_str() {
-            "calculator" => ui().calculator.as_str(),
-            "settings" => ui().settings.as_str(),
-            "finder" => ui().finder.as_str(),
-            "terminal" => ui().terminal.as_str(),
-            _ => "",
-        };
-        if !label.is_empty() {
-            bar = bar.child(strong().ml(px(9.)).child(label));
-        }
-        let now = Local::now();
-        let day = &ui().days[now.weekday().num_days_from_monday() as usize];
-        bar = bar.child(div().flex_1());
-        if d.role == Role::Panel {
-            let desk = self.desk.clone();
-            bar = bar.child(
-                row()
-                    .id("network")
-                    .px(px(9.))
-                    .mr(px(8.))
-                    .h(px(28.))
-                    .rounded(px(7.))
-                    .cursor_pointer()
-                    .when(chosen == Some(5), |s| s.bg(rgba(0x28245220)))
-                    .hover(|s| s.bg(rgba(0x28245214)))
-                    .child(icon(d.network.symbol(), 21.))
-                    .on_click(move |_, _, cx| {
-                        desk.update(cx, |d, cx| {
-                            d.menu = if d.menu == Some(5) { None } else { Some(5) };
-                            if d.menu.is_some() {
-                                Desk::refresh_network(cx);
-                            }
-                            window_command(
-                                if d.menu.is_some() {
-                                    "menu-open"
-                                } else {
-                                    "menu-close"
-                                },
-                                "",
-                            );
-                            cx.notify();
-                        })
-                    }),
-            );
-        }
-        let mut time = row()
-            .id("notification-clock")
-            .cursor_pointer()
-            .rounded(px(7.))
-            .h(px(28.))
-            .px(px(5.))
-            .when(chosen == Some(notifications::MENU), |b| {
-                b.bg(rgba(0x28245220))
-            })
-            .hover(|b| b.bg(rgba(0x28245214)))
-            .when(d.center.unread, |b| {
-                b.child(
-                    div()
-                        .rounded_full()
-                        .size(px(6.))
-                        .mr(px(8.))
-                        .bg(rgb(0x076bec)),
-                )
-            });
-        if d.prefs.day {
-            time = time.child(div().mr(px(6.)).child(day.as_str()));
-        }
-        if d.prefs.date {
-            time = time.child(
-                div()
-                    .mr(px(12.))
-                    .child(now.format(&ui().date_format).to_string()),
-            );
-        }
-        let owner = self.desk.clone();
-        bar = bar.child(
-            time.child(strong().child(d.clock.clone()))
-                .on_click(move |_, _, cx| {
-                    owner.update(cx, |d, cx| {
-                        d.menu =
-                            (d.menu != Some(notifications::MENU)).then_some(notifications::MENU);
-                        d.center.unread = false;
-                        if d.role == Role::Panel {
-                            window_command(
-                                if d.menu.is_some() {
-                                    "menu-open"
-                                } else {
-                                    "menu-close"
-                                },
-                                "",
-                            );
-                        }
-                        cx.notify();
-                    })
-                }),
-        );
-        let mut root = base().child(bar);
-        if let Some((index, apps)) = &d.cycle {
-            return root.child(session::switcher(*index, apps));
-        }
-        if let Some(i) = chosen {
-            let desk = self.desk.clone();
-            root = root.child(
-                div()
-                    .absolute()
-                    .top(px(36.))
-                    .bottom_0()
-                    .w_full()
-                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                        desk.update(cx, |d, cx| {
-                            d.menu = None;
-                            if d.role == Role::Panel {
-                                window_command("menu-close", "");
-                            }
-                            cx.notify()
-                        })
-                    }),
-            );
-            if i == notifications::MENU {
-                return root.child(notifications::view(&self.desk, &d.center, height));
-            }
-            use crate::Action::*;
-            let items = match i {
-                0 => vec![(ui().settings.as_str(), Settings)],
-                1 if !d.active => vec![
-                    (ui().minimize.as_str(), Hide),
-                    (ui().fullscreen.as_str(), Full),
-                    (ui().close_window.as_str(), Close),
-                ],
-                1 => vec![
-                    (ui().new_note.as_str(), New),
-                    (ui().reading.as_str(), Read),
-                    (ui().fault.as_str(), Fault),
-                    (ui().restart.as_str(), Restart),
-                ],
-                5 => vec![(ui().network_settings.as_str(), Network)],
-                2 => vec![
-                    (ui().new_note.as_str(), New),
-                    (ui().close_window.as_str(), Close),
-                ],
-                3 => vec![
-                    (ui().reading.as_str(), Read),
-                    (ui().sidebar.as_str(), Sidebar),
-                ],
-                _ => vec![
-                    (ui().minimize.as_str(), Hide),
-                    (ui().fullscreen.as_str(), Full),
-                ],
-            };
-            let mut menu = div()
-                .occlude()
-                .absolute()
-                .top(px(39.))
-                .when(i != 5, |b| b.left(px([12., 48., 115., 170., 240.][i])))
-                .when(i == 5, |b| b.right(px(12.)))
-                .w(px(if i == 5 { 306. } else { 252. }))
-                .p(px(6.))
-                .rounded(px(13.))
-                .bg(rgba(0xfcfbffff))
-                .shadow_lg();
-            if i == 5 {
-                menu = menu
-                    .child(strong().p(px(10.)).child(d.network.title()))
-                    .child(
-                        row()
-                            .gap(px(12.))
-                            .px(px(10.))
-                            .pb(px(14.))
-                            .child(icon(d.network.symbol(), 20.))
-                            .child(div().flex_1().truncate().child(d.network.details())),
-                    )
-                    .child(div().h(px(1.)).bg(rgb(0xdadbe4)));
-            }
-            for (name, act) in items {
-                let shortcut = match act {
-                    New => "⌘ N",
-                    Close => "⌘ W",
-                    Hide => "⌘ M",
-                    Full => "⌃ ⌘ F",
-                    _ => "",
-                };
-                menu = menu.child(
-                    self.button(name, act)
-                        .w_full()
-                        .h(px(35.))
-                        .justify_between()
-                        .child(name)
-                        .child(div().text_color(rgb(MUTED)).child(shortcut)),
-                )
-            }
-            root = root.child(menu);
-        }
-        root
-    }
-}
-
 impl Notes {
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
@@ -887,59 +664,8 @@ impl Notes {
             if k.modifiers.platform
                 || (k.modifiers.alt && std::env::var_os("LUMA_CONTROL").is_none())
             {
-                match k.key.as_str() {
-                    "a" => {
-                        d.selected = true;
-                        cx.notify();
-                        return;
-                    }
-                    "c" | "x" => {
-                        if d.selected {
-                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                d.notes[d.index].body.clone(),
-                            ));
-                            if k.key == "x" {
-                                d.remember();
-                                d.notes[d.index].body.clear();
-                                d.changed();
-                                cx.notify()
-                            }
-                        }
-                        return;
-                    }
-                    "v" => {
-                        if let Some(text) = cx.read_from_clipboard().and_then(|v| v.text()) {
-                            let used = if d.selected {
-                                0
-                            } else {
-                                d.notes[d.index].body.len()
-                            };
-                            if used + text.len() <= 8192 {
-                                d.remember();
-                                if d.selected {
-                                    d.notes[d.index].body.clear()
-                                }
-                                d.notes[d.index].body.push_str(&text);
-                                d.changed();
-                                cx.notify()
-                            }
-                        }
-                        return;
-                    }
-                    "z" => {
-                        let (undo, redo) = if k.modifiers.shift {
-                            (&mut d.redo, &mut d.history)
-                        } else {
-                            (&mut d.history, &mut d.redo)
-                        };
-                        if let Some(prev) = undo.pop() {
-                            redo.push(std::mem::replace(&mut d.notes[d.index].body, prev));
-                            d.changed();
-                            cx.notify()
-                        }
-                        return;
-                    }
-                    _ => {}
+                if d.edit(k.key.as_str(), k.modifiers.shift, cx) {
+                    return;
                 }
                 let act = match k.key.as_str() {
                     "m" => Action::Hide,

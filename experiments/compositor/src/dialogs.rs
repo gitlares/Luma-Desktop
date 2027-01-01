@@ -105,7 +105,7 @@ fn centered(
 ) -> Pt {
     let x = at.x + (size.w - own.w) / 2;
     let y = at.y + (size.h - own.h) / 2;
-    (x.min(area.w - own.w).max(0), y.min(area.h - own.h).max(36)).into()
+    (x.min(area.w - own.w).max(0), y.min(area.h - own.h).max(surfaces::BAR)).into()
 }
 impl App {
     /// A dialog joins the desktop where its parent is, even if it is not in view.

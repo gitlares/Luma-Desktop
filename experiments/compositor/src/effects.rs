@@ -17,7 +17,6 @@ pub(super) struct Effects {
     shadow: Option<GlesPixelProgram>,
     glass: Option<GlesTexProgram>,
     windows: HashMap<Id, (bool, PixelShaderElement)>,
-    bar: Lens,
     dock: Lens,
     sidebars: [Lens; 4],
 }
@@ -39,7 +38,6 @@ impl Effects {
             )?);
         }
         if !mode.glass {
-            self.bar = Lens::default();
             self.dock = Lens::default();
             self.sidebars = Default::default();
         }
@@ -69,7 +67,8 @@ impl Effects {
                         };
                         Some(bounds)
                     }
-                    "org.luma.Notes" | "org.luma.Settings" | "org.luma.Finder" => None,
+                    "org.luma.Notes" | "org.luma.Settings" | "org.luma.Finder" | "org.luma.About"
+                    | "org.luma.Alert" => None,
                     _ => continue,
                 };
                 let mut rect = scene[i]
@@ -165,7 +164,6 @@ impl Effects {
         }
         let map = layer_map_for_output(&app.output);
         for (name, lens, radius) in [
-            ("luma-panel", &mut self.bar, 0.0),
             ("luma-dock", &mut self.dock, dock_layout::RADIUS),
         ] {
             let Some(layer) = map.layers().find(|l| l.namespace().starts_with(name)) else {
@@ -182,9 +180,7 @@ impl Effects {
                 .to_logical(app.scale)
                 .to_i32_round::<i32>();
             let mut inset = (0, 0);
-            if name == "luma-panel" {
-                rect.size.h = rect.size.h.min(36);
-            } else {
+            {
                 if layer.namespace().ends_with("-auto") && !app.desktops.dock_visible {
                     *lens = Lens::default();
                     continue;

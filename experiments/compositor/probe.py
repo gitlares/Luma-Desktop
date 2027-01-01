@@ -39,32 +39,6 @@ def click(x,y):
 def move(x, y):
     s.sendall(struct.pack('!BBHH', 5, 0, x, y))
 
-if sys.argv[1:] == ["--clock-alert"]:
-    # Trigger the built-in Wasm fault and recover it in a fresh Notes lab.
-    assert (w,h)==(1920,1080)
-    def notice_area(name):
-        move(400,500)
-        return screen(name)[w*40*4:w*590*4]
-    click(w-48,18)
-    calendar=notice_area("calendar")
-    chord(0xff1b)
-    before=notice_area("notes")
-    click(80,18)
-    click(130,132)
-    assert notice_area("clock-unavailable")==before
-    click(80,18)
-    click(130,167)
-    assert notice_area("clock-restarted")==before
-    click(w-48,18)
-    assert notice_area("clock-notice")!=calendar
-    click(w-66,80)
-    assert notice_area("clock-cleared")==calendar
-    chord(0xff1b)
-    assert notice_area("clock-recovered")==before
-    print("Clock fault retained after restart, Notes unaffected")
-    s.close()
-    sys.exit(0)
-
 if sys.argv[1:] == ["--external"]:
     import subprocess
     assert (w,h)==(1920,1080)
