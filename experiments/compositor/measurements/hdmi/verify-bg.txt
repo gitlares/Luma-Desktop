@@ -1,0 +1,21 @@
+scale 1
+exact background full True
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+exact background full False
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+different components RGBA vs old 0 8294400
+changed components center 0
+scale 1.25
+exact background full True
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+exact background full False
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+different components RGBA vs old 0 8294400
+changed components center 0
+scale 1.5
+exact background full True
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+exact background full False
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+different components RGBA vs old 0 8294400
+changed components center 0

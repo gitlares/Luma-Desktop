@@ -1,19 +1,65 @@
-# Luma Desktop
+<p align="center">
+  <img src="assets/brand/luma.png" width="112" alt="Icono de Luma Desktop">
+</p>
 
-Un entorno de escritorio Linux para quienes vienen de macOS. Queremos que cambiar de aplicación, encontrar un comando y trabajar con varias ventanas resulte familiar desde el primer día.
+<h1 align="center">Luma Desktop</h1>
 
-**Estado actual** · Exploración y diseño. Todavía no hay una sesión instalable. La arquitectura, el lenguaje y el renderizador siguen abiertos.
+<p align="center"><strong>Un escritorio Wayland para Linux, pensado para quienes vienen de macOS.</strong></p>
 
-## Primera demostración propuesta
+<p align="center">
+  <a href="#estado-del-proyecto">Estado</a> ·
+  <a href="#probar-luma">Probar Luma</a> ·
+  <a href="#cómo-contribuir">Contribuir</a> ·
+  <a href="https://github.com/gitlares/Luma-Desktop/issues">Issues</a>
+</p>
 
-Abrir una aplicación Linux real desde el dock de Luma, moverla, cambiar el foco con el teclado y cerrarla. La primera prueba se ejecutaría en una ventana dentro de GNOME. Después se evaluaría una sesión Wayland independiente seleccionable desde GDM, conservando Ubuntu como opción.
+Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
-La prueba anidada permitirá evaluar la interacción. Para comparar consumo y fluidez con GNOME y KDE Plasma habrá que medir sesiones independientes.
+![Luma Desktop con Notas, la barra de menús y el Dock](docs/capturas/0.1.0/escritorio-1920x1080-150.png)
 
-## Documentación
+*Captura real del prototipo en una sesión Wayland de prueba, a 1920 × 1080 con escala del 150 %.* [Historial visual](docs/capturas/README.md)
 
-- [Visión](docs/vision.md) recoge las preferencias y las preguntas técnicas abiertas.
-- [Requisitos y equipo mínimo](docs/requisitos.md) define qué debe cumplir Luma y cómo comprobarlo.
-- [Investigación del menú global](docs/investigacion/01-menu-global.md) compara alternativas para gestionar ventanas y acciones.
-- [Bitácora](docs/bitacora.md) registra decisiones, evidencia y pendientes.
-- [Guía de colaboración](AGENTS.md) explica cómo documentar las propuestas y pruebas.
+## Por qué Luma
+
+Los escritorios de Linux han alcanzado un nivel técnico extraordinario. Sin embargo, algunos de sus flujos de trabajo no encajan con nuestra forma de usar la computadora. Quienes llevamos años trabajando en macOS hemos aprendido a distinguir entre cerrar una ventana y salir de una aplicación, a buscar las acciones en el menú superior y a movernos entre documentos sin soltar el teclado.
+
+Luma nació para explorar cómo conservar esos hábitos en Linux. Tomamos las [Human Interface Guidelines de Apple para macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/) como referencia para diseñar e implementar la navegación, los menús, la tipografía, los atajos y la accesibilidad. Queremos comprobar cada comportamiento con aplicaciones reales y documentar los límites de compatibilidad.
+
+Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe conservar su función de interrupción**. Para conseguirlo necesitamos entender qué acción espera la persona y qué admite la aplicación, además de reconocer las teclas que pulsó.
+
+## Estado del proyecto
+
+**Prototipo experimental.** Luma ya ha funcionado en una sesión física independiente de GNOME y Sway sobre Ubuntu LTS. Todavía no es adecuado para el trabajo diario. Faltan, entre otras cosas, el bloqueo seguro y la recuperación de sesión. Las notas de la demostración son temporales.
+
+| Área | Lo que funciona hoy | Siguiente objetivo |
+|---|---|---|
+| Compositor | Rust y Smithay, salida HDMI a 1080p y 75 Hz, teclado y mouse | Recuperar la sesión y admitir más configuraciones de pantalla |
+| Interfaz | Barra superior, Dock y Notas en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
+| Aplicaciones | Apertura de la Calculadora de GNOME desde el Dock | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
+| Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
+
+Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
+
+Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los servicios del sistema sin exigir un gestor de inicio concreto. La portabilidad a otros entornos está pendiente de validación.
+
+## Probar Luma
+
+Empieza por la [guía del compositor y el laboratorio virtual](experiments/compositor/README.md). Incluye requisitos, compilación y pruebas de teclado. El laboratorio permite experimentar sin sustituir tu escritorio. Usa datos de prueba y evita introducir credenciales.
+
+Para conocer el diseño del proyecto, consulta la [arquitectura de sesión y teclado](docs/investigacion/05-sesion-y-teclado.md), los [experimentos de extensiones](docs/investigacion/02-extensiones.md) y la [bitácora](docs/bitacora.md).
+
+## Cómo contribuir
+
+**Necesitamos ayuda para escribir código, diseñar funcionalidades y probar Luma en más equipos.** También puedes contribuir sin programar.
+
+- **Desarrollo en Rust y Wayland.** Ayúdanos con la gestión de ventanas, la recuperación del panel, los dispositivos de entrada o el renderizado.
+- **Diseño y accesibilidad.** Describe un flujo que te gustaría conservar de macOS. Indica qué debería ocurrir con el foco, el teclado, el mouse y los menús en cada paso.
+- **Compatibilidad.** Prueba una aplicación que uses a diario. Cuéntanos qué ocurre al copiar, cambiar de documento, abrir un diálogo o cerrar una pestaña.
+- **Rendimiento y calidad visual.** Comparte mediciones reproducibles o capturas que muestren problemas de nitidez, escala o contraste.
+- **Documentación.** Prueba la guía en una instalación limpia y señala los pasos que falten.
+
+Puedes [abrir una propuesta o informar de un problema](https://github.com/gitlares/Luma-Desktop/issues/new) o consultar la [guía de contribución](CONTRIBUTING.md) para preparar un cambio.
+
+---
+
+Luma Desktop es un proyecto independiente, sin afiliación con Apple. macOS es una marca de Apple Inc.

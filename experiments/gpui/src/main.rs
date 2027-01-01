@@ -1,0 +1,843 @@
+mod plugins;
+use chrono::{Datelike, Local, Timelike};
+use gpui::{
+    layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions},
+    prelude::*,
+    *,
+};
+use std::{process::Command, time::Duration};
+
+fn layer(name: &str, anchor: Anchor, w: f32, h: f32) -> WindowOptions {
+    WindowOptions {
+        titlebar: None,
+        window_background: WindowBackgroundAppearance::Blurred,
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.), px(0.)),
+            size(px(w), px(h)),
+        ))),
+        kind: WindowKind::LayerShell(LayerShellOptions {
+            namespace: name.into(),
+            layer: Layer::Top,
+            anchor,
+            exclusive_zone: Some(px(h)),
+            keyboard_interactivity: KeyboardInteractivity::None,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args().collect();
+    if args.get(1).is_some_and(|s| s == "--worker") {
+        if let Ok(text) = plugins::worker(&args[2], args[3].parse().unwrap()) {
+            print!("{text}");
+        } else {
+            std::process::exit(1)
+        }
+        return;
+    }
+    let shell_only = args.iter().any(|a| a == "--shell-only");
+    gpui_platform::application().run(move |cx: &mut App| {
+        if let Some(file) = std::env::var_os("LUMA_WALLPAPER") {
+            let mut opts = layer("luma-wallpaper", Anchor::all(), 1280., 800.);
+            if let WindowKind::LayerShell(ref mut layer) = opts.kind {
+                layer.layer = Layer::Background;
+                layer.exclusive_zone = Some(px(-1.));
+            }
+            cx.open_window(opts, move |_, cx| cx.new(|_| Wallpaper(file.into())))
+                .detach_and_log_err(cx);
+        }
+        let desk = cx.new(|cx| Desk::new(cx));
+        let panel = desk.clone();
+        cx.open_window(
+            layer(
+                "luma-panel",
+                Anchor::LEFT | Anchor::RIGHT | Anchor::TOP,
+                1280.,
+                36.,
+            ),
+            move |window, cx| {
+                eprintln!("Luma GPUI: {:?}", window.gpu_specs());
+                cx.new(|cx| Surface::new(panel, cx))
+            },
+        )
+        .detach_and_log_err(cx);
+        let dock = desk.clone();
+        cx.open_window(
+            layer("luma-dock", Anchor::BOTTOM, 190., 92.),
+            move |_, cx| cx.new(|cx| Dock(Surface::new(dock, cx))),
+        )
+        .detach_and_log_err(cx);
+        if !shell_only {
+            open_notes(desk, cx);
+        }
+    });
+}
+
+struct Wallpaper(std::path::PathBuf);
+impl Render for Wallpaper {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        img(self.0.clone()).size_full().object_fit(ObjectFit::Cover)
+    }
+}
+fn open_notes(desk: Entity<Desk>, cx: &mut App) {
+    cx.open_window(
+        WindowOptions {
+            app_id: Some("org.luma.Notes".into()),
+            titlebar: None,
+            window_background: WindowBackgroundAppearance::Transparent,
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(844.), px(514.)),
+                cx,
+            ))),
+            ..Default::default()
+        },
+        move |window, cx| {
+            window.set_window_title("Notas de Luma");
+            cx.new(|cx| {
+                let focus = cx.focus_handle();
+                window.focus(&focus, cx);
+                cx.observe_window_activation(window, |view: &mut Notes, w, cx| {
+                    view.surface.desk.update(cx, |d, cx| {
+                        d.active = w.is_window_active();
+                        d.menu = None;
+                        cx.notify();
+                    });
+                })
+                .detach();
+                cx.on_release(|view: &mut Notes, cx| {
+                    view.surface.desk.update(cx, |d, cx| {
+                        d.open = false;
+                        d.active = false;
+                        d.hidden = false;
+                        d.menu = None;
+                        cx.notify()
+                    });
+                })
+                .detach();
+                desk.update(cx, |d, cx| {
+                    d.open = true;
+                    cx.notify()
+                });
+                Notes {
+                    surface: Surface::new(desk, cx),
+                    focus,
+                    context: false,
+                }
+            })
+        },
+    )
+    .detach_and_log_err(cx);
+}
+
+const INK: u32 = 0x24232c;
+const MUTED: u32 = 0x686575;
+const PURPLE: u32 = 0x6845ce;
+fn base() -> Div {
+    div()
+        .font_family("Inter")
+        .text_color(rgb(INK))
+        .text_size(px(16.))
+        .size_full()
+}
+fn row() -> Div {
+    div().flex().flex_row().items_center()
+}
+fn strong() -> Div {
+    div().font_weight(FontWeight::BOLD)
+}
+fn icon(data: &'static [u8], n: f32) -> impl IntoElement {
+    svg()
+        .data(data)
+        .size(px(n))
+        .text_color(if n > 25. { rgb(0xffffff) } else { rgb(INK) })
+}
+const PEN:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7M9 15l1-4 9-9 3 3-9 9zM17 4l3 3"/></svg>"#;
+const CALC:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="4"/><path d="M8 7h8m-8 5h.2m4 0h.2m4 0h.2M8 17h.2m4 0h.2m4 0h.2"/></svg>"#;
+const CLOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>"#;
+const LOGO: &[u8] = include_bytes!("../../../assets/brand/luma-symbolic.svg");
+
+#[derive(Clone, Copy)]
+enum Action {
+    Show,
+    Calculator,
+    New,
+    Read,
+    Fault,
+    Restart,
+    Hide,
+    Full,
+    Close,
+    Sidebar,
+}
+struct Note {
+    title: String,
+    body: String,
+}
+struct Desk {
+    notes: Vec<Note>,
+    index: usize,
+    sidebar: bool,
+    menu: Option<usize>,
+    active: bool,
+    open: bool,
+    hidden: bool,
+    clock: String,
+    clock_fault: bool,
+    clock_generation: u64,
+    review: Option<String>,
+    revision: u64,
+    selected: bool,
+    history: Vec<String>,
+    redo: Vec<String>,
+}
+
+impl Desk {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let mut d=Self{
+            notes:vec![
+                Note{title:"Hola, Magnolia".into(),body:"Esta ventana, la barra de menús y el Dock están hechos en Rust con GPUI.\n\nPrueba a mover esta ventana desde la barra de título. Después abre la calculadora desde el Dock y vuelve a Notas.\n\nPuedes escribir aquí mismo.".into()},
+                Note{title:"Atajos de teclado".into(),body:"Command (⌘) está junto a la barra espaciadora.\n\n⌘ + N    Nueva nota\n⌘ + M    Minimizar\n⌘ + W    Cerrar ventana\nControl + ⌘ + F    Pantalla completa\n\nEl navegador puede reservar algunos atajos.".into()},
+                Note{title:"Dos extensiones".into(),body:"Abre Luma y elige Simular fallo del reloj. La hora desaparece, pero las notas siguen aquí.\n\nPulsa Tiempo de lectura. El plugin recibe el número de palabras, sin acceder al texto de la nota.".into()}
+            ],selected:false,history:vec![],redo:vec![],index:0,sidebar:true,menu:None,active:false,open:false,hidden:false,clock:String::new(),clock_fault:false,clock_generation:0,review:None,revision:0
+        };
+        d.time(false, cx);
+        cx.spawn(async move |desk, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_secs(60 - Local::now().second() as u64))
+                    .await;
+                if desk
+                    .update(cx, |d, cx| {
+                        if !d.clock_fault {
+                            d.time(false, cx)
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        d
+    }
+    fn time(&mut self, fault: bool, cx: &mut Context<Self>) {
+        self.clock_generation += 1;
+        let generation = self.clock_generation;
+        let now = Local::now();
+        let n = if fault {
+            1440
+        } else {
+            now.hour() * 60 + now.minute()
+        };
+        cx.spawn(async move |desk, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { plugins::invoke("clock", n) })
+                .await;
+            let _ = desk.update(cx, |d, cx| {
+                if d.clock_generation == generation {
+                    d.clock_fault = result.is_none();
+                    d.clock = result.unwrap_or_else(|| "Reloj inactivo".into());
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+    fn remember(&mut self) {
+        if self.history.len() >= 64 {
+            self.history.remove(0);
+        }
+        self.history.push(self.notes[self.index].body.clone());
+        self.redo.clear();
+    }
+    fn reset_edit(&mut self) {
+        self.history.clear();
+        self.redo.clear();
+        self.changed();
+    }
+    fn changed(&mut self) {
+        self.selected = false;
+        self.review = None;
+        self.revision += 1
+    }
+    fn action(&mut self, act: Action, cx: &mut Context<Self>) {
+        self.menu = None;
+        match act {
+            Action::Show if !self.open => {
+                let desk = cx.entity();
+                self.open = true;
+                cx.defer(move |cx| open_notes(desk, cx));
+            }
+            Action::Show => {
+                window_command(
+                    "show",
+                    if self.hidden {
+                        "[app_id=\"^org[.]luma[.]Notes$\"] scratchpad show"
+                    } else {
+                        "[app_id=\"^org[.]luma[.]Notes$\"] focus"
+                    },
+                );
+                self.hidden = false;
+            }
+            Action::Calculator => {
+                cx.background_executor()
+                    .spawn(async {
+                        if let Ok(mut app) = Command::new("gnome-calculator").spawn() {
+                            let _ = app.wait();
+                        }
+                    })
+                    .detach();
+            }
+            Action::Fault => self.time(true, cx),
+            Action::Restart => self.time(false, cx),
+            Action::New => {
+                self.notes.insert(
+                    0,
+                    Note {
+                        title: format!("Nota {}", self.notes.len() + 1),
+                        body: String::new(),
+                    },
+                );
+                self.index = 0;
+                self.reset_edit();
+            }
+            Action::Read => {
+                let count = self.notes[self.index].body.split_whitespace().count() as u32;
+                let revision = self.revision;
+                cx.spawn(async move |desk, cx| {
+                    let time = cx
+                        .background_executor()
+                        .spawn(async move { plugins::invoke("reading", count) })
+                        .await;
+                    let _ = desk.update(cx, |d, cx| {
+                        if revision == d.revision {
+                            d.review = Some(
+                                time.map(|t| format!("{count} palabras   ·   {t} de lectura"))
+                                    .unwrap_or_else(|| "Extensión inactiva".into()),
+                            );
+                            cx.notify()
+                        }
+                    });
+                })
+                .detach();
+            }
+            Action::Hide => {
+                self.hidden = true;
+                window_command("hide", "[app_id=\"^org[.]luma[.]Notes$\"] move scratchpad")
+            }
+            Action::Full => window_command(
+                "full",
+                "[app_id=\"^org[.]luma[.]Notes$\"] fullscreen toggle",
+            ),
+            Action::Close => window_command("close", "[app_id=\"^org[.]luma[.]Notes$\"] kill"),
+            Action::Sidebar => self.sidebar = !self.sidebar,
+        }
+        cx.notify()
+    }
+}
+
+// The original Sway lab remains usable as a separate baseline.
+fn window_command(action: &'static str, cmd: &'static str) {
+    if let Some(path) = std::env::var_os("LUMA_CONTROL") {
+        let send = std::os::unix::net::UnixDatagram::unbound().and_then(|socket| {
+            socket.set_nonblocking(true)?;
+            socket.send_to(action.as_bytes(), path)
+        });
+        if let Err(e) = send {
+            eprintln!("Luma: {e}")
+        }
+        return;
+    }
+    std::thread::spawn(move || {
+        let _ = Command::new("swaymsg").args(["-q", cmd]).status();
+    });
+}
+struct Surface {
+    desk: Entity<Desk>,
+}
+struct Dock(Surface);
+struct Notes {
+    surface: Surface,
+    focus: FocusHandle,
+    context: bool,
+}
+impl Surface {
+    fn new<T: 'static>(desk: Entity<Desk>, cx: &mut Context<T>) -> Self {
+        cx.observe(&desk, |_, _, cx| cx.notify()).detach();
+        Self { desk }
+    }
+    fn button(&self, id: &'static str, act: Action) -> Stateful<Div> {
+        self.control(id, act).hover(|s| s.bg(rgba(0x594fa41e)))
+    }
+    fn control(&self, id: &'static str, act: Action) -> Stateful<Div> {
+        let desk = self.desk.clone();
+        row()
+            .id(id)
+            .cursor_pointer()
+            .rounded(px(7.))
+            .px(px(9.))
+            .py(px(5.))
+            .on_click(move |_, _, cx| desk.update(cx, |d, cx| d.action(act, cx)))
+    }
+}
+
+impl Render for Surface {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let d = self.desk.read(cx);
+        let menus = if d.active {
+            vec!["Luma", "Notas", "Archivo", "Visualización", "Ventana"]
+        } else {
+            vec!["Luma"]
+        };
+        let chosen = d.menu.filter(|&i| i < menus.len());
+        let height = if chosen.is_some() { 224. } else { 36. };
+        if window.viewport_size().height != px(height) {
+            window.resize(size(window.viewport_size().width, px(height)))
+        }
+        let mut bar = row()
+            .w_full()
+            .h(px(36.))
+            .bg(rgba(0xfffcfff0))
+            .px(px(16.))
+            .gap(px(2.))
+            .child(icon(LOGO, 19.));
+        for (i, name) in menus.into_iter().enumerate() {
+            let desk = self.desk.clone();
+            bar = bar.child(
+                div()
+                    .id(i)
+                    .cursor_pointer()
+                    .rounded(px(7.))
+                    .px(px(10.))
+                    .py(px(4.))
+                    .when(i < 2, |s| s.font_weight(FontWeight::BOLD))
+                    .when(chosen == Some(i), |s| s.bg(rgba(0x28245220)))
+                    .hover(|s| s.bg(rgba(0x28245214)))
+                    .child(name)
+                    .on_click(move |_, _, cx| {
+                        desk.update(cx, |d, cx| {
+                            d.menu = if d.menu == Some(i) { None } else { Some(i) };
+                            cx.notify()
+                        })
+                    }),
+            );
+        }
+        let now = Local::now();
+        let day = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+            [now.weekday().num_days_from_monday() as usize];
+        bar = bar
+            .child(div().flex_1())
+            .child(
+                div()
+                    .mr(px(12.))
+                    .child(format!("{} {}", day, now.format("%d/%m"))),
+            )
+            .child(strong().child(d.clock.clone()));
+        let mut root = base().child(bar);
+        if let Some(i) = chosen {
+            use crate::Action::*;
+            let items = match i {
+                0 => vec![
+                    ("Abrir Notas", Show),
+                    ("Abrir Calculadora", Calculator),
+                    ("Simular fallo del reloj", Fault),
+                    ("Reactivar reloj", Restart),
+                ],
+                1 => vec![("Nueva nota", New), ("Tiempo de lectura", Read)],
+                2 => vec![
+                    ("Nueva nota        ⌘ N", New),
+                    ("Cerrar ventana   ⌘ W", Close),
+                ],
+                3 => vec![
+                    ("Tiempo de lectura", Read),
+                    ("Alternar barra lateral", Sidebar),
+                ],
+                _ => vec![("Minimizar        ⌘ M", Hide), ("Pantalla completa", Full)],
+            };
+            let desk = self.desk.clone();
+            let mut menu = div()
+                .occlude()
+                .absolute()
+                .top(px(39.))
+                .left(px([12., 86., 140., 210., 324.][i]))
+                .w(px(229.))
+                .p(px(6.))
+                .rounded(px(13.))
+                .bg(rgba(0xfcfbffff))
+                .shadow_lg();
+            for (name, act) in items {
+                menu = menu.child(self.button(name, act).w_full().h(px(35.)).child(name))
+            }
+            root = root
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(36.))
+                        .bottom_0()
+                        .w_full()
+                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                            desk.update(cx, |d, cx| {
+                                d.menu = None;
+                                cx.notify()
+                            })
+                        }),
+                )
+                .child(menu);
+        }
+        root
+    }
+}
+
+impl Render for Dock {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let mut dock = row()
+            .p(px(9.))
+            .gap(px(12.))
+            .bg(rgba(0xfaf6ffb8))
+            .border_1()
+            .border_color(rgba(0xffffffcb))
+            .rounded(px(25.));
+        for (id, act, asset, color) in [
+            ("Notas", Action::Show, PEN, 0x744bea),
+            ("Calculadora", Action::Calculator, CALC, 0x29283c),
+        ] {
+            dock = dock.child(
+                self.0
+                    .control(id, act)
+                    .p_0()
+                    .size(px(54.))
+                    .rounded(px(16.))
+                    .justify_center()
+                    .bg(rgb(color))
+                    .hover(|s| s.bg(rgb(PURPLE)).border_2().border_color(white()))
+                    .text_color(white())
+                    .child(icon(asset, 32.)),
+            );
+        }
+        base().flex().justify_center().items_start().child(dock)
+    }
+}
+impl Notes {
+    fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &e.keystroke;
+        if k.key == "escape" {
+            self.context = false;
+            if window.is_fullscreen() {
+                window.toggle_fullscreen();
+            }
+            self.surface.desk.update(cx, |d, cx| {
+                d.menu = None;
+                cx.notify()
+            });
+            cx.notify();
+            return;
+        }
+        self.surface.desk.update(cx, |d, cx| {
+            if k.modifiers.platform
+                || (k.modifiers.alt && std::env::var_os("LUMA_CONTROL").is_none())
+            {
+                match k.key.as_str() {
+                    "a" => {
+                        d.selected = true;
+                        cx.notify();
+                        return;
+                    }
+                    "c" | "x" => {
+                        if d.selected {
+                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                d.notes[d.index].body.clone(),
+                            ));
+                            if k.key == "x" {
+                                d.remember();
+                                d.notes[d.index].body.clear();
+                                d.changed();
+                                cx.notify()
+                            }
+                        }
+                        return;
+                    }
+                    "v" => {
+                        if let Some(text) = cx.read_from_clipboard().and_then(|v| v.text()) {
+                            let used = if d.selected {
+                                0
+                            } else {
+                                d.notes[d.index].body.len()
+                            };
+                            if used + text.len() <= 8192 {
+                                d.remember();
+                                if d.selected {
+                                    d.notes[d.index].body.clear()
+                                }
+                                d.notes[d.index].body.push_str(&text);
+                                d.changed();
+                                cx.notify()
+                            }
+                        }
+                        return;
+                    }
+                    "z" => {
+                        let (undo, redo) = if k.modifiers.shift {
+                            (&mut d.redo, &mut d.history)
+                        } else {
+                            (&mut d.history, &mut d.redo)
+                        };
+                        if let Some(prev) = undo.pop() {
+                            redo.push(std::mem::replace(&mut d.notes[d.index].body, prev));
+                            d.changed();
+                            cx.notify()
+                        }
+                        return;
+                    }
+                    _ => {}
+                }
+                let act = match k.key.as_str() {
+                    "m" => Action::Hide,
+                    "w" => Action::Close,
+                    "n" => Action::New,
+                    "f" if k.modifiers.control => Action::Full,
+                    _ => return,
+                };
+                d.action(act, cx);
+                return;
+            }
+            if k.modifiers.control || k.modifiers.alt {
+                return;
+            }
+            if !matches!(k.key.as_str(), "backspace" | "enter" | "space") && k.key_char.is_none() {
+                return;
+            }
+            d.remember();
+            let body = &mut d.notes[d.index].body;
+            if d.selected {
+                body.clear();
+            }
+            match k.key.as_str() {
+                "backspace" => {
+                    body.pop();
+                }
+                _ if body.len() >= 8192 => return,
+                "enter" => body.push('\n'),
+                "space" => body.push(' '),
+                _ => {
+                    if let Some(c) = &k.key_char {
+                        body.push_str(c)
+                    } else {
+                        return;
+                    }
+                }
+            }
+            d.changed();
+            cx.notify()
+        })
+    }
+}
+impl Render for Notes {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let s = &self.surface;
+        let d = s.desk.read(cx);
+        let note = &d.notes[d.index];
+        let mut lights = row().gap(px(8.)).ml(px(19.));
+        for (name, color, act) in [
+            ("Cerrar", 0xff605c, Action::Close),
+            ("Minimizar", 0xffbd44, Action::Hide),
+            ("Ampliar", 0x2ac953, Action::Full),
+        ] {
+            lights = lights.child(
+                s.control(name, act)
+                    .p_0()
+                    .size(px(14.))
+                    .rounded_full()
+                    .bg(rgb(color))
+                    .hover(|x| x.bg(rgb(color)).border_2().border_color(rgba(0x00000036))),
+            );
+        }
+        let head = row()
+            .h(px(56.))
+            .flex_none()
+            .bg(rgba(0xf8f8fcf9))
+            .rounded_t(px(18.))
+            .border_b_1()
+            .border_color(rgb(0xe5e3eb))
+            .child(lights)
+            .child(
+                row()
+                    .flex_1()
+                    .h_full()
+                    .justify_center()
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
+                    .child(strong().ml(px(103.)).child("Notas")),
+            )
+            .child(
+                s.button("Tiempo de lectura", Action::Read)
+                    .gap(px(7.))
+                    .text_color(rgb(MUTED))
+                    .text_size(px(15.))
+                    .child(icon(CLOCK, 17.))
+                    .child("Tiempo de lectura"),
+            )
+            .child(
+                s.button("Nueva nota", Action::New)
+                    .mr(px(10.))
+                    .text_color(rgb(PURPLE))
+                    .child(icon(PEN, 20.)),
+            );
+        let mut sidebar = div()
+            .w(px(213.))
+            .h_full()
+            .p(px(12.))
+            .bg(rgba(0xf4f2faf3))
+            .rounded_bl(px(18.))
+            .child(
+                strong()
+                    .text_size(px(14.))
+                    .text_color(rgb(MUTED))
+                    .mx(px(10.))
+                    .my(px(10.))
+                    .child("En esta sesión"),
+            );
+        for (i, note) in d.notes.iter().enumerate() {
+            let desk = s.desk.clone();
+            sidebar = sidebar.child(
+                div()
+                    .id(i)
+                    .cursor_pointer()
+                    .rounded(px(10.))
+                    .p(px(11.))
+                    .mb(px(4.))
+                    .when(i == d.index, |s| {
+                        s.bg(rgb(0xe2dafb)).text_color(rgb(0x45299a))
+                    })
+                    .hover(|s| s.bg(rgb(0xe9e5f4)))
+                    .child(strong().child(note.title.clone()))
+                    .child(
+                        div()
+                            .mt(px(4.))
+                            .truncate()
+                            .text_size(px(14.))
+                            .text_color(rgb(MUTED))
+                            .child(note.body.lines().next().unwrap_or("Sin texto").to_owned()),
+                    )
+                    .on_click(move |_, _, cx| {
+                        desk.update(cx, |d, cx| {
+                            d.index = i;
+                            d.reset_edit();
+                            cx.notify()
+                        })
+                    }),
+            );
+        }
+        let mut page =
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .bg(rgb(0xfffeff))
+                .rounded_br(px(18.))
+                .when(!d.sidebar, |e| e.rounded_bl(px(18.)))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .id("texto")
+                        .overflow_y_scroll()
+                        .flex_1()
+                        .px(px(40.))
+                        .py(px(33.))
+                        .child(
+                            strong()
+                                .text_size(px(30.))
+                                .mb(px(21.))
+                                .child(note.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .when(d.selected, |el| el.bg(rgb(0xc9dcff)))
+                                .line_height(px(26.))
+                                .text_size(px(18.))
+                                .child(format!("{}{}", note.body, if d.active { "│" } else { "" })),
+                        ),
+                )
+                .child(
+                    row()
+                        .mx(px(36.))
+                        .h(px(48.))
+                        .text_size(px(14.))
+                        .text_color(rgb(MUTED))
+                        .border_t_1()
+                        .border_color(rgb(0xebe9f0))
+                        .child(d.review.clone().unwrap_or_else(|| {
+                            "Nota temporal  ·  Escribe al final del texto".into()
+                        })),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|view, _, _, cx| {
+                        view.context = true;
+                        cx.notify()
+                    }),
+                );
+        if self.context {
+            page = page.child(
+                div()
+                    .absolute()
+                    .top(px(64.))
+                    .right(px(32.))
+                    .rounded(px(10.))
+                    .bg(white())
+                    .p(px(6.))
+                    .shadow_lg()
+                    .child(
+                        s.button("Leer", Action::Read)
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.context = false;
+                                cx.notify()
+                            }))
+                            .child("Tiempo de lectura"),
+                    ),
+            );
+        }
+        base()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _, _, cx| {
+                    view.context = false;
+                    view.surface.desk.update(cx, |d, cx| {
+                        d.selected = false;
+                        d.menu = None;
+                        cx.notify()
+                    });
+                    cx.notify()
+                }),
+            )
+            .flex()
+            .flex_col()
+            .rounded(px(19.))
+            .overflow_hidden()
+            .border_1()
+            .border_color(rgba(0xffffffaf))
+            .child(head)
+            .child(
+                row()
+                    .flex_1()
+                    .min_h_0()
+                    .when(d.sidebar, |r| {
+                        r.child(
+                            div()
+                                .id("lista")
+                                .h_full()
+                                .overflow_y_scroll()
+                                .child(sidebar),
+                        )
+                    })
+                    .child(page),
+            )
+    }
+}

@@ -1,0 +1,5 @@
+id = "reading"
+api = 1
+name = "Tiempo de lectura"
+input = "word-count"
+surfaces = ["view-menu", "toolbar", "context-menu"]

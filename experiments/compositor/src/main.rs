@@ -1,0 +1,710 @@
+//! Luma Wayland compositor. Virtual by default, opt-in direct output in the lab.
+use smithay::{
+    backend::{
+        allocator::{Fourcc, dmabuf::Dmabuf},
+        egl::{EGLContext, EGLDevice, EGLDisplay},
+        renderer::{
+            Bind, ExportMem, ImportDma, Offscreen,
+            damage::OutputDamageTracker,
+            element::surface::WaylandSurfaceRenderElement,
+            gles::{GlesRenderbuffer, GlesRenderer, GlesTexture},
+            utils::on_commit_buffer_handler,
+        },
+    },
+    delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_fractional_scale,
+    delegate_layer_shell, delegate_output, delegate_seat, delegate_shm, delegate_viewporter,
+    delegate_xdg_shell,
+    desktop::{
+        LayerSurface, PopupKind, PopupManager, Space, Window, WindowSurfaceType,
+        layer_map_for_output,
+        space::{SpaceRenderElements, space_render_elements},
+    },
+    input::{
+        Seat, SeatHandler, SeatState,
+        keyboard::{FilterResult, XkbConfig},
+    },
+    output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
+    reexports::{
+        wayland_protocols::xdg::shell::server::xdg_toplevel,
+        wayland_server::{
+            Client, Display, DisplayHandle, ListeningSocket, Resource,
+            backend::{ClientData, ClientId, DisconnectReason},
+            protocol::{wl_buffer, wl_output::WlOutput, wl_seat, wl_surface::WlSurface},
+        },
+    },
+    utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Transform},
+    wayland::{
+        buffer::BufferHandler,
+        compositor::{CompositorClientState, CompositorHandler, CompositorState, with_states},
+        dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
+        fractional_scale::{
+            FractionalScaleHandler, FractionalScaleManagerState, with_fractional_scale,
+        },
+        output::{OutputHandler, OutputManagerState},
+        selection::{
+            SelectionHandler,
+            data_device::{
+                ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
+            },
+        },
+        shell::{
+            wlr_layer::{
+                Layer, LayerSurface as ProtocolLayer, WlrLayerShellHandler, WlrLayerShellState,
+            },
+            xdg::{
+                PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+                XdgToplevelSurfaceData,
+            },
+        },
+        shm::{ShmHandler, ShmState},
+        viewporter::ViewporterState,
+    },
+};
+use std::os::fd::AsFd;
+use std::{
+    os::unix::{
+        io::{AsRawFd, OwnedFd},
+        net::UnixDatagram,
+    },
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+mod delegates;
+mod input;
+#[cfg(feature = "monitor")]
+mod monitor;
+mod preview;
+use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
+use smithay::backend::renderer::element::{Kind, memory::MemoryRenderBufferRenderElement};
+type Scene = SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>;
+smithay::backend::renderer::element::render_elements! {
+    Draw<=GlesRenderer>;
+    Surface=WaylandSurfaceRenderElement<GlesRenderer>,
+    Pointer=MemoryRenderBufferRenderElement<GlesRenderer>,
+    Desktop=Scene,
+    Wallpaper=TextureRenderElement<GlesTexture>,
+}
+use delegates::ClientState;
+type Pt = Point<i32, Logical>;
+type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
+struct App {
+    dh: DisplayHandle,
+    compositor_state: CompositorState,
+    xdg: XdgShellState,
+    shm_state: ShmState,
+    seat_state: SeatState<Self>,
+    data_device_state: DataDeviceState,
+    seat: Seat<Self>,
+    layers: WlrLayerShellState,
+    dma: DmabufState,
+    renderer: GlesRenderer,
+    output: Output,
+    scale: f64,
+    space: Space<Window>,
+    popups: PopupManager,
+    dirty: bool,
+    hidden: Vec<(Window, Pt)>,
+    full: Option<(Window, Pt, smithay::utils::Size<i32, Logical>)>,
+    pointer: Point<f64, Logical>,
+    drag: Option<(Window, Pt)>,
+    buttons: u8,
+    down: Vec<u32>,
+}
+fn top(w: &Window) -> &ToplevelSurface {
+    w.toplevel().expect("native Wayland windows only")
+}
+fn app_id(w: &Window) -> String {
+    with_states(top(w).wl_surface(), |s| {
+        s.data_map
+            .get::<XdgToplevelSurfaceData>()
+            .and_then(|v| v.lock().ok()?.app_id.clone())
+            .unwrap_or_default()
+    })
+}
+impl App {
+    fn find(&self, s: &WlSurface) -> Option<Window> {
+        self.space
+            .elements()
+            .find(|w| top(w).wl_surface() == s)
+            .cloned()
+    }
+    fn front(&self) -> Option<Window> {
+        self.space.elements().next_back().cloned()
+    }
+    fn focus(&mut self, window: Option<Window>) {
+        if let Some((full, _, _)) = self.full.clone() {
+            if window.as_ref() != Some(&full) {
+                self.fullscreen(full, false)
+            }
+        }
+        if let Some(w) = &window {
+            self.space.raise_element(w, true)
+        }
+        for w in self.space.elements() {
+            top(w).send_pending_configure();
+        }
+        self.seat.get_keyboard().unwrap().set_focus(
+            self,
+            window.map(|w| top(&w).wl_surface().clone()),
+            SERIAL_COUNTER.next_serial(),
+        );
+        self.dirty = true;
+    }
+    fn committed(&mut self, s: &WlSurface) {
+        self.dirty = true;
+        self.popups.commit(s);
+        if let Some(w) = self.find(s) {
+            w.on_commit();
+            if !top(&w).is_initial_configure_sent() {
+                top(&w).send_configure();
+            }
+        }
+        if let Some(PopupKind::Xdg(p)) = self.popups.find_popup(s) {
+            if !p.is_initial_configure_sent() {
+                let _ = p.send_configure();
+            }
+        }
+        let mut map = layer_map_for_output(&self.output);
+        if map.layers().any(|l| l.wl_surface() == s) {
+            map.arrange();
+            if let Some(l) = map.layers().find(|l| l.wl_surface() == s) {
+                l.layer_surface().send_pending_configure();
+            }
+        }
+    }
+    fn extent(&self) -> smithay::utils::Size<i32, Logical> {
+        self.output
+            .current_mode()
+            .unwrap()
+            .size
+            .to_f64()
+            .to_logical(self.scale)
+            .to_i32_round()
+    }
+    fn fullscreen(&mut self, w: Window, on: bool) {
+        if on && self.full.is_none() {
+            let Some(loc) = self.space.element_location(&w) else {
+                return;
+            };
+            self.full = Some((w.clone(), loc, w.geometry().size));
+            let size = self.extent();
+            top(&w).with_pending_state(|s| {
+                s.size = Some(size);
+                s.states.set(xdg_toplevel::State::Fullscreen);
+            });
+            self.space.map_element(w.clone(), (0, 0), true);
+        } else if !on && self.full.as_ref().is_some_and(|a| a.0 == w) {
+            let (_, loc, size) = self.full.take().unwrap();
+            top(&w).with_pending_state(|s| {
+                s.size = Some(size);
+                s.states.unset(xdg_toplevel::State::Fullscreen);
+            });
+            self.space.map_element(w.clone(), loc, true);
+        }
+        top(&w).send_configure();
+        self.dirty = true;
+    }
+    fn hide(&mut self, w: Window) {
+        if self.full.is_some() {
+            self.fullscreen(w.clone(), false)
+        }
+        if let Some(p) = self.space.element_location(&w) {
+            self.space.unmap_elem(&w);
+            w.set_activated(false);
+            top(&w).send_pending_configure();
+            self.hidden.push((w, p));
+            self.focus(self.front());
+        }
+    }
+    fn restore(&mut self, index: usize) {
+        let (w, p) = self.hidden.remove(index);
+        self.space.map_element(w.clone(), p, true);
+        self.focus(Some(w));
+    }
+    fn control(&mut self, verb: &str) {
+        if verb == "show" {
+            if let Some(i) = self
+                .hidden
+                .iter()
+                .position(|(w, _)| app_id(w) == "org.luma.Notes")
+            {
+                self.restore(i);
+                return;
+            }
+        }
+        let target = self
+            .space
+            .elements()
+            .find(|w| app_id(w) == "org.luma.Notes")
+            .cloned();
+        if let Some(w) = target {
+            match verb {
+                "show" => self.focus(Some(w)),
+                "hide" => self.hide(w),
+                "full" => self.fullscreen(w, self.full.is_none()),
+                "close" => top(&w).send_close(),
+                _ => (),
+            }
+        }
+    }
+}
+
+impl XdgShellHandler for App {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg
+    }
+    fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        let win = Window::new_wayland_window(surface);
+        self.space.map_element(win.clone(), (42, 70), true);
+        self.focus(Some(win));
+    }
+    fn app_id_changed(&mut self, s: ToplevelSurface) {
+        if let Some(w) = self.find(s.wl_surface()) {
+            let size = self.extent();
+            let pos = match app_id(&w).as_str() {
+                "org.luma.Notes" => (((size.w - 844) / 2).max(0), ((size.h - 556) / 2).max(36)),
+                "org.gnome.Calculator" => ((size.w - 400).max(0), 46),
+                _ => return,
+            };
+            if self.space.element_location(&w) == Some((42, 70).into()) {
+                self.space.map_element(w, pos, true)
+            }
+        }
+    }
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        if let Some(w) = self.find(surface.wl_surface()) {
+            self.space.unmap_elem(&w);
+            if self.full.as_ref().is_some_and(|f| f.0 == w) {
+                self.full = None
+            }
+            self.focus(self.front());
+        }
+        self.hidden.retain(|(w, _)| top(w) != &surface);
+        self.drag = None;
+        self.dirty = true;
+    }
+    fn move_request(&mut self, s: ToplevelSurface, _: wl_seat::WlSeat, serial: Serial) {
+        let ptr = self.seat.get_pointer().unwrap();
+        if self.full.is_none()
+            && ptr.has_grab(serial)
+            && ptr.current_focus().as_ref() == Some(s.wl_surface())
+        {
+            if let Some(w) = self.find(s.wl_surface()) {
+                let offset = self.space.element_location(&w).unwrap() - self.pointer.to_i32_round();
+                self.drag = Some((w, offset));
+            }
+        }
+    }
+    fn fullscreen_request(&mut self, s: ToplevelSurface, _: Option<WlOutput>) {
+        if let Some(w) = self.find(s.wl_surface()) {
+            self.fullscreen(w, true)
+        }
+    }
+    fn unfullscreen_request(&mut self, s: ToplevelSurface) {
+        if let Some(w) = self.find(s.wl_surface()) {
+            self.fullscreen(w, false)
+        }
+    }
+    fn minimize_request(&mut self, s: ToplevelSurface) {
+        if let Some(w) = self.find(s.wl_surface()) {
+            self.hide(w)
+        }
+    }
+    fn new_popup(&mut self, s: PopupSurface, p: PositionerState) {
+        s.with_pending_state(|state| state.geometry = p.get_geometry());
+        let _ = self.popups.track_popup(PopupKind::Xdg(s));
+    }
+    fn grab(&mut self, _: PopupSurface, _: wl_seat::WlSeat, _: Serial) {}
+    fn reposition_request(&mut self, s: PopupSurface, p: PositionerState, token: u32) {
+        s.with_pending_state(|state| state.geometry = p.get_geometry());
+        s.send_repositioned(token);
+    }
+}
+impl WlrLayerShellHandler for App {
+    fn shell_state(&mut self) -> &mut WlrLayerShellState {
+        &mut self.layers
+    }
+    fn new_layer_surface(&mut self, s: ProtocolLayer, _: Option<WlOutput>, _: Layer, n: String) {
+        let _ = layer_map_for_output(&self.output).map_layer(&LayerSurface::new(s, n));
+    }
+    fn layer_destroyed(&mut self, s: ProtocolLayer) {
+        let mut map = layer_map_for_output(&self.output);
+        let old = map.layers().find(|l| l.layer_surface() == &s).cloned();
+        if let Some(l) = old {
+            map.unmap_layer(&l)
+        }
+        self.dirty = true;
+    }
+}
+impl OutputHandler for App {}
+impl FractionalScaleHandler for App {
+    fn new_fractional_scale(&mut self, s: WlSurface) {
+        with_states(&s, |st| {
+            with_fractional_scale(st, |f| f.set_preferred_scale(self.scale))
+        })
+    }
+}
+impl BufferHandler for App {
+    fn buffer_destroyed(&mut self, _: &wl_buffer::WlBuffer) {}
+}
+impl DmabufHandler for App {
+    fn dmabuf_state(&mut self) -> &mut DmabufState {
+        &mut self.dma
+    }
+    fn dmabuf_imported(&mut self, _: &DmabufGlobal, buf: Dmabuf, n: ImportNotifier) {
+        if self.renderer.import_dmabuf(&buf, None).is_ok() {
+            let _ = n.successful::<Self>();
+        } else {
+            n.failed()
+        }
+    }
+}
+delegate_layer_shell!(App);
+delegate_dmabuf!(App);
+delegate_output!(App);
+delegate_fractional_scale!(App);
+delegate_viewporter!(App);
+
+fn main() -> Result<()> {
+    let mut display = Display::<App>::new()?;
+    let dh = display.handle();
+    let runtime = PathBuf::from(std::env::var("XDG_RUNTIME_DIR")?);
+    let listen = ListeningSocket::bind("wayland-luma")?;
+    let control = UnixDatagram::bind(runtime.join("luma-control"))?;
+    control.set_nonblocking(true)?;
+    let direct = std::env::var_os("LUMA_DIRECT").is_some();
+    let render_path = std::env::var_os("LUMA_RENDER_NODE").map(PathBuf::from);
+    let device = EGLDevice::enumerate()?
+        .find(|d| {
+            d.render_device_path()
+                .is_ok_and(|p| render_path.as_ref().is_none_or(|wanted| *wanted == p))
+        })
+        .ok_or("Missing EGL render device")?;
+    let render_node = device.render_device_path()?;
+    #[cfg(feature = "monitor")]
+    let primary = device.drm_device_path();
+    // EGL owns the device for the display lifetime. All GL use stays on this thread.
+    let egl = unsafe { EGLDisplay::new(device)? };
+    let mut renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
+    let mut dma = DmabufState::new();
+    use std::os::unix::fs::MetadataExt;
+    let node = std::fs::metadata(&render_node)?.rdev();
+    let feedback =
+        smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(node, renderer.dmabuf_formats())
+            .build()?;
+    let _global = dma.create_global_with_default_feedback::<App>(&dh, &feedback);
+    let mut seat_state = SeatState::new();
+    let mut seat = seat_state.new_wl_seat(&dh, "Luma");
+    let options = match std::env::var("LUMA_KEYBOARD").as_deref() {
+        Ok("pc") => Some("altwin:swap_lalt_lwin".to_string()),
+        Ok("mac") | Err(_) => None,
+        _ => return Err("unknown keyboard profile".into()),
+    };
+    seat.add_keyboard(
+        XkbConfig {
+            options,
+            ..Default::default()
+        },
+        350,
+        30,
+    )
+    .map_err(|_| "keyboard")?;
+    seat.add_pointer();
+    let _outputs = OutputManagerState::new_with_xdg_output::<App>(&dh);
+    let _fractional = FractionalScaleManagerState::new::<App>(&dh);
+    let _viewport = ViewporterState::new::<App>(&dh);
+    let output = Output::new(
+        "Luma-1".into(),
+        PhysicalProperties {
+            size: (340, 212).into(),
+            subpixel: Subpixel::Unknown,
+            make: "Luma".into(),
+            model: if direct { "Monitor" } else { "Virtual" }.into(),
+        },
+    );
+    let (width, height) = match std::env::var("LUMA_MODE").as_deref() {
+        Ok("1920x1080") => (1920, 1080),
+        Ok("2560x1440") => (2560, 1440),
+        Ok("3840x2160") => (3840, 2160),
+        Ok("1280x800") | Err(_) => (1280, 800),
+        _ => return Err("unknown mode".into()),
+    };
+    let scale: f64 = std::env::var("LUMA_SCALE")
+        .unwrap_or_else(|_| "1".into())
+        .parse()?;
+    if ![1., 1.25, 1.5, 1.75, 2.].contains(&scale) {
+        return Err("unknown scale".into());
+    }
+    let mode = Mode {
+        size: (width, height).into(),
+        refresh: 75000,
+    };
+    output.change_current_state(
+        Some(mode),
+        Some(Transform::Normal),
+        Some(Scale::Fractional(scale)),
+        Some((0, 0).into()),
+    );
+    output.set_preferred(mode);
+    let _global = output.create_global::<App>(&dh);
+    let mut space = Space::default();
+    space.map_output(&output, (0, 0));
+    let mut tracker = OutputDamageTracker::from_output(&output);
+    #[cfg(not(feature = "monitor"))]
+    if direct {
+        return Err("Rebuild with --features monitor".into());
+    }
+    #[cfg(feature = "monitor")]
+    let mut monitor = if direct {
+        Some(monitor::Monitor::open(&primary?, (width, height))?)
+    } else {
+        None
+    };
+    let mut buffer: Option<GlesRenderbuffer> = if direct {
+        None
+    } else {
+        Some(renderer.create_buffer(Fourcc::Abgr8888, (width, height).into())?)
+    };
+    // Optional single native texture. The CPU staging bytes are dropped after upload.
+    let wallpaper = std::env::var_os("LUMA_BACKGROUND_RGBA")
+        .map(|path| -> Result<_> {
+            use std::io::Read;
+            let length = width as usize * height as usize * 4;
+            let mut bytes = Vec::with_capacity(length + 1);
+            std::fs::File::open(path)?
+                .take(length as u64 + 1)
+                .read_to_end(&mut bytes)?;
+            if bytes.len() != length || bytes.chunks_exact(4).any(|px| px[3] != 255) {
+                return Err("Expected opaque RGBA at output resolution".into());
+            }
+            let texture = TextureBuffer::from_memory(
+                &mut renderer,
+                &bytes,
+                Fourcc::Abgr8888,
+                (width, height),
+                false,
+                1,
+                Transform::Normal,
+                Some(vec![Rectangle::from_size((width, height).into())]),
+            )?;
+            Ok(texture)
+        })
+        .transpose()?;
+    let mut state = App {
+        compositor_state: CompositorState::new::<App>(&dh),
+        xdg: XdgShellState::new::<App>(&dh),
+        layers: WlrLayerShellState::new::<App>(&dh),
+        shm_state: ShmState::new::<App>(&dh, vec![]),
+        data_device_state: DataDeviceState::new::<App>(&dh),
+        seat_state,
+        seat,
+        dh,
+        dma,
+        renderer,
+        space,
+        output,
+        scale,
+        popups: Default::default(),
+        dirty: true,
+        hidden: vec![],
+        full: None,
+        drag: None,
+        pointer: (width as f64 / (2. * scale), height as f64 / (2. * scale)).into(),
+        buttons: 0,
+        down: vec![],
+    };
+    eprintln!(
+        "Luma: {width}x{height} @ 75, scale={scale}, {}",
+        render_node.display()
+    );
+    let epoch = Instant::now();
+    let period = Duration::from_nanos(1_000_000_000 / 75);
+    let mut next = epoch;
+    let mut first = true;
+    let mut preview = preview::Preview::new(&runtime, width, height)?;
+    loop {
+        let (devices, ready) = ([-1; 3], true);
+        #[cfg(feature = "monitor")]
+        let (devices, ready) = match monitor.as_mut() {
+            Some(m) => (m.fds()?, m.ready()),
+            None => (devices, ready),
+        };
+        let mut fds = [
+            listen.as_raw_fd(),
+            display.as_fd().as_raw_fd(),
+            control.as_raw_fd(),
+            devices[0],
+            devices[1],
+            devices[2],
+        ]
+        .map(|fd| libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        });
+        let left = next.saturating_duration_since(Instant::now());
+        let ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: left.as_nanos() as _,
+        };
+        // All descriptors remain valid through ppoll. No wakeups on an idle output.
+        let n = unsafe {
+            libc::ppoll(
+                fds.as_mut_ptr(),
+                fds.len() as _,
+                if ready && state.dirty {
+                    &ts
+                } else {
+                    std::ptr::null()
+                },
+                std::ptr::null(),
+            )
+        };
+        if n < 0 {
+            let e = std::io::Error::last_os_error();
+            if e.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(e.into());
+        }
+        #[cfg(feature = "monitor")]
+        if let Some(m) = monitor.as_mut() {
+            if !m.dispatch(&fds[3..], &mut state, epoch.elapsed().as_millis() as u32)? {
+                return Ok(());
+            }
+        }
+        while let Some(stream) = listen.accept()? {
+            display
+                .handle()
+                .insert_client(stream, Arc::new(ClientState::default()))?;
+        }
+        display.dispatch_clients(&mut state)?;
+        let mut data = [0u8; 96];
+        while let Ok(n) = control.recv(&mut data) {
+            let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
+            if direct {
+                state.control(msg);
+                continue;
+            }
+            match msg {
+                "capture" => {
+                    preview.request();
+                    state.dirty = true
+                }
+                _ => state.message(msg, epoch.elapsed().as_millis() as u32),
+            }
+        }
+        if ready && state.dirty && Instant::now() >= next {
+            let now = Instant::now();
+            next = if now > next + period {
+                now + period
+            } else {
+                next + period
+            };
+            state.dirty = false;
+            state.space.refresh();
+            state.popups.cleanup();
+            let mut layers = layer_map_for_output(&state.output);
+            layers.cleanup();
+            drop(layers);
+            let (width, height) = (width as i32, height as i32);
+            let age = if first { 0 } else { 1 };
+            #[cfg(feature = "monitor")]
+            let age = monitor.as_ref().map_or(age, |m| m.age());
+            #[allow(unused_mut)]
+            let mut extra: Vec<Draw> = Vec::new();
+            #[cfg(feature = "monitor")]
+            if let Some(m) = monitor.as_ref() {
+                extra.push(
+                    MemoryRenderBufferRenderElement::from_buffer(
+                        &mut state.renderer,
+                        state.pointer.to_physical(state.scale),
+                        &m.cursor,
+                        None,
+                        None,
+                        None,
+                        Kind::Cursor,
+                    )?
+                    .into(),
+                );
+            }
+            let mut fb = match buffer.as_mut() {
+                Some(b) => state.renderer.bind(b)?,
+                #[cfg(feature = "monitor")]
+                None => state.renderer.bind(monitor.as_mut().unwrap().back())?,
+                #[cfg(not(feature = "monitor"))]
+                None => unreachable!(),
+            };
+            let result = if let Some((win, _, _)) = &state.full {
+                use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
+                let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+                    render_elements_from_surface_tree(
+                        &mut state.renderer,
+                        top(win).wl_surface(),
+                        (0, 0),
+                        state.scale,
+                        1.,
+                        Kind::Unspecified,
+                    );
+                extra.extend(elements.into_iter().map(Draw::from));
+                tracker.render_output(
+                    &mut state.renderer,
+                    &mut fb,
+                    age,
+                    &extra,
+                    [0., 0., 0., 1.],
+                )?
+            } else {
+                let scene =
+                    space_render_elements(&mut state.renderer, [&state.space], &state.output, 1.)?;
+                extra.extend(scene.into_iter().map(Draw::from));
+                if let Some(bg) = &wallpaper {
+                    let src = Rectangle::from_size((width as f64, height as f64).into());
+                    extra.push(
+                        TextureRenderElement::from_texture_buffer(
+                            (0., 0.),
+                            bg,
+                            None,
+                            Some(src),
+                            Some(state.extent()),
+                            Kind::Unspecified,
+                        )
+                        .into(),
+                    );
+                }
+                tracker.render_output(
+                    &mut state.renderer,
+                    &mut fb,
+                    age,
+                    &extra,
+                    [0.14, 0.12, 0.26, 1.],
+                )?
+            };
+            first = false;
+            if preview.needed(result.damage.is_some()) {
+                let map = state.renderer.copy_framebuffer(
+                    &fb,
+                    Rectangle::from_size((width, height).into()),
+                    Fourcc::Abgr8888,
+                )?;
+                preview.send(state.renderer.map_texture(&map)?);
+            }
+            drop(fb);
+            #[cfg(feature = "monitor")]
+            if let Some(m) = monitor.as_mut() {
+                if result.damage.is_some() {
+                    m.present()?;
+                }
+            }
+            let time = epoch.elapsed();
+            for w in state.space.elements() {
+                w.send_frame(&state.output, time, None, |_, _| Some(state.output.clone()))
+            }
+            for layer in layer_map_for_output(&state.output).layers() {
+                layer.send_frame(&state.output, time, None, |_, _| Some(state.output.clone()))
+            }
+        }
+        display.flush_clients()?;
+    }
+}

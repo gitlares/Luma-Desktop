@@ -1,0 +1,4 @@
+luma-compositor 38062 CPU 0.0 PSS 29.75 VRAM 42.12
+luma-gpui 38073 CPU 0.0 PSS 73.08 VRAM 57.0
+gnome-calculato 38212 CPU 0.0 PSS 131.24 VRAM 31.07
+seconds 60.011155822001456

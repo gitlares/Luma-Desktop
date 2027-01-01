@@ -22,4 +22,10 @@ Imagina cambiar entre un editor de KDE con dos documentos y una aplicación de G
 5. ¿Qué modelos de GPU y equipos reales queremos usar como referencia? ¿Qué pérdida de compatibilidad aceptaríamos?
 6. ¿Qué debe funcionar en FreeBSD para considerar viable el diseño?
 
-Los números de memoria, frecuencia y latencia discutidos previamente eran ilustrativos. Falta definir un equipo de referencia y una carga reproducible.
+Los números de memoria, frecuencia y latencia discutidos previamente eran ilustrativos. [Magnolia y la primera carga virtual](investigacion/04-compositor.md) ya permiten medir parte del consumo.
+
+## Tipografía y sonidos · candidatos del laboratorio
+
+La interfaz usa Inter 4.1 como aproximación libre a la claridad de SF Pro, con acentos en español y una altura de x amplia. No se ha aprobado la fuente definitiva. La [licencia de SF de Apple](https://developer.apple.com/fonts/) restringe su uso. [Inter](https://github.com/rsms/inter/blob/master/LICENSE.txt) usa SIL OFL 1.1. Conservar las condiciones y avisos si se redistribuyen los archivos.
+
+No se encontró un paquete de sonidos originales de macOS Golden Gate con permiso verificable de redistribución. [Ocean](https://github.com/KDE/ocean-sound-theme) es un candidato independiente. El [sonido de inicio](https://github.com/KDE/ocean-sound-theme/blob/master/ocean/stereo/desktop-login.oga.license) declara CC BY-SA 4.0. Revisar cada archivo y su atribución antes de incorporarlo. No se han instalado sonidos.

@@ -1,0 +1,45 @@
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant bare
+luma-compositor 53242 CPU 0.0 PSS 27.4 VRAM 26.86
+luma-gpui 53254 CPU 0.0 PSS 41.08 VRAM 20.67
+seconds 3.005938435999269
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant background
+luma-compositor 53450 CPU 0.0 PSS 26.56 VRAM 60.81
+luma-gpui 53465 CPU 0.0 PSS 58.68 VRAM 106.63
+seconds 3.006518872000015
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant notes
+luma-compositor 53710 CPU 0.0 PSS 26.64 VRAM 69.64
+luma-gpui 53722 CPU 0.0 PSS 60.56 VRAM 115.46
+seconds 3.006837943998107
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant notes
+luma-compositor 53825 CPU 0.0 PSS 26.64 VRAM 69.64
+luma-gpui 53839 CPU 0.0 PSS 59.93 VRAM 115.45
+seconds 3.0066780369998014
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant background
+luma-compositor 54003 CPU 0.0 PSS 26.6 VRAM 60.81
+luma-gpui 54015 CPU 0.0 PSS 57.16 VRAM 106.62
+seconds 3.0065226160004386
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant bare
+luma-compositor 54113 CPU 0.0 PSS 26.59 VRAM 26.86
+luma-gpui 54125 CPU 0.0 PSS 39.13 VRAM 20.67
+seconds 3.005908350998652
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant background
+luma-compositor 54331 CPU 0.0 PSS 26.69 VRAM 60.81
+luma-gpui 54345 CPU 0.0 PSS 57.22 VRAM 106.63
+seconds 3.0064439449997735
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant bare
+luma-compositor 54486 CPU 0.0 PSS 26.51 VRAM 26.86
+luma-gpui 54498 CPU 0.0 PSS 39.17 VRAM 20.67
+seconds 3.006003997001244
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+variant notes
+luma-compositor 54599 CPU 0.0 PSS 26.63 VRAM 69.64
+luma-gpui 54613 CPU 0.0 PSS 59.28 VRAM 115.45
+seconds 3.0067287380006746

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1650" height="1080" viewBox="0 0 1100 720">
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".7">
+      <stop stop-color="#252561"/><stop offset=".52" stop-color="#7754cd"/><stop offset="1" stop-color="#ffb399"/>
+    </linearGradient>
+    <linearGradient id="mist" x2=".6" y2=".8">
+      <stop stop-color="#c49af6"/><stop offset=".35" stop-color="#9450c0"/><stop offset="1" stop-color="#f46184"/>
+    </linearGradient>
+    <linearGradient id="dawn" x2=".9" y2=".4">
+      <stop stop-color="#ffb195"/><stop offset=".5" stop-color="#ee568a"/><stop offset="1" stop-color="#6111a3"/>
+    </linearGradient>
+    <linearGradient id="hill" x2=".7" y2="1">
+      <stop stop-color="#b066e6"/><stop offset=".4" stop-color="#7138b0"/><stop offset="1" stop-color="#211653"/>
+    </linearGradient>
+    <linearGradient id="night" x2=".9" y2=".4">
+      <stop stop-color="#4553b9"/><stop offset=".5" stop-color="#382677"/><stop offset="1" stop-color="#171239"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1100V720H0Z"/>
+  <path fill="url(#mist)" d="M0 120C440 442 640 318 1100 25V720H0Z"/>
+  <path fill="url(#dawn)" d="M0 279C300 602 775 136 1100 376V720H0Z"/>
+  <path fill="url(#hill)" d="M0 414C374 79 550 947 1100 194V720H0Z"/>
+  <path fill="url(#night)" d="M0 537C330 324 326 891 1100 391V720H0Z"/>
+</svg>

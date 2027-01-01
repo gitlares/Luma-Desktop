@@ -3,3 +3,14 @@
 .env
 .env.*
 !.env.example
+
+__pycache__/
+/experiments/extensions/plugins/*/*.wasm
+.venv/
+
+/experiments/gpui/target/
+
+/experiments/compositor/target/
+
+# Fuente original privada del icono. Se distribuyen las variantes de Luma.
+/assets/brand/luma-original.png

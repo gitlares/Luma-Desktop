@@ -1,0 +1,5 @@
+id = "clock"
+api = 1
+name = "Reloj"
+input = "local-minute"
+surfaces = ["status"]

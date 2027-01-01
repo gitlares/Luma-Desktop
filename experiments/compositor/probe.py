@@ -1,0 +1,59 @@
+import socket,struct,sys,time,os
+s=socket.socket(socket.AF_UNIX)
+s.settimeout(4)
+s.connect(os.path.join(os.environ['XDG_RUNTIME_DIR'], 'preview.sock'))
+stream=s.makefile("rb")
+def get(n):
+    data=stream.read(n)
+    assert len(data)==n,(n,len(data))
+    return data
+s.sendall(get(12));assert get(2)==b'\x01\x01'
+s.sendall(b'\1'); get(4); s.sendall(b'\1')
+w,h=struct.unpack('!HH',get(4));get(16);get(int.from_bytes(get(4),'big'))
+def screen(name):
+    time.sleep(.45)
+    s.sendall(struct.pack('!BBHHHH',3,0,0,0,w,h))
+    type_,_,count=struct.unpack('!BBH',get(4))
+    assert type_==0 and count==1
+    x,y,sw,sh,fmt=struct.unpack('!HHHHI',get(12))
+    assert x==y==fmt==0 and sw==w and sh==h
+    pixels=get(w*h*4)
+    if os.environ.get('LUMA_SAVE_FRAMES') == '1':
+        with open(name+'.rgba','xb') as f:
+            f.write(pixels)
+    return pixels
+def chord(*keys):
+    for down in (1,0):
+        for key in (keys if down else reversed(keys)):
+            s.sendall(struct.pack('!BBHI',4,down,0,key))
+    time.sleep(.15)
+def click(x,y):
+    for down in (0,1,0):
+        s.sendall(struct.pack('!BBHH',5,down,int(x),int(y)))
+        time.sleep(.08)
+cmd={'mac':0xffeb,'pc':0xffe9}[sys.argv[1]]
+start=screen('start')
+chord(cmd,ord('m'))
+hidden=screen('hidden')
+def diff(a,b):
+    return sum(x!=y for x,y in zip(a[::32],b[::32]))
+delta=diff(start,hidden)
+print(sys.argv[1],w,h,'minimized',delta,flush=True)
+assert delta>w*h//160
+chord(cmd,0xff09)
+back=screen('restored')
+print('restored',diff(start,back),flush=True)
+assert diff(start,back)<delta//3
+if sys.argv[1]=='mac':
+    chord(0xffe3,cmd,ord('f'))
+    full=screen('full')
+    print('full',diff(start,full))
+    chord(0xff1b)
+    chord(cmd,ord('n'))
+    chord(ord('a'))
+    screen('new')
+    chord(cmd,ord('w'))
+    closed=screen('closed')
+    print('closed',diff(hidden,closed))
+    assert diff(hidden,closed)<delta//3
+s.close()

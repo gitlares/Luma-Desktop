@@ -1,0 +1,5 @@
+luma-compositor 38062 CPU 3.699 PSS 30.25 VRAM 44.12
+luma-gpui 38073 CPU 0.033 PSS 72.55 VRAM 57.0
+gnome-calculato 38212 CPU 0.0 PSS 135.06 VRAM 35.09
+weston-simple-s 39181 CPU 1.366 PSS 0.43 VRAM 0.0
+seconds 30.012116914000217

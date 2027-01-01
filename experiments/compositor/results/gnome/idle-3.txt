@@ -1,0 +1,3 @@
+gnome-shell 22829 CPU 0.05 PSS 117.71 VRAM 66.42
+gnome-calculato 25334 CPU 0.0 PSS 134.55 VRAM 31.07
+seconds 60.01211329000034
