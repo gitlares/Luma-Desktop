@@ -257,6 +257,24 @@ The Dock hid when the pointer climbed more than 16 px above the shelf, although 
 
 Magnolia has 66 accessibility bus daemons left by earlier lab sessions, and D-Bus reported that no inotify instance was available. An orderly exit does not leave one. Sessions stopped by force are the suspected source, not a confirmed one.
 
+## January 1, 2027 · Installable Luma image
+
+[`packaging`](../packaging/README.md) builds Debian packages and a live, installable Ubuntu 26.04 image that contains only Luma, a terminal and what they need. A MacBookPro12,1 started the first build from USB and reached the desktop.
+
+Checked in an emulated machine:
+
+- A full Calamares installation, a start without the USB drive, login and the desktop.
+- The live system running from memory, with files kept after a restart.
+- Terminal and Wi-Fi opening from the launcher.
+
+Three problems appeared only outside the lab machine:
+
+- Ptyxis starts its shell through the user's systemd instance, which the private runtime directory hid. Linking `systemd` there fixes it.
+- `gio launch` can quit before a slow computer starts a D-Bus service, which then opens no window. The image removes `DBusActivatable` from Ptyxis. A general fix in the launcher is open.
+- The MacBook firmware hides `EFI Boot` while an HDMI monitor is connected. Connect it after choosing the entry.
+
+The internal SSD of that MacBook refuses every write. `luma-rescue-disk` tries the known recovery steps and maps the healthy part. In the emulated machine it found the three places made to fail, and wrote nothing to a disk of a different size. Sleep and ATA secure erase are not available there, so they remain untested. Performance was not measured. The package repository for updates is a proposal and nothing has been published.
+
 ## January 1, 2027 · Terminal icon, and findings from a MacBook
 
 The experimental terminal identifies itself as `org.luma.Terminal`. The compositor treated it as an unknown app, so it got a second Dock icon and the Terminal icon started another copy. Both names now share the Terminal icon. The [terminal probe](../experiments/compositor/probe-terminal.py) fails three of its eight checks on the previous build and passes on this one. It uses a test client, not the terminal itself. The panel still decides which program to start.
