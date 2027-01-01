@@ -25,4 +25,5 @@ fi
 . ./wallpaper.sh
 luma_prepare_wallpaper "$rt" "$LUMA_MODE"
 echo "Runtime $rt"
+if [ "$#" -eq 0 ]; then set -- --on-demand; fi
 exec bash ./session.sh "$@"

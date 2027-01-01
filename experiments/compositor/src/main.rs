@@ -687,6 +687,20 @@ fn main() -> Result<()> {
                 });
             }
             if effects_lab {
+                if let Some(index) = msg
+                    .strip_prefix("bench-dock ")
+                    .and_then(|s| s.parse::<i32>().ok())
+                {
+                    if state.buttons == 0 && (0..=4).contains(&index) {
+                        let (x, y) = if index == 4 {
+                            (960, 540)
+                        } else {
+                            (861 + 66 * index, 1025)
+                        };
+                        state.mouse(x as u16, y, 0, epoch.elapsed().as_millis() as u32);
+                    }
+                    continue;
+                }
                 if let Some(mode) = msg.strip_prefix("effects ").and_then(effects::Mode::parse) {
                     if effects.prepare(&mut state.renderer, mode).is_ok() {
                         state.effects = mode;
@@ -817,6 +831,15 @@ fn main() -> Result<()> {
                 &extra,
                 [0.14, 0.12, 0.26, 1.],
             )?;
+            // The driver and the full-size wallpaper upload can leave a large
+            // temporary heap behind. Return unused pages once, outside steady state.
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            if first {
+                // SAFETY: glibc accepts zero padding and requires no caller-owned pointers.
+                unsafe {
+                    libc::malloc_trim(0);
+                }
+            }
             first = false;
             if preview.needed(result.damage.is_some()) {
                 let map = state.renderer.copy_framebuffer(

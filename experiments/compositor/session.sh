@@ -11,7 +11,7 @@ cleanup() {
         if [[ -n "$p" ]]; then kill "$p" 2>/dev/null || :; fi
     done
     wait || :
-    rm -f "$rt"/{wall.png,wall.rgba,wayland-luma,wayland-luma.lock,luma-control,luma-panel,luma-notes}
+    rm -f "$rt"/{wall.png,wall.rgba,wayland-luma,wayland-luma.lock,luma-control,luma-panel,luma-notes,start-notes}
     rmdir "$rt" 2>/dev/null || :
 }
 trap cleanup EXIT
@@ -34,7 +34,19 @@ start_notes() {
     echo "Notes $notes"
 }
 start_panel
-if [[ "${1:-}" != --shell-only ]]; then start_notes; fi
+case "${1:-}" in
+    --shell-only) ;;
+    --on-demand)
+        mkfifo -m 600 "$rt/start-notes"
+        (
+            read -r request <"$rt/start-notes"
+            [[ "$request" == show ]] || exit 1
+            rm -f "$rt/start-notes"
+            exec "$gui" --notes
+        ) & notes=$!
+        echo "Notes $notes" ;;
+    *) start_notes ;;
+esac
 echo "Compositor $server"
 panel_retries=0 notes_retries=0
 while :; do

@@ -267,9 +267,27 @@ impl App {
         true
     }
     fn notes_command(&self, action: &str) {
-        let _ = self
+        if self
             .sender
-            .send_to(action.as_bytes(), self.runtime.join("luma-notes"));
+            .send_to(action.as_bytes(), self.runtime.join("luma-notes"))
+            .is_ok()
+            || action != "show"
+        {
+            return;
+        }
+        // Wake the launcher's one-shot reader without ever blocking the input loop.
+        use std::{
+            io::Write,
+            os::unix::fs::{FileTypeExt, OpenOptionsExt},
+        };
+        if let Ok(mut pipe) = std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+            .open(self.runtime.join("start-notes"))
+            && pipe.metadata().is_ok_and(|m| m.file_type().is_fifo())
+        {
+            let _ = pipe.write_all(b"show\n");
+        }
     }
 }
 #[test]
