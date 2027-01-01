@@ -12,8 +12,8 @@ pub(super) struct Workspace {
 }
 impl Workspace {
     fn has(&self, id: &str) -> bool {
-        self.space.elements().any(|w| app_id(w) == id)
-            || self.hidden.iter().any(|(w, _)| app_id(w) == id)
+        self.space.elements().any(|w| dock_id(w) == id)
+            || self.hidden.iter().any(|(w, _)| dock_id(w) == id)
     }
     pub fn remove(&mut self, s: &ToplevelSurface) {
         let w = self.space.elements().find(|w| top(w) == s).cloned();
@@ -65,6 +65,14 @@ impl Desktops {
         false
     }
 }
+/// The Terminal icon stands for Luma's terminal as well as the Ptyxis fallback.
+fn dock_id(w: &Window) -> String {
+    let id = app_id(w);
+    if id == "org.luma.Terminal" {
+        return "org.gnome.Ptyxis".into();
+    }
+    id
+}
 fn neighbor(index: usize, total: usize, delta: isize) -> Option<usize> {
     index.checked_add_signed(delta).filter(|&next| next < total)
 }
@@ -76,7 +84,7 @@ impl App {
     }
     pub(super) fn publish(&mut self) {
         self.desktops.panel_menu = false;
-        let id = self.front().map(|w| app_id(&w)).unwrap_or_default();
+        let id = self.front().map(|w| dock_id(&w)).unwrap_or_default();
         let focus = match id.as_str() {
             "org.luma.Finder" => "finder",
             "org.luma.Notes" => "notes",
@@ -102,7 +110,7 @@ impl App {
         let mut others = Vec::new();
         for ws in std::iter::once(&self.current).chain(&self.desktops.slots) {
             for w in ws.space.elements().chain(ws.hidden.iter().map(|(w, _)| w)) {
-                let key = app_id(w);
+                let key = dock_id(w);
                 if others.len() < dock_layout::MAX_ITEMS
                     && dock_layout::valid_id(&key)
                     && !dock_layout::PINS.iter().any(|p| p.1 == key)
@@ -248,7 +256,7 @@ impl App {
             .space
             .elements()
             .rev()
-            .find(|w| app_id(w) == id)
+            .find(|w| dock_id(w) == id)
             .cloned();
         if let Some(w) = target {
             self.focus(Some(w));
@@ -258,7 +266,7 @@ impl App {
             .current
             .hidden
             .iter()
-            .rposition(|(w, _)| app_id(w) == id)
+            .rposition(|(w, _)| dock_id(w) == id)
         {
             self.restore(i);
             return true;

@@ -256,3 +256,12 @@ Firefox showed no window because its AppArmor profile only permits `/run/user/UI
 The Dock hid when the pointer climbed more than 16 px above the shelf, although magnified icons rise further. It now stays anywhere in the input region it declares. With 54 px icons the pointer leaves 27 px above the shelf both with and without automatic hiding. The previous build fails that comparison.
 
 Magnolia has 66 accessibility bus daemons left by earlier lab sessions, and D-Bus reported that no inotify instance was available. An orderly exit does not leave one. Sessions stopped by force are the suspected source, not a confirmed one.
+
+## January 1, 2027 · Terminal icon, and two findings from a MacBook
+
+The experimental terminal identifies itself as `org.luma.Terminal`. The compositor treated it as an unknown app, so it got a second Dock icon and the Terminal icon started another copy. Both names now share the Terminal icon. The [terminal probe](../experiments/compositor/probe-terminal.py) fails three of its eight checks on the previous build and passes on this one. It uses a test client, not the terminal itself. The panel still decides which program to start.
+
+The live image was tried on a MacBook with an HDMI monitor attached. The keyboard layout did not match and the monitor stayed dark. Reading the code gives a likely cause for each, neither reproduced yet.
+
+- The session never reads the system keyboard layout. Without `XKB_DEFAULT_LAYOUT` in the environment, libxkbcommon uses US.
+- The compositor drives one output and prefers the built-in panel. The HDMI monitor stays unused until multiple outputs are supported.

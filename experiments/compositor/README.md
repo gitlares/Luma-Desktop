@@ -43,7 +43,7 @@ F12 ends the experiment. The temporary Magnolia setup separately handled returni
 
 `python3 probe-focus.py` checks that typing always reaches the window in front while windows start, withdraw, minimize, enter full screen, change desktops and crash. It needs only the release binary and uses a private virtual session.
 
-`python3 probe-dialogs.py` checks that dialogs stay above their parent, and that the group minimizes, changes desktop and enters full screen as one. A modal dialog keeps the keyboard when its parent is clicked. `python3 probe-autohide.py` compares how far the pointer can climb a raised Dock icon with and without automatic hiding. The second one also needs the GPUI binary from the same tree.
+`python3 probe-dialogs.py` checks that dialogs stay above their parent, and that the group minimizes, changes desktop and enters full screen as one. A modal dialog keeps the keyboard when its parent is clicked. `python3 probe-autohide.py` compares how far the pointer can climb a raised Dock icon with and without automatic hiding. The second one also needs the GPUI binary from the same tree. `python3 probe-terminal.py` checks that `org.luma.Terminal` uses the Terminal icon like Ptyxis, and that the icon activates an open terminal instead of starting another.
 
 ### Recovery after a compositor failure
 
