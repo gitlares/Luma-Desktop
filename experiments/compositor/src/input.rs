@@ -205,27 +205,28 @@ impl App {
         if !keyboard.pressed_keys().is_empty() {
             return;
         }
-        let wanted = letter.to_ascii_lowercase() as u32;
-        let code = keyboard.with_xkb_state(self, |context| {
+        let mut syms = vec![KEY_Super_L];
+        if letter.is_ascii_uppercase() {
+            syms.push(KEY_Shift_L);
+        }
+        syms.push(letter.to_ascii_lowercase() as u32);
+        // Look each key up, since profiles and layouts move them.
+        let keys: Option<Vec<u32>> = keyboard.with_xkb_state(self, |context| {
             let xkb = context.xkb().lock().unwrap();
             let layout = xkb.active_layout();
-            (9..=255u32).find(|&code| {
-                xkb.raw_syms_for_key_in_layout(code.into(), layout)
-                    .iter()
-                    .any(|sym| sym.raw() == wanted)
-            })
+            let code = |wanted: &u32| {
+                (9..=255u32).find(|&code| {
+                    xkb.raw_syms_for_key_in_layout(code.into(), layout)
+                        .iter()
+                        .any(|sym| sym.raw() == *wanted)
+                })
+            };
+            syms.iter().map(code).collect()
         });
-        let Some(code) = code else {
-            eprintln!("Luma: the keyboard layout has no {letter} key");
+        let Some(keys) = keys else {
+            eprintln!("Luma: the keyboard layout cannot type Command + {letter}");
             return;
         };
-        const SUPER: u32 = 133;
-        const SHIFT: u32 = 50;
-        let mut keys = vec![SUPER];
-        if letter.is_ascii_uppercase() {
-            keys.push(SHIFT);
-        }
-        keys.push(code);
         for &key in &keys {
             self.key(key, true, 0);
         }

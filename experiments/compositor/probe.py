@@ -184,8 +184,7 @@ if sys.argv[1:] == ["--running"]:
     initial = header("editor")
     pin()
     assert pins.read_text() == "org.gnome.TextEditor"
-    click(92,16)
-    click(130,56)
+    chord(0xffeb,ord("m"))
     minimized = header("minimized")
     assert minimized != initial
     click(1158,1025)
