@@ -1,0 +1,7 @@
+#!/bin/sh
+# Copying the system to memory shows no progress, so say what is happening. Indented
+# because the left of a damaged screen may be unreadable.
+[ "$1" = prereqs ] && exit 0
+grep -qw toram /proc/cmdline || exit 0
+margin='                                        '
+printf '\n%sLoading Luma into memory.\n%sThis can take five minutes. Do not turn off.\n\n' "$margin" "$margin" > /dev/console
