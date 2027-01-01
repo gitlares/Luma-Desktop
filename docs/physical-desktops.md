@@ -14,6 +14,13 @@ Report the median of the three values per scene. PSS apportions shared pages. CP
 
 One launch per desktop, different user services, startup work, wallpaper, output formats, extensions and feature coverage limit attribution. The test measures a short idle period and one narrow application workload. Repeat with alternating launch order, settled logins, matched applications and longer traces before drawing general conclusions.
 
+Use the following command at the repository root to regenerate the medians. Each directory should contain three CSV files from the sampler. The report rejects missing or duplicate windows.
+
+```sh
+cd experiments/compositor/measurements/desktop
+python3 ../../../../tools/desktop_results.py real1 netbase finalnet hidpiready dockready fontready alertsready
+```
+
 ## Observations
 
 Raw samples are available for [GNOME](../experiments/compositor/measurements/desktop/real1/) and [Luma before the change](../experiments/compositor/measurements/desktop/netbase/). The original Luma compositor SHA-256 starts with 15bb7743557f and the identical Notes binary in both runs starts with 7eacc74c6200.
@@ -58,3 +65,28 @@ The [font1 run](../experiments/compositor/measurements/desktop/fontready/) kept 
 | Sidebar | 66.03 | 31.14 | 117.89 | 0.200 | 0.599 | 95.03 | 116.18 | 58.29 |
 
 The private session saved 7.01 MiB at startup and 10.13 MiB with Notes compared to dock2. In Notes the only Inter faces with resident pages were Regular, SemiBold and Display SemiBold. The [pixel comparison](../tools/compare_hdmi.py) reported zero changes in both HDMI scenes outside the clock. A separate 2560 × 1600 Spanish preview at 2× matched below the menu bar. Other scripts, variable fonts, more complex documents and cold starts need further coverage. During sidebar changes the core used 12.70 graphics ms per ten seconds. The compact client (SHA-256 prefix 258958a55c79) measured 26,536,488 bytes and took 55.77 s to build with warm dependencies. Keep this trial opt-in pending broader tests and an upstream review.
+
+## Local notifications
+
+The [alerts1 samples](../experiments/compositor/measurements/desktop/alertsready/) use the same font experiment with a local Notification Center in the panel. The center was closed during these measurements. The effects test controls were enabled. The compositor (880ef29bb3fa) measured 5,244,784 bytes and the client (ef1e9e3487f7) 26,789,904 bytes. Warm release builds took 4.46 s and 61 s respectively. No new dependencies or processes were introduced.
+
+| Scene | Core PSS MiB | Notes PSS MiB | Session PSS MiB | Core CPU % | Session CPU % | Core VRAM MiB | Session VRAM MiB | Session graphics ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Empty | 76.86 | 0 | 97.75 | 0 | 0 | 86.19 | 86.19 | 0 |
+| Notes | 66.74 | 30.57 | 117.99 | 0 | 0 | 95.03 | 116.17 | 0 |
+| Sidebar | 66.78 | 30.67 | 118.13 | 0.200 | 0.599 | 95.03 | 116.17 | 58.27 |
+
+Private session PSS was 1.54 MiB higher at launch and 0.21 MiB higher with Notes than font1. The two HDMI scenes still matched outside the clock. The core consumed 12.77 graphics ms during the sidebar workload, compared with 8.76 for GNOME Shell. The core and client median PSS sum was 97.31 MiB with Notes, compared with 202.30 MiB for the earlier GNOME run. Neither comparison controls for all application or feature differences. These measurements do not characterize an open history, real incoming notifications or idle drain over a full day.
+
+### Glass, shadows and Dock motion
+
+After the three standard scenes we ran [the effects trace](../experiments/compositor/measurements/desktop/alertsready/effects.txt) on the physical monitor. Each movement phase requests 60 moves/s for ten seconds, with Notes crossing behind the Dock. This sampler counts the compositor, panel and Notes, including CPU from waited-for child processes. GPU figures below are for the compositor alone.
+
+| Effect | Presentations | Compositor graphics ms | Median / p95 interval ms |
+|---|---:|---:|---:|
+| Off | 600 | 199.20 | 13.34 / 26.68 |
+| Shadows | 601 | 251.98 | 13.34 / 26.68 |
+| Glass | 600 | 244.74 | 13.34 / 26.68 |
+| Both | 600 | 291.83 | 13.34 / 26.68 |
+
+Both effects together added about 0.154 ms of compositor graphics work per presentation in this trace. A clock update can cause an additional presentation. KMS intervals include the 60 Hz request cadence on a 75 Hz output. They do not measure input latency. In a separate ten-second Dock sweep at four targets per second we saw 242 presentations with a median interval of 40.02 ms. There were no additional presentations in a subsequent six-second quiet window.

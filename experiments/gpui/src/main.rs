@@ -5,6 +5,7 @@ mod applications;
 mod dock_layout;
 mod finder;
 mod network;
+mod notifications;
 mod session;
 mod settings;
 mod wallpaper;
@@ -252,6 +253,7 @@ struct Desk {
     active: bool,
     open: bool,
     hidden: bool,
+    center: notifications::Center,
     clock: String,
     clock_fault: bool,
     clock_generation: u64,
@@ -302,6 +304,7 @@ impl Desk {
             active: false,
             open: false,
             hidden: false,
+            center: Default::default(),
             clock: String::new(),
             clock_fault: false,
             clock_generation: 0,
@@ -354,6 +357,13 @@ impl Desk {
                 .await;
             let _ = desk.update(cx, |d, cx| {
                 if d.clock_generation == generation {
+                    if !d.clock_fault && result.is_none() {
+                        d.center.post(
+                            &ui().clock,
+                            &ui().clock_off,
+                            d.menu == Some(notifications::MENU),
+                        );
+                    }
                     d.clock_fault = result.is_none();
                     d.clock = result.unwrap_or_else(|| ui().clock_off.as_str().into());
                     cx.notify();
@@ -557,12 +567,20 @@ impl Render for Surface {
         } else {
             vec![""]
         };
-        let chosen = d.menu.filter(|&i| i < menus.len() || i == 5);
+        let chosen = d
+            .menu
+            .filter(|&i| i < menus.len() || i == 5 || i == notifications::MENU);
         let height = if d.cycle.is_some() {
             window
                 .display(cx)
                 .map(|m| f32::from(m.bounds().size.height) * 0.5 + 86.)
                 .unwrap_or(440.)
+        } else if chosen == Some(notifications::MENU) {
+            window
+                .display(cx)
+                .map(|m| f32::from(m.bounds().size.height))
+                .unwrap_or(600.)
+                .clamp(160., 720.)
         } else if chosen.is_some() {
             224.
         } else {
@@ -654,22 +672,82 @@ impl Render for Surface {
                     }),
             );
         }
+        let mut time = row()
+            .id("notification-clock")
+            .cursor_pointer()
+            .rounded(px(7.))
+            .h(px(28.))
+            .px(px(5.))
+            .when(chosen == Some(notifications::MENU), |b| {
+                b.bg(rgba(0x28245220))
+            })
+            .hover(|b| b.bg(rgba(0x28245214)))
+            .when(d.center.unread, |b| {
+                b.child(
+                    div()
+                        .rounded_full()
+                        .size(px(6.))
+                        .mr(px(8.))
+                        .bg(rgb(0x076bec)),
+                )
+            });
         if d.prefs.day {
-            bar = bar.child(div().mr(px(6.)).child(day.as_str()));
+            time = time.child(div().mr(px(6.)).child(day.as_str()));
         }
         if d.prefs.date {
-            bar = bar.child(
+            time = time.child(
                 div()
                     .mr(px(12.))
                     .child(now.format(&ui().date_format).to_string()),
             );
         }
-        bar = bar.child(strong().child(d.clock.clone()));
+        let owner = self.desk.clone();
+        bar = bar.child(
+            time.child(strong().child(d.clock.clone()))
+                .on_click(move |_, _, cx| {
+                    owner.update(cx, |d, cx| {
+                        d.menu =
+                            (d.menu != Some(notifications::MENU)).then_some(notifications::MENU);
+                        d.center.unread = false;
+                        if d.role == Role::Panel {
+                            window_command(
+                                if d.menu.is_some() {
+                                    "menu-open"
+                                } else {
+                                    "menu-close"
+                                },
+                                "",
+                            );
+                        }
+                        cx.notify();
+                    })
+                }),
+        );
         let mut root = base().child(bar);
         if let Some((index, apps)) = &d.cycle {
             return root.child(session::switcher(*index, apps));
         }
         if let Some(i) = chosen {
+            let desk = self.desk.clone();
+            root = root.child(
+                div()
+                    .absolute()
+                    .top(px(36.))
+                    .bottom_0()
+                    .w_full()
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        desk.update(cx, |d, cx| {
+                            d.menu = None;
+                            if d.role == Role::Panel {
+                                window_command("menu-close", "");
+                            }
+                            cx.notify()
+                        })
+                    }),
+            );
+            if i == notifications::MENU {
+                return root.child(notifications::view(&self.desk, &d.center, height));
+            }
             use crate::Action::*;
             let items = match i {
                 0 => vec![(ui().settings.as_str(), Settings)],
@@ -693,7 +771,6 @@ impl Render for Surface {
                     (ui().fullscreen.as_str(), Full),
                 ],
             };
-            let desk = self.desk.clone();
             let mut menu = div()
                 .occlude()
                 .absolute()
@@ -735,24 +812,7 @@ impl Render for Surface {
                         .child(div().text_color(rgb(MUTED)).child(shortcut)),
                 )
             }
-            root = root
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(36.))
-                        .bottom_0()
-                        .w_full()
-                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                            desk.update(cx, |d, cx| {
-                                d.menu = None;
-                                if d.role == Role::Panel {
-                                    window_command("menu-close", "");
-                                }
-                                cx.notify()
-                            })
-                        }),
-                )
-                .child(menu);
+            root = root.child(menu);
         }
         root
     }

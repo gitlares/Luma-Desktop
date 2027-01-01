@@ -94,6 +94,18 @@ impl Desk {
             "glass-off" => self.glass = false,
             "dismiss" => self.menu = None,
             "network-changed" => Self::refresh_network(cx),
+            "network-connected" | "network-failed" => {
+                self.center.post(
+                    &ui().network,
+                    if msg == "network-connected" {
+                        &ui().connected
+                    } else {
+                        &ui().net_error
+                    },
+                    self.menu == Some(notifications::MENU),
+                );
+                Self::refresh_network(cx)
+            }
             "preferences" => self.prefs = settings::Preferences::load(),
             "launch-settings" => Self::launch_native("--settings", cx),
             "launch-network" => Self::launch_native("--settings-network", cx),

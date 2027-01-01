@@ -86,3 +86,13 @@ Application grids showing third-party marks and local software stay in the priva
 ### Font loading experiment · font1
 
 Magnolia, 1 January 2027. Same HDMI setup and scenes as dock2, captured with the optional typeface selection patch. Both [empty desktop](2027-01-01-dock/ab-fontready-empty.png) and [Notes](2027-01-01-dock/ab-fontready-notes.png) match the previous build outside the clock rectangle.
+
+## Notification Center · alerts1
+
+Magnolia, 1 January 2027, Radeon RX 6500 XT. These original **virtual** captures at 1920 × 1080 and 1× use the same binaries as the separate physical test. The probe simulates two network outcomes. No credentials, real network names or desktop files are included.
+
+- [Empty history and calendar](2027-01-01-center/calendar.png)
+- [English notices](2027-01-01-center/center-en.png)
+- [Spanish notices](2027-01-01-center/center-es.png)
+
+The [clock extension failure](2027-01-01-center/clock-notice.png) shows a real local notice after the built-in fault test and a successful restart. This is a separate virtual capture. The [empty desktop](2027-01-01-center/ab-alertsready-empty.png), [Notes](2027-01-01-center/ab-alertsready-notes.png) and [Dock hover](2027-01-01-center/alertsready-hover.png) are physical HDMI captures on the same machine at 1920 × 1080, 75 Hz and 1×.

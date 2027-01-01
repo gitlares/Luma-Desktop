@@ -39,6 +39,67 @@ def click(x,y):
 def move(x, y):
     s.sendall(struct.pack('!BBHH', 5, 0, x, y))
 
+if sys.argv[1:] == ["--clock-alert"]:
+    # Trigger the built-in Wasm fault and recover it in a fresh Notes lab.
+    assert (w,h)==(1920,1080)
+    def notice_area(name):
+        move(400,500)
+        return screen(name)[w*40*4:w*590*4]
+    click(w-48,18)
+    calendar=notice_area("calendar")
+    chord(0xff1b)
+    before=notice_area("notes")
+    click(80,18)
+    click(130,132)
+    assert notice_area("clock-unavailable")==before
+    click(80,18)
+    click(130,167)
+    assert notice_area("clock-restarted")==before
+    click(w-48,18)
+    assert notice_area("clock-notice")!=calendar
+    click(w-66,80)
+    assert notice_area("clock-cleared")==calendar
+    chord(0xff1b)
+    assert notice_area("clock-recovered")==before
+    print("Clock fault retained after restart, Notes unaffected")
+    s.close()
+    sys.exit(0)
+
+if sys.argv[1:] == ["--notifications"]:
+    # Simulated connection outcomes exercise the panel only. No network changes.
+    assert (w,h)==(1920,1080)
+    def content(name):
+        return screen(name)[w*40*4:w*690*4]
+    def toggle():
+        click(w-48,18)
+        move(400,500)
+    before=content("closed")
+    toggle()
+    empty=content("empty-center")
+    assert empty!=before
+    chord(0xff1b)
+    assert content("dismissed")==before
+    with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as control:
+        control.connect(os.environ["XDG_RUNTIME_DIR"]+"/luma-control")
+        control.send(b"network-failed")
+        control.send(b"network-connected")
+    time.sleep(.6)
+    toggle()
+    two=content("two-alerts")
+    assert two!=empty
+    click(w-45,135)
+    move(400,500)
+    one=content("one-alert")
+    assert one!=two and one!=empty
+    click(w-66,80)
+    move(400,500)
+    assert content("cleared")==empty
+    click(496,375)
+    assert content("outside")==before
+    print("Clock, notifications, clear, Escape and outside dismissal verified")
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--applications"]:
     # Disposable preview with at least two visible desktop entries. Do not launch them.
     scale=float(os.environ.get("LUMA_SCALE", "1"))

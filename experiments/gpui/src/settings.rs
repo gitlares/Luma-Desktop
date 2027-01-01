@@ -220,7 +220,14 @@ impl Settings {
                     (ok, network::Snapshot::read(false))
                 })
                 .await;
-            window_command("network-changed", "");
+            window_command(
+                if ok {
+                    "network-connected"
+                } else {
+                    "network-failed"
+                },
+                "",
+            );
             let _ = view.update(cx, |s, cx| {
                 s.net = data;
                 s.busy = false;

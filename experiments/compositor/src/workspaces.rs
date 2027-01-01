@@ -219,7 +219,7 @@ impl App {
         match verb {
             "status" => self.publish(),
             "preferences" => self.notify_panel("preferences"),
-            "network-changed" => self.notify_panel("network-changed"),
+            "network-changed" | "network-connected" | "network-failed" => self.notify_panel(verb),
             "settings" | "settings-network" => {
                 if self.activate_app("org.luma.Settings") {
                     if verb == "settings-network" {

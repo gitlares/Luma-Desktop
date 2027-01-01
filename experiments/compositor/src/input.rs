@@ -348,7 +348,11 @@ impl App {
         ptr.motion(self, target, &motion);
         if mask & 7 != 0 && self.buttons & 7 == 0 && self.desktops.grab.is_none() {
             if self.desktops.panel_menu
-                && (window.is_some() || self.pointer.y >= 224. || ptr.current_focus().is_none())
+                && (window.is_some()
+                    || ptr.current_focus().is_none()
+                    || !layer_map_for_output(&self.output)
+                        .layer_under(Layer::Top, self.pointer)
+                        .is_some_and(|layer| layer.namespace() == "luma-panel"))
             {
                 self.notify_panel("dismiss");
                 self.desktops.panel_menu = false;

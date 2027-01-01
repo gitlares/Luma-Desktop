@@ -96,3 +96,7 @@ placement = "Posición en pantalla"
 left_edge = "Izquierda"
 bottom_edge = "Abajo"
 right_edge = "Derecha"
+notifications = "Notificaciones"
+no_notifications = "Sin notificaciones"
+clear_all = "Borrar todo"
+months = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
