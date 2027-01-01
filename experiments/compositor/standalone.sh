@@ -28,6 +28,11 @@ if [ -n "$base" ]; then
             break
         fi
     done
+    # The private directory hides the user's services. Terminals need systemd to start
+    # a shell, and apps need sound. Links may dangle until the service starts.
+    for name in systemd pipewire-0 pulse; do
+        ln -s "$base/$name" "$rt/$name"
+    done
 fi
 export XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY LUMA_CONTROL="$rt/luma-control"
 export LUMA_DIRECT=1 LUMA_SCALE="${LUMA_SCALE:-auto}" LUMA_KEYBOARD="${LUMA_KEYBOARD:-pc}"

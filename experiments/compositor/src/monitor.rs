@@ -186,8 +186,16 @@ fn active_seat() -> Result<(libseat::Seat, Rc<Cell<Link>>)> {
     Ok((seat, link))
 }
 
+fn built_in(con: &kms::connector::Info) -> bool {
+    use kms::connector::Interface;
+    matches!(
+        con.interface(),
+        Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
+    )
+}
+
 fn select(card: &Card, res: &kms::ResourceHandles) -> Result<(kms::connector::Info, kms::Mode)> {
-    use kms::connector::{Interface, State};
+    use kms::connector::State;
     let requested = std::env::var("LUMA_MODE")
         .ok()
         .filter(|s| s != "auto")
@@ -225,12 +233,8 @@ fn select(card: &Card, res: &kms::ResourceHandles) -> Result<(kms::connector::In
     if outputs.len() > 1 {
         eprintln!("Multiple outputs detected. Using one display in the single-output lab.");
     }
-    outputs.sort_by_key(|(c, _)| {
-        !matches!(
-            c.interface(),
-            Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
-        )
-    });
+    // Someone who plugs in a monitor wants to see the desktop there.
+    outputs.sort_by_key(|(c, _)| built_in(c));
     outputs
         .into_iter()
         .next()
@@ -256,12 +260,7 @@ pub fn probe() -> Result<()> {
         if let Ok(res) = card.resource_handles()
             && let Ok((con, mode)) = select(&card, &res)
         {
-            use kms::connector::Interface;
-            let internal = matches!(
-                con.interface(),
-                Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
-            );
-            options.push((!internal, render, mode.size()));
+            options.push((built_in(&con), render, mode.size()));
         }
         drop(card);
         seat.close_device(gpu)?;
@@ -576,6 +575,15 @@ impl Monitor {
             Err(e) => Err(e.into()),
         }
     }
+    /// Turn off the displays we do not draw on. They would keep the last console picture.
+    fn blank_others(&self) -> std::io::Result<()> {
+        for &crtc in self.card.resource_handles()?.crtcs() {
+            if crtc != self.crtc && self.card.get_crtc(crtc)?.mode().is_some() {
+                self.card.set_crtc(crtc, None, (0, 0), &[], None)?;
+            }
+        }
+        Ok(())
+    }
     fn submit(&mut self) -> std::io::Result<()> {
         let fb = self.buffers[self.frames % 2].fb;
         if self.frames == 0 {
@@ -584,6 +592,7 @@ impl Monitor {
             let _ = self
                 .card
                 .set_cursor(self.crtc, None::<&kms::dumbbuffer::DumbBuffer>);
+            self.blank_others()?;
             self.card.set_crtc(
                 self.crtc,
                 Some(fb),
