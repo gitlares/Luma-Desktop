@@ -192,7 +192,10 @@ fn weight(i: usize, pointer: Option<f32>) -> f32 {
     let Some(x) = pointer else {
         return 0.;
     };
-    let t = ((x - i as f32).abs() / 2.).min(1.);
+    let t = (x - i as f32).abs() / 2.;
+    if t >= 1. {
+        return 0.;
+    }
     (1. + (t * std::f32::consts::PI).cos()) * 0.5
 }
 
@@ -394,8 +397,14 @@ impl Render for Dock {
             };
         let y = y as f32 + if vertical { 0. } else { shift };
         let gain = (peak - n).min(PAD as f32);
-        let extra = self.levels.map(|z| (gain * z).round());
-        let expansion = (extra.iter().sum::<f32>() * 0.5).round().min(PAD as f32);
+        // Only the visible items contribute to the layer and hit geometry.
+        let mut extra = [0.; COUNT];
+        let mut total = 0.;
+        for (width, level) in extra[..count].iter_mut().zip(self.levels.iter()) {
+            *width = (gain * level).round();
+            total += *width;
+        }
+        let expansion = (total * 0.5).round().min(PAD as f32);
         let (ex, ey) = if vertical {
             (0., expansion)
         } else {
@@ -425,8 +434,8 @@ impl Render for Dock {
         );
         let mut regions = [shelf_bounds; COUNT + 2];
         let mut region_count = count + 1;
-        let mut targets = div().absolute().inset_0();
-        let mut displacement = -extra.iter().sum::<f32>() * 0.5;
+
+        let mut displacement = -total * 0.5;
         // A tile can move under a stationary pointer. Resolve the label from
         // this frame's exact click regions, not the previous mouse event.
         let mouse = window.mouse_position();
@@ -453,13 +462,10 @@ impl Render for Dock {
             } else {
                 (along, cross)
             };
-            stage = stage.child(
-                div().absolute().left(px(x + dx)).top(px(y + dy)).child(
-                    external
-                        .and_then(|item| item.entry.as_ref())
-                        .map_or_else(|| icon_for(code, size), |e| e.face(size)),
-                ),
-            );
+            let face = external
+                .and_then(|item| item.entry.as_ref())
+                .map_or_else(|| icon_for(code, size), |e| e.face(size));
+            stage = stage.child(face.absolute().left(px(x + dx)).top(px(y + dy)));
             if active && desk.prefs.indicators {
                 let edge_pos = if edge == Edge::Left { 5.5 } else { n + 14.5 };
                 let (dx, dy) = if vertical {
@@ -493,7 +499,7 @@ impl Render for Dock {
                 hovered = Some((i, center));
             }
             regions[i + 1] = bounds;
-            targets = targets.child(
+            stage = stage.child(
                 div()
                     .id(i)
                     .absolute()
@@ -575,7 +581,7 @@ impl Render for Dock {
                 };
                 region_count += 1;
                 let entity = self.desk.clone();
-                targets = targets.child(
+                stage = stage.child(
                     row()
                         .id("pin-toggle")
                         .absolute()
@@ -620,9 +626,9 @@ impl Render for Dock {
                 .max_w(px(160.))
                 .truncate()
                 .child(if let Some(pin) = PINS.get(i) {
-                    label(pin.0).to_owned()
+                    SharedString::from(label(pin.0))
                 } else {
-                    desk.running.items[i - PINS.len()].label().to_owned()
+                    SharedString::from(desk.running.items[i - PINS.len()].label().to_owned())
                 });
             let slot = row().absolute();
             let slot = match edge {
@@ -640,7 +646,7 @@ impl Render for Dock {
             window.set_input_region(Some(&regions[..region_count]));
             self.hit_regions = Some((regions, region_count));
         }
-        stage.child(targets)
+        stage
     }
 }
 #[::core::prelude::v1::test]
