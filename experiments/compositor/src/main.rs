@@ -161,6 +161,20 @@ fn app_id(w: &Window) -> String {
             .unwrap_or_default()
     })
 }
+/// Set while a window shows content. Starting and withdrawn windows never own the keyboard.
+struct Shown(std::cell::Cell<bool>);
+fn shown(w: &Window) -> bool {
+    w.user_data().get::<Shown>().is_some_and(|s| s.0.get())
+}
+/// Updates the mark after a commit and returns whether it changed.
+fn refresh_shown(w: &Window) -> bool {
+    use smithay::backend::renderer::utils::with_renderer_surface_state;
+    let now = with_renderer_surface_state(top(w).wl_surface(), |s| s.buffer().is_some());
+    let now = now.unwrap_or(false);
+    w.user_data()
+        .insert_if_missing(|| Shown(std::cell::Cell::new(false)));
+    w.user_data().get::<Shown>().unwrap().0.replace(now) != now
+}
 impl App {
     fn find(&self, s: &WlSurface) -> Option<Window> {
         self.current
@@ -170,9 +184,18 @@ impl App {
             .cloned()
     }
     fn front(&self) -> Option<Window> {
-        self.current.space.elements().next_back().cloned()
+        self.current
+            .space
+            .elements()
+            .rev()
+            .find(|w| shown(w))
+            .cloned()
     }
     fn focus(&mut self, window: Option<Window>) {
+        // A starting window takes focus by itself once it has something to show.
+        if window.as_ref().is_some_and(|w| !shown(w)) {
+            return;
+        }
         self.cancel_cycle();
         if window != self.front() || window.is_none() {
             self.dismiss_popups();
@@ -206,6 +229,15 @@ impl App {
             w.on_commit();
             if !top(&w).is_initial_configure_sent() {
                 top(&w).send_configure();
+            }
+            if refresh_shown(&w) {
+                if shown(&w) {
+                    self.focus(Some(w))
+                } else {
+                    w.set_activated(false);
+                    self.focus(self.front());
+                    self.refresh_pointer();
+                }
             }
         }
         if let Some(PopupKind::Xdg(p)) = self.popups.find_popup(s) {
@@ -317,8 +349,7 @@ impl XdgShellHandler for App {
     }
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let win = Window::new_wayland_window(surface);
-        self.current.space.map_element(win.clone(), (42, 70), true);
-        self.focus(Some(win));
+        self.current.space.map_element(win, (42, 70), false);
     }
     fn app_id_changed(&mut self, s: ToplevelSurface) {
         if let Some(w) = self.find(s.wl_surface()) {
@@ -340,8 +371,11 @@ impl XdgShellHandler for App {
                     return;
                 }
             };
-            if self.current.space.element_location(&w) == Some((42, 70).into()) {
-                self.current.space.map_element(w, pos, true);
+            if self.current.space.element_location(&w) == Some((42, 70).into())
+                && (!shown(&w) || self.front().as_ref() == Some(&w))
+            {
+                let active = shown(&w);
+                self.current.space.map_element(w, pos, active);
                 self.publish();
             }
         }
@@ -391,6 +425,7 @@ impl XdgShellHandler for App {
     }
     fn fullscreen_request(&mut self, s: ToplevelSurface, _: Option<WlOutput>) {
         if let Some(w) = self.find(s.wl_surface()) {
+            self.focus(Some(w.clone()));
             self.fullscreen(w, true)
         }
     }

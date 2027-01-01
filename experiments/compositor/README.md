@@ -39,6 +39,10 @@ The launcher probes KMS through libseat, chooses a connected GPU and prefers the
 
 F12 ends the experiment. The temporary Magnolia setup separately handled returning to the previous console. The script does not install a GDM entry or change the default desktop. Losing the seat pauses output and input, and the clients keep running until it returns. Control + Option + F1 to F12 switches consoles. The physical default is the PC profile. The [physical report in Spanish](../../docs/es/investigacion/06-magnolia-hdmi.md) records the specific lab setup.
 
+### Keyboard focus
+
+`python3 probe-focus.py` checks that typing always reaches the window in front while windows start, withdraw, minimize, enter full screen, change desktops and crash. It needs only the release binary and uses a private virtual session.
+
 ### Console switching
 
 On loss the lab closes its input devices, clears keyboard and pointer focus, forgets every held key and button, then acknowledges the provider. It polls only the seat, Wayland and control descriptors while away and draws nothing. On return it reopens input, sets the mode again, redraws the whole output and gives focus back to the front window.

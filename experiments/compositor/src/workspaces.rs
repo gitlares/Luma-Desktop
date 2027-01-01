@@ -194,6 +194,7 @@ impl App {
         for ws in &self.desktops.slots {
             if let Some(w) = ws.space.elements().find(|w| top(w).wl_surface() == s) {
                 w.on_commit();
+                refresh_shown(w);
                 if !top(w).is_initial_configure_sent() {
                     top(w).send_configure();
                 }

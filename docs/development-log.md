@@ -231,6 +231,14 @@ The first attempt used Command + A, which selected the text and changed the pict
 
 Reviewed both lockfiles with `cargo tree` for Linux x86-64. Every direct dependency is used. The compositor has four in the monitor build, and its repeated rustix, linux-raw-sys, getrandom and syn versions come from Smithay and drm. The GPUI client also repeats zbus, ashpd, fontdb, skrifa, read-fonts, harfrust and others. All of those come from gpui_platform_linux, cosmic-text, usvg and oo7 inside GPUI 0.3.0, so Luma cannot unify them without a fork or an upstream release. Geometry and names used by both crates already live in shared files.
 
-Disabled the unused libseat log bridge and the libinput 1.21 and log features. This drops one C compilation and the need for `libseat.h`, and lowers the required libinput version. The monitor binary went from 4,713,720 to 4,709,032 bytes, so the benefit is build simplicity rather than size. The reviewed inventory still matches 541 versions. The physical run above predates this change.
+Disabled the unused libseat log bridge and the libinput 1.21 and log features. This drops one C compilation and the need for `libseat.h`, and lowers the required libinput version. The monitor binary went from 4,713,720 to 4,709,032 bytes, so the benefit is build simplicity rather than size. The reviewed inventory still matches 541 versions. The physical run above predates this change. A second one with the trimmed binary and the keyboard changes below gave the same results: identical captures, 21 pauses matched by 21 resumes, no CPU ticks while away and a median return of 143 ms.
 
 Stripping symbols would reduce the file to 3,440,320 bytes without changing resident memory, at the cost of readable crash traces. Thin LTO with stripping gave 3,542,680 bytes. Neither was adopted. Turning off the unused text parser in wasmi would remove five of 428 packages from the GPUI graph and is proposed separately.
+
+## January 1, 2027 · Keyboard ownership
+
+[probe-focus.py](../experiments/compositor/probe-focus.py) speaks the Wayland protocol directly so each window gets content exactly when the test decides. It types one key per step and checks which client receives it. Against the previous build, four of twelve steps failed: a starting app took the keyboard before showing a window, a withdrawn window kept it, and a background window that entered or left full screen was drawn in front while another window received the typing.
+
+A window now owns the keyboard only while it has content. It takes focus when it first appears and gives it back when it withdraws. A full screen request focuses its window first. All twelve steps pass, along with the seat probe.
+
+An app that starts slowly still takes focus when it appears, which differs from macOS if the user has moved on. Dialogs are not yet kept above their parent. Both remain open, as does the reason Firefox showed no window.

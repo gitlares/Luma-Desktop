@@ -90,6 +90,7 @@ impl App {
                 .space
                 .elements()
                 .rev()
+                .filter(|w| shown(w))
                 .chain(self.current.hidden.iter().rev().map(|p| &p.0))
             {
                 if !items.iter().any(|a| same_app(a, w)) {
@@ -155,7 +156,7 @@ impl App {
                     .elements()
                     .rev()
                     .skip(1)
-                    .find(|other| same_app(&w, other))
+                    .find(|other| shown(other) && same_app(&w, other))
                     .cloned();
                 if let Some(other) = next {
                     self.focus(Some(other))
