@@ -1,0 +1,15 @@
+[Unit]
+Description=Save a hardware report on the live media and turn off
+ConditionKernelCommandLine=boot=casper
+Wants=NetworkManager.service systemd-udev-settle.service
+FailureAction=poweroff-force
+After=basic.target NetworkManager.service systemd-udev-settle.service
+Conflicts=getty@tty1.service plymouth-start.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/luma-console automatic
+StandardInput=tty-force
+StandardOutput=tty
+TTYPath=/dev/tty1
+TimeoutStartSec=15min

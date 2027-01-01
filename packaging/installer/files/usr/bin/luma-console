@@ -1,0 +1,153 @@
+#!/bin/bash
+# Text console of the live media: large type, text kept away from the damaged part of
+# a screen, a disk report on entry and short commands. Starts on tty1.
+# luma-console automatic: unattended check. luma-console shell: the interactive pane. luma-console report: save the report.
+set -u
+case ${LANG:-} in
+es*)
+    t_title='Consola de Luma' t_reading='Revisando los discos. Solo lectura, no cambia nada...'
+    t_saved='Informe guardado en la USB:' t_unsaved='No se pudo guardar el informe en la USB.'
+    t_help='Comandos:
+  discos    repite la revisión del disco
+  wifi      conecta a una red Wi-Fi
+  luma      abre el escritorio Luma
+  instalar  abre Luma con el instalador
+  informe   guarda el informe en la USB
+  letra     cambia el tamaño de la letra
+  margen N  deja libre N % a la izquierda
+  apagar    apaga la computadora
+  ayuda     muestra esta lista' ;;
+*)
+    t_title='Luma console' t_reading='Checking the disks. Read only, nothing changes...'
+    t_saved='Report saved on the USB drive:' t_unsaved='The report could not be saved on the USB drive.'
+    t_help='Commands:
+  disks     check the disks again
+  wifi      connect to a Wi-Fi network
+  luma      open the Luma desktop
+  install   open Luma with the installer
+  report    save the report on the USB drive
+  font      change the text size
+  margin N  leave N % free on the left
+  off       turn off the computer
+  help      show this list' ;;
+esac
+
+# Everything needed to diagnose this machine away from it. Reads disks, never writes them.
+report() {
+    local disk size step
+    date; uname -a; cat /proc/cmdline
+    cat /sys/class/dmi/id/{sys_vendor,product_name,board_name,bios_version} 2>/dev/null
+    grep -m1 'model name' /proc/cpuinfo; free -m
+    luma-disks 2>&1
+    for disk in $(lsblk -dnro NAME,TYPE,TRAN | awk '$2 == "disk" && $3 != "usb" && $1 !~ /^(zram|ram)/ { print $1 }'); do
+        printf '\n== Details /dev/%s\n' "$disk"
+        sudo timeout 30 smartctl -x "/dev/$disk" 2>&1
+        sudo timeout 15 sfdisk -l "/dev/$disk" 2>&1
+        [ -n "${LUMA_QUICK:-}" ] && continue
+        # Read 64 MB at 32 places spread over the disk. Slow or failing areas show here.
+        size=$(sudo blockdev --getsize64 "/dev/$disk"); step=$((size / 4194304 / 32))
+        sudo blockdev --flushbufs "/dev/$disk"
+        for i in $(seq 0 31); do
+            printf '%s ' "$i"
+            sudo timeout 20 dd if="/dev/$disk" of=/dev/null bs=4M count=16 skip=$((i * step)) 2>&1 |
+                tail -n 1 || :
+        done
+    done
+    printf '\n== PCI\n'; lspci -nnk
+    printf '\n== USB\n'; lsusb
+    printf '\n== Input\n'; grep -E '^[IN]:' /proc/bus/input/devices
+    printf '\n== Graphics\n'; ls /dev/dri; head -n 3 /sys/class/drm/card*-*/{status,modes} 2>/dev/null
+    printf '\n== Network\n'; nmcli device 2>&1; rfkill 2>/dev/null; lsmod | grep -E '^(wl|brcm|cfg80211)'
+    printf 'Visible networks: '; nmcli -f BSSID device wifi list --rescan yes 2>/dev/null | tail -n +2 | wc -l
+    printf '\n== Sound\n'; cat /proc/asound/cards; grep -h '^Codec' /proc/asound/card*/codec* 2>/dev/null
+    printf '\n== Battery\n'
+    grep -H . /sys/class/power_supply/*/{status,capacity,cycle_count,charge_full,charge_full_design,energy_full,energy_full_design} 2>/dev/null
+    printf '\n== Sensors\n'; grep -H . /sys/class/hwmon/hwmon*/{name,temp*_input,fan*_input} 2>/dev/null
+    printf '\n== Backlight, sleep and cameras\n'
+    ls /sys/class/backlight /sys/class/leds; cat /sys/power/mem_sleep; ls /dev/video* 2>/dev/null
+    printf '\n== Devices without a driver\n'
+    lspci -nnk | awk '/^[0-9a-f]/ { if (d != "" && !k) print d; d = $0; k = 0 } /driver in use/ { k = 1 } END { if (!k) print d }'
+    sudo dmesg | grep -iE 'firmware.*(fail|missing|not found|error)|direct firmware load'
+    printf '\n== Failed services\n'; systemctl --failed --no-pager
+    for log in /home/*/.local/state/luma/*.log; do
+        [ -f "$log" ] && { printf '\n== %s\n' "$log"; tail -n 300 "$log"; }
+    done
+    printf '\n== Kernel\n'; sudo dmesg
+}
+
+# Only the live media is opened for writing, and only when it is a FAT volume.
+save() {
+    local file
+    [ "$(findmnt -no FSTYPE /cdrom)" = vfat ] || { echo "$t_unsaved"; return 1; }
+    file=luma-reports/$(date +%Y%m%d-%H%M%S).txt
+    # No serial numbers or hardware addresses.
+    report 2>&1 | sed -E -e 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/xx:xx:xx:xx:xx:xx/g' \
+        -e 's/(Serial ?Number|LU WWN Device Id|SerialNumber)( ?[:=]).*/\1\2 (removed)/I' > /tmp/luma-report.txt
+    if sudo mount -o remount,rw /cdrom && sudo mkdir -p /cdrom/luma-reports &&
+        sudo cp /tmp/luma-report.txt "/cdrom/$file" && sync -f /cdrom; then
+        echo "$t_saved $file"
+        sudo mount -o remount,ro /cdrom
+    else
+        echo "$t_unsaved"
+        sudo mount -o remount,ro /cdrom
+        return 1
+    fi
+}
+
+# Unattended check for a screen that cannot be read: the whole screen is blue while it
+# works, then green, or red when the report was not saved. Turns the computer off.
+automatic() {
+    dmesg -n 1
+    setterm --blank 0 --cursor off
+    printf '\033[44m\033[2J\033[H'
+    # A dying disk can block the long read forever, so keep a short report first.
+    LUMA_QUICK=1 save >/dev/null 2>&1
+    if save >/dev/null 2>&1; then printf '\033[42m\033[2J'; else printf '\033[41m\033[2J'; fi
+    sleep 20
+    systemctl poweroff
+}
+
+# Start the graphical session from the console, and optionally one program inside it.
+desktop() {
+    local socket runtime
+    sudo systemctl restart greetd
+    [ $# -gt 0 ] || return 0
+    for _ in $(seq 60); do
+        socket=$(ls -t "/run/user/$UID"/luma.*/wayland-? 2>/dev/null | head -1)
+        [ -S "$socket" ] && break
+        sleep 1
+    done
+    [ -S "$socket" ] || { echo 'Luma: no display' >&2; return 1; }
+    runtime=$(dirname "$socket")
+    sleep 3
+    XDG_RUNTIME_DIR=$runtime WAYLAND_DISPLAY=$(basename "$socket") setsid "$@" >/tmp/"$(basename "$1")".log 2>&1 &
+}
+
+font() {
+    if [ -f /tmp/luma-large ]; then rm /tmp/luma-large; sudo setfont -C /dev/tty1 Uni3-TerminusBold32x16
+    else touch /tmp/luma-large; sudo setfont -C /dev/tty1 -d Uni3-TerminusBold32x16; fi
+}
+
+case ${1:-} in
+report) save ;;
+automatic) automatic ;;
+shell)
+    # Sourced by the interactive shell below.
+    PS1='\n> '
+    alias disks=luma-disks discos=luma-disks wifi='sudo nmtui' report=save informe=save \
+        luma=desktop install='desktop luma-install' instalar='desktop luma-install' \
+        letra=font margen=margin off='sudo poweroff' apagar='sudo poweroff'
+    help() { echo "$t_help"; }
+    alias ayuda=help
+    margin() { tmux resize-pane -t :.0 -x "${1:-35}%"; }
+    clear
+    echo "$t_title"; echo; echo "$t_reading"; echo
+    luma-disks
+    save
+    echo; help ;;
+*)
+    sudo dmesg -n 1
+    sudo setfont Uni3-TerminusBold32x16 2>/dev/null || :
+    exec tmux -f /usr/share/luma/console.tmux new-session -s luma 'tput civis; exec sleep infinity' \; \
+        split-window -h -l 65% 'exec bash --init-file /usr/share/luma/console.bashrc' ;;
+esac

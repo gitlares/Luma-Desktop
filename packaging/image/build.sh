@@ -48,7 +48,7 @@ echo 'export FLAVOUR="Luma"' >> "$root/etc/casper.conf"
 rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
 chr apt-get update -qq
 chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
-    smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb && rm /tmp/*.deb'
+    tmux smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb && rm /tmp/*.deb'
 sed -i "s/^# *\(${locale} \)/\1/; s/^# *\(en_US.UTF-8 \)/\1/" "$root/etc/locale.gen"
 chr locale-gen; chr update-locale LANG="$locale"
 echo luma > "$root/etc/hostname"
@@ -74,15 +74,19 @@ mksquashfs "$root" "$iso/casper/filesystem.squashfs" -noappend -quiet -no-progre
 du -sx --block-size=1 "$root" | cut -f1 > "$iso/casper/filesystem.size"
 echo "Luma $version amd64" > "$iso/.disk/info"
 cat > "$iso/boot/grub/grub.cfg" <<EOF
-set timeout=3
+set timeout=5
 set default=0
 insmod all_video
-menuentry "Luma" {
-    linux /casper/vmlinuz boot=casper ignore_uuid quiet ${LUMA_CMDLINE:-} ---
+menuentry "Automatic check" {
+    linux /casper/vmlinuz boot=casper ignore_uuid quiet systemd.unit=luma-check.target systemd.gpt_auto=0 systemd.swap=0 ---
     initrd /casper/initrd
 }
-menuentry "Terminal and disk tools" {
-    linux /casper/vmlinuz boot=casper ignore_uuid systemd.unit=multi-user.target systemd.gpt_auto=0 systemd.swap=0 ---
+menuentry "Console and disk tools" {
+    linux /casper/vmlinuz boot=casper ignore_uuid systemd.unit=multi-user.target systemd.gpt_auto=0 systemd.swap=0 ${LUMA_CMDLINE:-} ---
+    initrd /casper/initrd
+}
+menuentry "Luma" {
+    linux /casper/vmlinuz boot=casper ignore_uuid quiet ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
 EOF

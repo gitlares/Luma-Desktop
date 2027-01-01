@@ -26,11 +26,13 @@ SHIFTED = {"_": "minus", "|": "backslash", ":": "semicolon", ">": "dot", "<": "c
            "$": "4", '"': "apostrophe", "(": "9", ")": "0", "?": "slash", "+": "equal", "~": "grave_accent"}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--iso")
+parser.add_argument("--kernel-from", help="image with the kernel for --debug, if not --iso")
 parser.add_argument("--disk")
 parser.add_argument("--size", default="1280x800")
 parser.add_argument("--memory", default="3G")
 parser.add_argument("--out", default="/shots")
 parser.add_argument("--debug", action="store_true")
+parser.add_argument("--writable", action="store_true", help="let the guest write to the image")
 parser.add_argument("--keep", action="store_true")
 parser.add_argument("steps", nargs="*")
 args = parser.parse_args()
@@ -50,10 +52,10 @@ command = ["qemu-system-x86_64", "-machine", "q35", "-accel", "tcg,thread=multi"
            "-serial", "chardev:serial", "-qmp", "unix:/tmp/qmp,server=on,wait=off"]
 if args.iso:
     # As a USB stick, the way the real machine sees it.
-    command += ["-drive", f"if=none,id=usb,format=raw,readonly=on,file={args.iso}",
+    command += ["-drive", f"if=none,id=usb,format=raw,readonly={'off' if args.writable else 'on'},file={args.iso}",
                 "-device", "qemu-xhci", "-device", "usb-storage,drive=usb,bootindex=1"]
 if args.debug:
-    subprocess.run(["xorriso", "-osirrox", "on", "-indev", args.iso, "-extract", "/casper/vmlinuz", "/tmp/vmlinuz",
+    subprocess.run(["xorriso", "-osirrox", "on", "-indev", args.kernel_from or args.iso, "-extract", "/casper/vmlinuz", "/tmp/vmlinuz",
                     "-extract", "/casper/initrd", "/tmp/initrd"], check=True, stderr=subprocess.DEVNULL)
     command += ["-kernel", "/tmp/vmlinuz", "-initrd", "/tmp/initrd", "-append",
                 "boot=casper ignore_uuid console=tty0 console=ttyS0 systemd.debug_shell=ttyS0"]
