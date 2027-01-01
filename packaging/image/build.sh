@@ -45,7 +45,9 @@ sed -i -e 's/USERNAME=.*/USERNAME="luma"/' -e 's/USERFULLNAME=.*/USERFULLNAME="L
     -e 's/HOST=.*/HOST="luma"/' -e 's/BUILD_SYSTEM=.*/BUILD_SYSTEM="Ubuntu"/' "$root/etc/casper.conf"
 # Without a flavour, casper replaces both names.
 echo 'export FLAVOUR="Luma"' >> "$root/etc/casper.conf"
-chr sh -c 'dpkg -i /tmp/*.deb && apt-get check && rm /tmp/*.deb'
+rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
+chr apt-get update -qq
+chr sh -c 'apt-get install -y -qq --no-install-recommends zstd /tmp/*.deb && rm /tmp/*.deb'
 sed -i "s/^# *\(${locale} \)/\1/; s/^# *\(en_US.UTF-8 \)/\1/" "$root/etc/locale.gen"
 chr locale-gen; chr update-locale LANG="$locale"
 echo luma > "$root/etc/hostname"
@@ -59,7 +61,7 @@ chr update-initramfs -u -k all
 chr apt-get clean
 rm -rf "$root"/var/lib/apt/lists/* "$root/usr/sbin/policy-rc.d" "$root"/var/log/*.log
 : > "$root/etc/machine-id"
-ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
+ln -sfn ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 umount -R -l "$root"/{proc,sys,dev}; trap - EXIT
 chroot "$root" dpkg-query -W > "$out/luma.manifest"
 

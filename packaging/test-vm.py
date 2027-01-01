@@ -4,6 +4,8 @@
 Steps, separated by spaces: a number waits that many seconds, shot=NAME saves the
 screen, key=ctrl-alt-f2 presses keys together, type=TEXT types (use _ for space),
 click=X,Y uses image coordinates.
+--debug adds kernel messages and a root shell on the serial port, then run=COMMAND
+executes there. The output is in serial.log.
 """
 import argparse
 import json
@@ -12,6 +14,7 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+import threading
 import time
 
 from PIL import Image
@@ -26,6 +29,7 @@ parser.add_argument("--disk")
 parser.add_argument("--size", default="1280x800")
 parser.add_argument("--memory", default="3G")
 parser.add_argument("--out", default="/shots")
+parser.add_argument("--debug", action="store_true")
 parser.add_argument("steps", nargs="*")
 args = parser.parse_args()
 width, height = map(int, args.size.split("x"))
@@ -40,11 +44,17 @@ command = ["qemu-system-x86_64", "-machine", "q35", "-accel", "tcg,thread=multi"
            "-device", "virtio-keyboard-pci", "-nic", "user,model=virtio-net-pci",
            "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
            "-drive", f"if=pflash,format=raw,file={variables}",
-           "-serial", f"file:{out}/serial.log", "-qmp", "unix:/tmp/qmp,server=on,wait=off"]
+           "-chardev", f"socket,id=serial,path=/tmp/serial,server=on,wait=off,logfile={out}/serial.log",
+           "-serial", "chardev:serial", "-qmp", "unix:/tmp/qmp,server=on,wait=off"]
 if args.iso:
     # As a USB stick, the way the real machine sees it.
     command += ["-drive", f"if=none,id=usb,format=raw,readonly=on,file={args.iso}",
                 "-device", "qemu-xhci", "-device", "usb-storage,drive=usb,bootindex=1"]
+if args.debug:
+    subprocess.run(["xorriso", "-osirrox", "on", "-indev", args.iso, "-extract", "/casper/vmlinuz", "/tmp/vmlinuz",
+                    "-extract", "/casper/initrd", "/tmp/initrd"], check=True, stderr=subprocess.DEVNULL)
+    command += ["-kernel", "/tmp/vmlinuz", "-initrd", "/tmp/initrd", "-append",
+                "boot=casper ignore_uuid console=tty0 console=ttyS0 systemd.debug_shell=ttyS0"]
 if args.disk:
     command += ["-drive", f"if=virtio,format=qcow2,file={args.disk}"]
 vm = subprocess.Popen(command)
@@ -73,6 +83,9 @@ def press(*keys):
     time.sleep(0.15)
 
 
+serial = socket.socket(socket.AF_UNIX)
+serial.connect("/tmp/serial")
+threading.Thread(target=lambda: [None for _ in iter(lambda: serial.recv(4096), b"")], daemon=True).start()
 call("qmp_capabilities")
 start = time.monotonic()
 for step in args.steps:
@@ -85,6 +98,8 @@ for step in args.steps:
         if raw.exists():
             Image.open(raw).save(raw.with_suffix(".png"))
             raw.unlink()
+    elif action == "run":
+        serial.sendall(value.encode() + b"\n")
     elif action == "key":
         press(*value.split("-"))
     elif action == "type":

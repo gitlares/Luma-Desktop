@@ -17,5 +17,5 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 
 FROM ubuntu:26.04 AS vm
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    qemu-system-x86 qemu-utils ovmf python3 python3-pil \
+    qemu-system-x86 qemu-utils ovmf xorriso python3 python3-pil \
  && rm -rf /var/lib/apt/lists/*

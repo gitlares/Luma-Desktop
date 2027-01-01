@@ -2,7 +2,7 @@ Package: luma-os
 Version: @VERSION@
 Architecture: all
 Maintainer: Luma Desktop <noreply@luma.invalid>
-Depends: luma-desktop, greetd, tuigreet, network-manager, ptyxis
+Depends: luma-desktop, greetd, login, tuigreet, network-manager, ptyxis
 Section: metapackages
 Priority: optional
 Description: System setup for machines that run only Luma (experimental)
