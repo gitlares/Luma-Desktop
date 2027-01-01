@@ -20,13 +20,17 @@ The [physical launcher](../experiments/compositor/session.sh) supervises the com
 
 ### ADR 004 · Evaluate Vulkan composition on Magnolia
 
-**Proposed experiment.** Keep the existing GLES compositor as the control. The [hardware capability check](development-log.md#vulkan-capability-check-on-magnolia) establishes that a Vulkan trial is worth testing. It does not prove lower memory or complete DMA-BUF interoperability.
+**Approved for isolated physical tests.** The owner approved optional ash, Naga and wgpu dependencies to compare the two Vulkan paths on Magnolia. Keep the existing GLES compositor as the control. The [hardware capability check](development-log.md#vulkan-capability-check-on-magnolia) establishes that a Vulkan trial is worth testing. It does not prove lower memory or complete DMA-BUF interoperability.
 
 1. Identify the actual client and scanout formats, modifiers, strides and synchronization requirements. Trace imports, copies and GPU allocations through the existing path.
 2. In an isolated trial with the same Wayland clients, import a real panel buffer, composite over the same wallpaper and present into the existing two GBM scanout buffers. Verify opaque alpha for XRGB, color fidelity, synchronization and safe buffer reuse. Retain damage tracking and the idle path. Do not insert CPU readback into normal rendering.
 3. Before switching defaults, repeat the physical comparison with feature parity, including client compatibility, shadows, glass and cursor. Alternate builds, isolate earlier labs, and measure at least three idle and motion intervals per scene. Include the panel, compositor and on-demand helper in the empty scene. Separately report the same client workload, VRAM, GPU time, CPU, PSS, frame intervals and visual regressions.
 
 The alternatives are to keep GLES and address panel residency first, or to trial a Vulkan renderer and pay the cost of implementing imports, fences, rendering and effects. Favor the latter only if repeated gains justify its maintenance cost. Any new dependency needs review before implementation. One API across processes does not imply a single device context or shared allocations.
+
+Both Vulkan variants share a [scene and damage tracker](../experiments/compositor/src/vulkan.rs), an [import adapter](../experiments/compositor/src/vulkan/memory.rs) and a [WGSL kernel](../experiments/compositor/src/vulkan.wgsl). The raw variant uses ash with build-time Naga translation. The managed variant uses wgpu 31.0.1 for device creation, pipeline validation and dispatch. It needs Vulkan HAL access for external storage buffers and queue ownership. Both keep the GPUI process independent so that a panel failure can leave client documents intact.
+
+The [wgpu Vulkan HAL](https://docs.rs/wgpu-hal/31.0.1/wgpu_hal/vulkan/struct.Device.html#method.texture_from_dmabuf_fd) also exposes single-plane image import. The trial deliberately uses linear buffers through [externally owned Vulkan handles](https://docs.rs/wgpu-hal/31.0.1/wgpu_hal/vulkan/struct.Buffer.html#method.from_raw_externally_owned) and [wgpu's HAL interface](https://docs.rs/wgpu/31.0.1/wgpu/struct.Device.html#method.create_buffer_from_hal) to hold the input representation constant. It does not establish the cost of tiled image sampling or a shared in-process device. Reconsider the default after wider client validation and repeated [physical tests](renderer-lab.md).
 
 ## Compatibility targets
 

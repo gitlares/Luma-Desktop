@@ -4,6 +4,8 @@ Luma owns the Wayland server. Smithay handles protocol infrastructure and Luma i
 
 **Use a trusted test environment and demo data.** There is no secure lock, crash recovery, complete popup handling or isolation from hostile clients. Notes disappear on exit. See [known limitations](../../docs/architecture.md) and [measurements](../../docs/development-log.md).
 
+The [renderer comparison](../../docs/renderer-lab.md) requires a disposable physical lab. The experimental feature flags replace the ordinary renderer for that build and support only two benchmark scenes. Keep the normal monitor build available separately.
+
 ## Virtual output
 
 Use recent stable Rust, the [GPUI Linux build prerequisites](https://gpui.rs/docs/platforms/linux/), Inter, rsvg-convert, dbus-run-session, GNOME Calculator and an accessible Mesa render node. Magnolia uses /dev/dri/renderD128. Start at the repository root.

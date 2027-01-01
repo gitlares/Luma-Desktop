@@ -48,3 +48,18 @@ Magnolia on Ubuntu 26.04.1 LTS, Radeon RX 6500 XT, original Luma wallpaper, 1920
 ## Wallpaper selection · ab4525c and db3dceb
 
 The physical HDMI captures from Magnolia (1920 × 1080 at 75 Hz and 100% scale, English) include the three private wallpapers, even when only shown as previews. Originals remain in the ignored local archive under `docs/.local/hdmi/ab4525c/` and `docs/.local/hdmi/db3dceb/`. See the [recorded checks](../development-log.md#wallpaper-selection-on-magnolia). External distribution requires review of the artwork.
+
+## Renderer comparison on Magnolia · 1 January 2027
+
+Original HDMI captures at 1920 × 1080, 75 Hz, 100% scale, English and the default sky. Each pair shows the empty desktop and Notes with the pointer at the same location. The live clock changes between captures. [Measurements and scope](../renderer-lab.md).
+
+| Revision and build | Empty | Notes |
+|---|---|---|
+| db3dceb · control | [Desktop](db3dceb/control-empty.png) | [Notes](db3dceb/control-notes.png) |
+| 695e281 · GPUI trial | [Desktop](695e281/gpui-empty.png) | [Notes](695e281/gpui-notes.png) |
+| 46c33cc · ash | [Desktop](46c33cc/ash-empty.png) | [Notes](46c33cc/ash-notes.png) |
+| 46c33cc · wgpu | [Desktop](46c33cc/wgpu-empty.png) | [Notes](46c33cc/wgpu-notes.png) |
+| a08e1ea · tuned ash | [Desktop](a08e1ea/ash-empty.png) | [Notes](a08e1ea/ash-notes.png) |
+| a08e1ea · tuned wgpu | [Desktop](a08e1ea/wgpu-empty.png) | [Notes](a08e1ea/wgpu-notes.png) |
+
+The additional [ash restart](a08e1ea/ash-restart.png) and [wgpu restart](a08e1ea/wgpu-restart.png) show the identical Notes scene. The restored physical session with the private Magnolia wallpaper is archived locally under `docs/.local/hdmi/695e281/magnolia.png`. Failed starts produced no usable desktop capture. An earlier partial ash test and a preliminary wgpu check are retained locally and excluded from the comparison.

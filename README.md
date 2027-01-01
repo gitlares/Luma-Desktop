@@ -41,7 +41,7 @@ Open **System Settings → Wallpaper** to change the background across desktops.
 
 Luma reuses application surfaces, computes shadows on the GPU and filters only the regions behind the Dock and menu bar. The two effects are independently switchable. On Magnolia, moving Notes behind the Dock with both effects enabled added about **0.13 ms of GPU work per presentation** in a ten-second comparison. All four variants recorded 600 presentations each. Input latency requires a separate test.
 
-Our target is **50 MiB of proportional RAM** for the desktop. We measured **79.01 MiB** before opening Notes and **104.85 MiB** with Notes open on a Ryzen 5 5500 and Radeon RX 6500 XT. Graphics memory is tracked separately. See the [physical tests, regressions and limits](docs/development-log.md#physical-benchmark) and [build inventory tool](tools/measure_build.py).
+Our startup target is **50 MiB PSS**. On Magnolia (Ryzen 5 5500, Radeon RX 6500 XT), the standalone desktop with the regular compositor and a compact GPUI trial measured **85.62 MiB** at startup and **105.71 MiB** with Notes. The matching controls measured 90.44 and 116.55 MiB. These totals cover the compositor, panel with Dock and the on-demand launcher or Notes. Graphics memory is separate. See the [physical comparison of GPUI, ash and wgpu](docs/renderer-lab.md), [earlier tests](docs/development-log.md#physical-benchmark) and [build inventory](tools/measure_build.py).
 
 ## Try it and contribute
 

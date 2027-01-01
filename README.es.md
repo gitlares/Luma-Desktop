@@ -50,7 +50,7 @@ En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todo
 
 El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. Al mover Notas detrás del Dock, ambos efectos añadieron unos 0,13 ms de trabajo de GPU por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora y la Terminal usan sus iconos instalados.
 
-El objetivo es llegar a **50 MiB de RAM proporcional**. En el monitor de Magnolia medimos **79,01 MiB** al arrancar y **104,85 MiB** al abrir Notas. La memoria gráfica se mide aparte. Consulta las [mediciones y sus límites](docs/development-log.md#physical-benchmark).
+La meta al arrancar es **50 MiB de RAM proporcional (PSS)**. En Magnolia, con el compositor habitual y la versión compacta de prueba de GPUI, medimos **85,62 MiB** al iniciar y **105,71 MiB** al abrir Notas. Con la versión de referencia medimos 90,44 y 116,55 MiB. Incluimos el compositor, el panel con el Dock y el lanzador o Notas. Medimos la memoria gráfica por separado. Consulta la [comparación física de GPUI, ash y wgpu](docs/renderer-lab.md) y las [pruebas anteriores](docs/development-log.md#physical-benchmark).
 
 ## Probar Luma
 

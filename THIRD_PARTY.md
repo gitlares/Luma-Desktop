@@ -12,6 +12,8 @@ This is a metadata check. It cannot verify authorship, inspect bundled files, id
 |---|---|
 | Smithay 0.7.1 | MIT. Keep the [upstream notice](experiments/compositor/LICENSE-Smithay) with the adapted sample code. |
 | GPUI 0.3.0 | Apache-2.0. Include the license and applicable upstream notices. Identify modified upstream files if any. |
+| Vulkan experiments | ash 0.38.0+1.3.281, naga 31.0.1 and wgpu 31.0.1 each declare MIT OR Apache-2.0. Use MIT and preserve the respective notices. Already present transitively on Linux. Only the experiments pull them into the compositor graph. |
+| GPUI renderer experiment | gpui_renderer_wgpu 0.3.0, Apache-2.0. The [build tool](tools/build_gpui_lab.py) verifies the locked archive, marks modifications to the local manifest, context, atlas and renderer and keeps upstream source out of this repository. Include upstream license and applicable notices with any distribution of the modified binary. |
 | Wasmi 0.46 | Choose MIT under the dual license. The bundled Rust/Wasm examples are Luma code. |
 | option-ext 0.2.0 | MPL-2.0, an unmodified transitive dependency. For binary distribution, retain notices and tell recipients how to get the [corresponding source](https://crates.io/crates/option-ext/0.2.0), including any future modifications to covered files. |
 | self_cell 1.3.0 | Choose the Apache-2.0 alternative. |
