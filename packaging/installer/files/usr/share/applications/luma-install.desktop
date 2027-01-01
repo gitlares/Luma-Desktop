@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Luma
+Name[es]=Instalar Luma
+Exec=/usr/bin/luma-install
+Icon=drive-harddisk
+Categories=System;

@@ -1,0 +1,8 @@
+Package: luma-installer
+Version: @VERSION@
+Architecture: all
+Maintainer: Luma Desktop <noreply@luma.invalid>
+Depends: calamares, casper, qt6-wayland, qt6-svg-plugins, squashfs-tools, dosfstools, e2fsprogs, efibootmgr, sudo
+Section: admin
+Priority: optional
+Description: Calamares configuration for the Luma live media (experimental)

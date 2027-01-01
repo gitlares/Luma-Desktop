@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Luma
+Comment=Luma desktop (experimental)
+Comment[es]=Escritorio Luma (experimental)
+Exec=/usr/bin/luma-session
+Type=Application
+DesktopNames=Luma

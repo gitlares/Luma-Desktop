@@ -1,0 +1,9 @@
+#!/bin/sh
+# Live media only. Open Luma once without a password, then fall back to the login.
+case "${1:-}" in prereqs) exit 0 ;; esac
+cat >> /root/etc/greetd/luma.toml <<EOF
+
+[initial_session]
+command = "/usr/bin/luma-session"
+user = "${USERNAME:-luma}"
+EOF

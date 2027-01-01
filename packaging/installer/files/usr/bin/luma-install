@@ -1,0 +1,4 @@
+#!/bin/sh
+# The live user has passwordless sudo. Calamares needs root to partition disks.
+exec sudo env XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+    QT_QPA_PLATFORM=wayland LANG="${LANG:-C.UTF-8}" calamares "$@"

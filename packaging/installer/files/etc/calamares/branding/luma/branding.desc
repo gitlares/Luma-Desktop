@@ -1,0 +1,19 @@
+---
+componentName: luma
+strings:
+    productName:         Luma
+    shortProductName:    Luma
+    version:             "0.1"
+    shortVersion:        "0.1"
+    versionedName:       "Luma 0.1 (experimental)"
+    shortVersionedName:  "Luma 0.1"
+    bootloaderEntryName: Luma
+images:
+    productLogo:         "logo.svg"
+    productIcon:         "logo.svg"
+slideshow:               "show.qml"
+slideshowAPI:            1
+style:
+    SidebarBackground:   "#22252b"
+    SidebarText:         "#ffffff"
+    SidebarTextCurrent:  "#7db4ff"

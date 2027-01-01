@@ -1,0 +1,99 @@
+#!/bin/bash
+# Runs in the image container. Needs CAP_SYS_ADMIN to mount proc inside the new system.
+# Downloads and the base system stay in /work, so later builds only redo the Luma layer.
+set -euo pipefail
+src=/src/packaging out=/src/packaging/out root=/work/root iso=/work/iso
+locale=${LUMA_LOCALE:-en_US.UTF-8}
+version=${LUMA_VERSION:?}
+mirror=http://archive.ubuntu.com/ubuntu
+security=http://security.ubuntu.com/ubuntu
+say() { printf '%(%H:%M:%S)T %s\n' -1 "$*"; }
+
+base=(systemd-sysv systemd-resolved systemd-timesyncd dbus udev kmod sudo locales tzdata ca-certificates
+    linux-generic initramfs-tools casper network-manager wpasupplicant iproute2 less nano pciutils usbutils
+    keyboard-configuration console-setup xkb-data polkitd
+    grub-efi-amd64-signed shim-signed efibootmgr dosfstools
+    greetd tuigreet ptyxis fonts-inter imagemagick librsvg2-bin libglib2.0-bin adwaita-icon-theme
+    libgl1-mesa-dri libegl1 libgles2 libvulkan1 mesa-vulkan-drivers
+    broadcom-sta-dkms linux-headers-generic
+    calamares qt6-wayland qt6-svg-plugins squashfs-tools)
+key=$(printf '%s ' "${base[@]}" | sha256sum | cut -c1-12)
+if [ ! -f "/work/base-$key.tar" ]; then
+    say "Base system"
+    rm -f /work/base-*.tar
+    mmdebstrap --mode=root --arch=amd64 --variant=apt --components=main,restricted,universe,multiverse \
+        --include="$(IFS=,; echo "${base[*]}")" --aptopt='APT::Install-Recommends "false"' \
+        --dpkgopt='path-exclude=/usr/share/man/*' \
+        resolute "/work/base.tmp.tar" "deb $mirror resolute main restricted universe multiverse" \
+        "deb $mirror resolute-updates main restricted universe multiverse" \
+        "deb $security resolute-security main restricted universe multiverse"
+    mv /work/base.tmp.tar "/work/base-$key.tar"
+fi
+
+say "Luma layer"
+umount -R "$root"/{proc,sys,dev} 2>/dev/null || :
+rm -rf --one-file-system "$root" "$iso"
+mkdir -p "$root" "$iso"/{casper,.disk,boot/grub,EFI/BOOT}
+tar -C "$root" -xf "/work/base-$key.tar" --numeric-owner --xattrs --xattrs-include='*'
+mount -t proc proc "$root/proc"; mount -t sysfs sys "$root/sys"; mount --rbind /dev "$root/dev"
+trap 'umount -R -l "$root"/{proc,sys,dev} 2>/dev/null || :' EXIT
+cp "$out"/repo/*.deb "$root/tmp/"
+chr() { chroot "$root" env DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
+printf '#!/bin/sh\nexit 101\n' > "$root/usr/sbin/policy-rc.d"; chmod +x "$root/usr/sbin/policy-rc.d"
+# The live user and host name come from casper.
+sed -i -e 's/USERNAME=.*/USERNAME="luma"/' -e 's/USERFULLNAME=.*/USERFULLNAME="Luma"/' \
+    -e 's/HOST=.*/HOST="luma"/' -e 's/BUILD_SYSTEM=.*/BUILD_SYSTEM="Ubuntu"/' "$root/etc/casper.conf"
+# Without a flavour, casper replaces both names.
+echo 'export FLAVOUR="Luma"' >> "$root/etc/casper.conf"
+chr sh -c 'dpkg -i /tmp/*.deb && apt-get check && rm /tmp/*.deb'
+sed -i "s/^# *\(${locale} \)/\1/; s/^# *\(en_US.UTF-8 \)/\1/" "$root/etc/locale.gen"
+chr locale-gen; chr update-locale LANG="$locale"
+echo luma > "$root/etc/hostname"
+mkdir -p "$root/etc/netplan"
+printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > "$root/etc/netplan/01-network-manager.yaml"
+chmod 600 "$root/etc/netplan/01-network-manager.yaml"
+printf 'GRUB_DEFAULT=0\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2\nGRUB_DISTRIBUTOR=Luma\nGRUB_CMDLINE_LINUX_DEFAULT="quiet"\n' > "$root/etc/default/grub"
+chr systemctl enable greetd NetworkManager systemd-resolved
+chr systemctl set-default graphical.target
+chr update-initramfs -u -k all
+chr apt-get clean
+rm -rf "$root"/var/lib/apt/lists/* "$root/usr/sbin/policy-rc.d" "$root"/var/log/*.log
+: > "$root/etc/machine-id"
+ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
+umount -R -l "$root"/{proc,sys,dev}; trap - EXIT
+chroot "$root" dpkg-query -W > "$out/luma.manifest"
+
+say "Image"
+mv "$root"/boot/initrd.img-* "$iso/casper/initrd"
+cp "$root"/boot/vmlinuz-* "$iso/casper/vmlinuz"
+rm -f "$root"/boot/initrd.img*
+mksquashfs "$root" "$iso/casper/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level "${LUMA_ZSTD:-15}"
+du -sx --block-size=1 "$root" | cut -f1 > "$iso/casper/filesystem.size"
+echo "Luma $version amd64" > "$iso/.disk/info"
+cat > "$iso/boot/grub/grub.cfg" <<EOF
+set timeout=3
+set default=0
+insmod all_video
+menuentry "Luma" {
+    linux /casper/vmlinuz boot=casper ignore_uuid quiet ${LUMA_CMDLINE:-} ---
+    initrd /casper/initrd
+}
+menuentry "Luma (basic graphics)" {
+    linux /casper/vmlinuz boot=casper ignore_uuid nomodeset ---
+    initrd /casper/initrd
+}
+EOF
+efi=$root/usr/lib
+cp -L "$efi/shim/shimx64.efi.signed" "$iso/EFI/BOOT/BOOTX64.EFI" 2>/dev/null ||
+    cp -L "$efi/shim/shimx64.efi.signed.latest" "$iso/EFI/BOOT/BOOTX64.EFI"
+cp "$efi/grub/x86_64-efi-signed/gcdx64.efi.signed" "$iso/EFI/BOOT/grubx64.efi"
+cp "$efi/shim/mmx64.efi" "$iso/EFI/BOOT/mmx64.efi"
+rm -f /work/efi.img; truncate -s 8M /work/efi.img; mkfs.vfat -n LUMA-EFI /work/efi.img >/dev/null
+mcopy -s -i /work/efi.img "$iso/EFI" ::/
+(cd "$iso" && find . -type f ! -name md5sum.txt -print0 | sort -z | xargs -0 md5sum > md5sum.txt)
+xorriso -as mkisofs -quiet -r -V LUMA -iso-level 3 -J -joliet-long -partition_offset 16 \
+    -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B /work/efi.img -appended_part_as_gpt \
+    -e '--interval:appended_partition_2:all::' -no-emul-boot -o "$out/luma.iso.tmp" "$iso"
+mv "$out/luma.iso.tmp" "$out/luma-$version-amd64.iso"
+(cd "$out" && sha256sum "luma-$version-amd64.iso" > "luma-$version-amd64.iso.sha256")
+say "Done"; ls -lh "$out"

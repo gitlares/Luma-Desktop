@@ -1,0 +1,2 @@
+# BCM4360, in MacBook Pro 2013 and 2014. No driver in the kernel supports it.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x14e4", ATTR{device}=="0x43a0", RUN{program}+="/sbin/modprobe wl"

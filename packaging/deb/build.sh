@@ -1,0 +1,57 @@
+#!/bin/sh
+# Runs in the tools container, from the repository root. Leaves package trees in /stage.
+set -eu
+umask 022
+: "${LUMA_VERSION:?}"
+deb=$PWD/packaging/deb
+if [ "${LUMA_SKIP_BUILD:-}" != 1 ]; then
+    ./experiments/extensions/build.sh
+    cargo fetch --locked --manifest-path experiments/gpui/Cargo.toml
+    cargo fetch --locked --manifest-path experiments/compositor/Cargo.toml
+    cargo build --release --locked --offline --features monitor -j4 \
+        --manifest-path experiments/compositor/Cargo.toml
+    # Same variant as the physical measurements.
+    LUMA_LAZY_FONTS=1 LUMA_NOTIFICATIONS=1 python3 tools/build_gpui_lab.py
+fi
+rm -rf /stage/*
+root=/stage/luma-desktop
+lib=$root/usr/lib/luma
+# The session scripts use paths relative to the repository, so keep that layout.
+install -Dm755 experiments/compositor/target/release/luma-compositor -t "$lib/experiments/compositor/target/release"
+install -Dm755 experiments/gpui/target/luma-gpui-vulkan "$lib/experiments/gpui/target/release/luma-gpui"
+strip "$lib/experiments/compositor/target/release/luma-compositor" "$lib/experiments/gpui/target/release/luma-gpui"
+install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh \
+    experiments/compositor/wallpaper.sh "$lib/experiments/compositor"
+install -Dm644 experiments/extensions/wallpaper.svg -t "$lib/experiments/extensions"
+install -Dm755 "$deb/luma-session" -t "$root/usr/bin"
+install -Dm644 "$deb/luma.desktop" -t "$root/usr/share/wayland-sessions"
+doc=$root/usr/share/doc/luma-desktop
+install -Dm644 LICENSE "$doc/copyright"
+install -m644 THIRD_PARTY.md docs/licenses/linux.tsv experiments/compositor/LICENSE-Smithay "$doc"
+python3 "$deb/notices.py" | gzip -9n > "$doc/third-party-notices.gz"
+
+work=$(mktemp -d)
+mkdir "$work/debian"
+printf 'Source: luma-desktop\n\nPackage: luma-desktop\nArchitecture: amd64\n' > "$work/debian/control"
+depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info \
+    "$lib/experiments/compositor/target/release/luma-compositor" \
+    "$lib/experiments/gpui/target/release/luma-gpui" | sed 's/^shlibs:Depends=//')
+mkdir "$root/DEBIAN"
+sed -e "s|@VERSION@|$LUMA_VERSION|" -e "s|@DEPENDS@|$depends|" \
+    -e "s|@SIZE@|$(du -sk "$root/usr" | cut -f1)|" "$deb/control" > "$root/DEBIAN/control"
+cat "$root/DEBIAN/control"
+
+# Configuration-only packages.
+for name in os installer; do
+    root=/stage/luma-$name
+    mkdir "$root"
+    cp -r "packaging/$name/files/." "$root"
+    if [ "$name" = installer ]; then
+        cp assets/brand/luma-symbolic.svg "$root/etc/calamares/branding/luma/logo.svg"
+    fi
+    install -Dm644 LICENSE "$root/usr/share/doc/luma-$name/copyright"
+    mkdir "$root/DEBIAN"
+    sed "s|@VERSION@|$LUMA_VERSION|" "packaging/$name/control" > "$root/DEBIAN/control"
+    (cd "$root" && find etc -type f 2>/dev/null | sed 's|^|/|' > DEBIAN/conffiles)
+    chmod -R go-w,a+rX "$root"
+done
