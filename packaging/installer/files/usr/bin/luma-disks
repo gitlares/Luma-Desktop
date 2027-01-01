@@ -1,0 +1,11 @@
+#!/bin/sh
+# Read-only report of the disks and their health. Never mounts or repairs anything.
+lsblk -d -o NAME,SIZE,MODEL,TRAN,ROTA,RO
+echo
+lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS
+for disk in $(lsblk -dnro NAME,TYPE | awk '$2 == "disk" && $1 !~ /^(zram|ram)/ { print $1 }'); do
+    printf '\n== %s\n' "/dev/$disk"
+    sudo smartctl -H -A -l error "/dev/$disk" | sed -n '4,$p'
+done
+printf '\n== Kernel errors\n'
+sudo dmesg --level=err,warn | grep -iE 'ata[0-9]|nvme|sd[a-z]|i/o error' | tail -20

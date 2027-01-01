@@ -7,3 +7,10 @@ cat >> /root/etc/greetd/luma.toml <<EOF
 command = "/usr/bin/luma-session"
 user = "${USERNAME:-luma}"
 EOF
+# The text console of the live system needs no login either.
+mkdir -p /root/etc/systemd/system/getty@tty1.service.d
+cat > /root/etc/systemd/system/getty@tty1.service.d/live.conf <<EOF
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin ${USERNAME:-luma} --noclear - \$TERM
+EOF
