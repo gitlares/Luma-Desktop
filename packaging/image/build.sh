@@ -48,7 +48,7 @@ echo 'export FLAVOUR="Luma"' >> "$root/etc/casper.conf"
 rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
 chr apt-get update -qq
 chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
-    rsync tmux curl hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb && rm /tmp/*.deb'
+    rsync tmux curl openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb && rm /tmp/*.deb'
 sed -i "s/^# *\(${locale} \)/\1/; s/^# *\(en_US.UTF-8 \)/\1/" "$root/etc/locale.gen"
 chr locale-gen; chr update-locale LANG="$locale"
 sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"${LUMA_KEYBOARD_LAYOUT:-us}\"/" "$root/etc/default/keyboard"
@@ -64,6 +64,11 @@ mkdir -p "$root/etc/netplan"
 printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > "$root/etc/netplan/01-network-manager.yaml"
 chmod 600 "$root/etc/netplan/01-network-manager.yaml"
 printf 'GRUB_DEFAULT=0\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2\nGRUB_DISTRIBUTOR=Luma\nGRUB_CMDLINE_LINUX_DEFAULT="quiet"\n' > "$root/etc/default/grub"
+# Remote help is off until someone runs: sudo ssh-keygen -A; sudo systemctl enable --now ssh
+chr systemctl disable ssh.service ssh.socket
+rm -f "$root"/etc/ssh/ssh_host_*
+mkdir -p "$root/etc/ssh/sshd_config.d"
+echo 'PasswordAuthentication no' > "$root/etc/ssh/sshd_config.d/10-luma.conf"
 chr systemctl enable greetd NetworkManager systemd-resolved
 chr systemctl set-default graphical.target
 chr update-initramfs -u -k all

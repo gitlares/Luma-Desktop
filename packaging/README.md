@@ -30,6 +30,8 @@ UEFI only. Choose `EFI Boot` on a Mac. The menu waits five seconds and offers:
 
 The default entry copies 1.4 GB to memory, so a slow drive only affects the start. It needs 4 GB of memory. On the first start casper turns the free space that `write-usb-macos.sh` leaves into an ext4 partition named `writable`, which holds files, settings and added packages. Writing the drive again erases them.
 
+SSH is installed but off, and accepts only keys. To allow remote help, run `sudo ssh-keygen -A`, `sudo systemctl enable --now ssh` and `ssh-import-id gh:USER`.
+
 The report leaves out serial numbers and MAC addresses. `luma-rescue-disk` erases one failing disk and looks for a healthy part. It runs only from a boot entry that names the computer model, the disk model and the exact size, so the image does not include one.
 
 ## Move a new build to an installed system
