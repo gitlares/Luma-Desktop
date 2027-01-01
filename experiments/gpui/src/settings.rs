@@ -1,0 +1,488 @@
+//! On-demand GPUI application. Only the preferences used by the panel stay resident.
+use super::*;
+use crate::network::Network;
+use serde::{Deserialize, Serialize};
+use std::{fs, io, path::PathBuf};
+const BLUE: u32 = 0x0878ea;
+const MONITOR:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M7 14h10M9 21h6"/></svg>"#;
+const BAR:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 10h20M14 7h4"/></svg>"#;
+const SEARCH:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>"#;
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+pub enum DockSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Preferences {
+    pub dock: DockSize,
+    pub date: bool,
+    pub day: bool,
+}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            dock: DockSize::Medium,
+            date: true,
+            day: true,
+        }
+    }
+}
+impl Preferences {
+    pub fn pixels(&self) -> f32 {
+        match self.dock {
+            DockSize::Small => 40.,
+            DockSize::Medium => 54.,
+            DockSize::Large => 66.,
+        }
+    }
+    fn path() -> io::Result<PathBuf> {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")))
+            .ok_or(io::ErrorKind::NotFound)?;
+        Ok(base.join("luma/settings.toml"))
+    }
+    pub fn load() -> Self {
+        Self::path()
+            .ok()
+            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|s| toml::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+    fn save(&self) -> io::Result<()> {
+        let path = Self::path()?;
+        fs::create_dir_all(path.parent().unwrap())?;
+        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+        let data = toml::to_string(self).map_err(io::Error::other)?;
+        fs::write(&tmp, data)?;
+        fs::rename(tmp, path)
+    }
+}
+struct Settings {
+    focus: FocusHandle,
+    page: usize,
+    query: String,
+    searching: bool,
+    prefs: Preferences,
+    failed: bool,
+    net: Network,
+}
+pub fn run(network: bool) {
+    gpui_platform::application().run(move |cx: &mut App| {
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        cx.open_window(
+            WindowOptions {
+                app_id: Some("org.luma.Settings".into()),
+                titlebar: None,
+                window_background: WindowBackgroundAppearance::Transparent,
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(842.), px(528.)),
+                    cx,
+                ))),
+                ..Default::default()
+            },
+            move |w, cx| {
+                w.set_window_title(&ui().settings);
+                cx.new(|cx| {
+                    let focus = cx.focus_handle();
+                    w.focus(&focus, cx);
+                    let mut view = Settings {
+                        focus,
+                        page: if network { 2 } else { 0 },
+                        query: String::new(),
+                        searching: false,
+                        prefs: Preferences::load(),
+                        failed: false,
+                        net: Network::Unknown,
+                    };
+                    if network {
+                        view.refresh(cx);
+                    }
+                    view
+                })
+            },
+        )
+        .detach_and_log_err(cx);
+    });
+}
+fn group() -> Div {
+    div()
+        .w_full()
+        .rounded(px(12.))
+        .bg(white())
+        .px(px(15.))
+        .border_1()
+        .border_color(rgb(0xe1e1e5))
+}
+fn line(title: &'static str) -> Div {
+    row().h(px(54.)).w_full().justify_between().child(title)
+}
+fn mark(data: &'static [u8], size: f32) -> impl IntoElement {
+    svg().data(data).size(px(size)).text_color(white())
+}
+impl Settings {
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |view, cx| {
+            let net = cx
+                .background_executor()
+                .spawn(async { Network::read() })
+                .await;
+            let _ = view.update(cx, |s, cx| {
+                s.net = net;
+                cx.notify()
+            });
+        })
+        .detach();
+    }
+    fn save(&mut self, update: impl FnOnce(&mut Preferences), cx: &mut Context<Self>) {
+        let mut next = self.prefs.clone();
+        update(&mut next);
+        self.failed = next.save().is_err();
+        if !self.failed {
+            self.prefs = next;
+            window_command("preferences", "");
+        }
+        cx.notify();
+    }
+    fn categories() -> [&'static str; 3] {
+        [&ui().desktop_dock, &ui().menu_bar, &ui().network]
+    }
+    fn matches(&self, i: usize) -> bool {
+        let q = self.query.to_lowercase();
+        let terms: [&str; 3] = match i {
+            0 => [&ui().dock_size, "Dock", &ui().desktop_dock],
+            1 => [&ui().clock, &ui().date, &ui().day],
+            _ => ["Wi-Fi", "Ethernet", &ui().status],
+        };
+        Self::categories()[i].to_lowercase().contains(&q)
+            || terms.iter().any(|s| s.to_lowercase().contains(&q))
+    }
+    fn select(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.page = i;
+        if i == 2 {
+            self.refresh(cx)
+        }
+        cx.notify();
+    }
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let k = &e.keystroke;
+        if k.modifiers.platform {
+            match k.key.as_str() {
+                "f" => {
+                    self.searching = true;
+                    cx.notify()
+                }
+                "w" | "q" => w.remove_window(),
+                _ => {}
+            }
+            return;
+        }
+        if !self.searching || k.modifiers.control || k.modifiers.alt {
+            return;
+        }
+        match k.key.as_str() {
+            "escape" => {
+                self.query.clear();
+                self.searching = false;
+            }
+            "enter" => self.searching = false,
+            "backspace" => {
+                self.query.pop();
+            }
+            "space" if self.query.len() < 48 => self.query.push(' '),
+            _ => {
+                if let Some(c) = &k.key_char {
+                    if self.query.len() < 48 {
+                        self.query.push_str(c)
+                    }
+                }
+            }
+        }
+        if !self.matches(self.page) {
+            if let Some(i) = (0..3).find(|&i| self.matches(i)) {
+                self.select(i, cx)
+            }
+        }
+        cx.notify();
+    }
+    fn toggle(&self, date: bool, cx: &Context<Self>) -> Div {
+        let (label, on) = if date {
+            (&ui().date, self.prefs.date)
+        } else {
+            (&ui().day, self.prefs.day)
+        };
+        line(label).child(
+            row()
+                .id(if date { "date" } else { "day" })
+                .w(px(38.))
+                .h(px(23.))
+                .p(px(2.))
+                .rounded_full()
+                .cursor_pointer()
+                .bg(rgb(if on { BLUE } else { 0xc8c8cf }))
+                .when(on, |s| s.justify_end())
+                .child(div().size(px(19.)).rounded_full().bg(white()).shadow_sm())
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.save(|p| if date { p.date = !on } else { p.day = !on }, cx)
+                })),
+        )
+    }
+}
+impl Render for Settings {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut traffic = row()
+            .h(px(56.))
+            .gap(px(8.))
+            .pl(px(18.))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move());
+        for (i, color) in [0xff605c, 0xffbd44, 0x2ac953].into_iter().enumerate() {
+            traffic = traffic.child(
+                div()
+                    .id(("light", i))
+                    .size(px(13.))
+                    .rounded_full()
+                    .bg(rgb(color))
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(move |_, w, _| match i {
+                        0 => w.remove_window(),
+                        1 => w.minimize_window(),
+                        _ => w.toggle_fullscreen(),
+                    }),
+            );
+        }
+        let mut side = div()
+            .w(px(246.))
+            .flex_none()
+            .h_full()
+            .rounded_l(px(17.))
+            .bg(rgb(0xeeeef6))
+            .border_r_1()
+            .border_color(rgb(0xdadbe4))
+            .child(traffic)
+            .child(
+                row()
+                    .id("search")
+                    .mx(px(13.))
+                    .mb(px(22.))
+                    .px(px(8.))
+                    .h(px(33.))
+                    .rounded(px(9.))
+                    .gap(px(7.))
+                    .bg(rgba(0x3737520e))
+                    .border_1()
+                    .border_color(rgb(if self.searching { BLUE } else { 0xd8d8e1 }))
+                    .text_color(rgb(if self.query.is_empty() { MUTED } else { INK }))
+                    .child(icon(SEARCH, 16.))
+                    .child(div().flex_1().truncate().child(if self.query.is_empty() {
+                        ui().search.clone()
+                    } else {
+                        self.query.clone()
+                    }))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.searching = true;
+                        cx.notify()
+                    })),
+            );
+        for (i, (glyph, color)) in [
+            (MONITOR, 0x4576e2),
+            (BAR, 0x7778a0),
+            (network::WIFI, 0x109af7),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if !self.matches(i) {
+                continue;
+            }
+            side = side.child(
+                row()
+                    .id(("page", i))
+                    .h(px(39.))
+                    .mx(px(10.))
+                    .px(px(8.))
+                    .mb(px(3.))
+                    .rounded(px(9.))
+                    .gap(px(10.))
+                    .cursor_pointer()
+                    .when(i == self.page, |s| s.bg(rgb(BLUE)).text_color(white()))
+                    .when(i != self.page, |s| s.hover(|e| e.bg(rgba(0x2222330d))))
+                    .child(
+                        row()
+                            .size(px(25.))
+                            .justify_center()
+                            .rounded(px(6.))
+                            .bg(rgb(color))
+                            .child(mark(glyph, 18.)),
+                    )
+                    .child(Self::categories()[i])
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.searching = false;
+                        s.select(i, cx)
+                    })),
+            );
+        }
+        let found = self.matches(self.page);
+        let title = if found {
+            Self::categories()[self.page]
+        } else {
+            &ui().no_results
+        };
+        let mut content = div()
+            .flex_1()
+            .h_full()
+            .px(px(25.))
+            .rounded_r(px(17.))
+            .bg(rgb(0xf7f7fa))
+            .child(
+                row()
+                    .h(px(57.))
+                    .mb(px(16.))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
+                    .child(strong().text_size(px(19.)).child(title)),
+            );
+        if found {
+            match self.page {
+                0 => {
+                    let mut sizes = row().p(px(3.)).bg(rgb(0xeaeaf0)).rounded(px(9.));
+                    for (i, label) in [&ui().small, &ui().normal, &ui().large]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let size = [DockSize::Small, DockSize::Medium, DockSize::Large][i].clone();
+                        sizes = sizes.child(
+                            div()
+                                .id(("size", i))
+                                .px(px(13.))
+                                .py(px(4.))
+                                .rounded(px(7.))
+                                .cursor_pointer()
+                                .when(self.prefs.dock == size, |s| s.bg(white()).shadow_sm())
+                                .child(label.as_str())
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.save(|p| p.dock = size.clone(), cx)
+                                })),
+                        );
+                    }
+                    let n = self.prefs.pixels();
+                    let mut preview = row()
+                        .p(px(9.))
+                        .gap(px(12.))
+                        .rounded(px(23.))
+                        .bg(rgba(0xfaf6ffb8))
+                        .border_1()
+                        .border_color(rgba(0xffffffcb))
+                        .shadow_md();
+                    for (glyph, color) in [(PEN, 0x744bea), (CALC, 0x29283c)] {
+                        preview = preview.child(
+                            row()
+                                .size(px(n))
+                                .rounded(px(n * 0.29))
+                                .bg(rgb(color))
+                                .justify_center()
+                                .child(icon(glyph, n * 0.59)),
+                        );
+                    }
+                    content = content
+                        .child(strong().mb(px(10.)).child("Dock"))
+                        .child(
+                            group()
+                                .child(
+                                    row()
+                                        .mt(px(15.))
+                                        .justify_center()
+                                        .w_full()
+                                        .h(px(132.))
+                                        .rounded(px(10.))
+                                        .bg(linear_gradient(
+                                            128.,
+                                            linear_color_stop(rgb(0x39367e), 0.),
+                                            linear_color_stop(rgb(0xd77abb), 1.),
+                                        ))
+                                        .child(preview),
+                                )
+                                .child(line(&ui().dock_size).child(sizes)),
+                        )
+                        .child(strong().mt(px(26.)).mb(px(10.)).child(ui().keys.as_str()))
+                        .child(
+                            group()
+                                .child(line(&ui().switch_desktops).child("⌃ ←   ⌃ →"))
+                                .child(div().h(px(1.)).bg(rgb(0xededf1)))
+                                .child(line(&ui().switch_apps).child("⌘ Tab")),
+                        );
+                }
+                1 => {
+                    content = content
+                        .child(strong().mb(px(10.)).child(ui().clock.as_str()))
+                        .child(
+                            group()
+                                .child(self.toggle(true, cx))
+                                .child(div().h(px(1.)).bg(rgb(0xededf1)))
+                                .child(self.toggle(false, cx)),
+                        )
+                }
+                _ => {
+                    content = content
+                        .child(
+                            group()
+                                .child(
+                                    line(self.net.title()).child(
+                                        div()
+                                            .text_color(rgb(MUTED))
+                                            .max_w(px(325.))
+                                            .truncate()
+                                            .child(self.net.details()),
+                                    ),
+                                )
+                                .child(
+                                    line(&ui().status).child(
+                                        div()
+                                            .id("refresh")
+                                            .cursor_pointer()
+                                            .text_color(rgb(BLUE))
+                                            .child(ui().refresh.as_str())
+                                            .on_click(cx.listener(|s, _, _, cx| s.refresh(cx))),
+                                    ),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .mt(px(10.))
+                                .text_color(rgb(MUTED))
+                                .child(ui().snapshot.as_str()),
+                        )
+                }
+            }
+        }
+        if self.failed {
+            content = content.child(div().text_color(rgb(0xac2222)).child(ui().failed.as_str()));
+        }
+        base()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .text_size(px(15.))
+            .flex()
+            .rounded(px(17.))
+            .overflow_hidden()
+            .child(side)
+            .child(content)
+    }
+}
+#[::core::prelude::v1::test]
+fn preference_roundtrip() {
+    let p = Preferences {
+        dock: DockSize::Small,
+        day: false,
+        ..Default::default()
+    };
+    assert_eq!(
+        toml::from_str::<Preferences>(&toml::to_string(&p).unwrap()).unwrap(),
+        p
+    );
+    assert!(toml::from_str::<Preferences>("dock='Invalid'").is_err());
+}

@@ -22,26 +22,7 @@ export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Luma WGPU_BACKEND=vulkan
 if [ "${LUMA_PRIVATE_BUS:-0}" = 1 ]; then
     dbus-update-activation-environment XDG_RUNTIME_DIR WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
 fi
-cleanup() {
-    trap - EXIT INT TERM HUP
-    if [ -n "${shellpid:-}" ]; then kill "$shellpid" 2>/dev/null || :; fi
-    if [ -n "${server:-}" ]; then kill "$server" 2>/dev/null || :; fi
-    wait || :
-    rm -f "$rt"/{wall.png,wall.rgba,wayland-luma,wayland-luma.lock,luma-control}
-    rmdir "$rt" 2>/dev/null || :
-}
-trap cleanup EXIT
-trap 'exit 0' INT TERM HUP
 . ./wallpaper.sh
 luma_prepare_wallpaper "$rt" "$LUMA_MODE"
 echo "Runtime $rt"
-target/release/luma-compositor & server=$!
-for ((i=0; i<200; i++)); do
-    kill -0 "$server" || exit 1
-    [ -S "$rt/luma-control" ] && break
-    sleep .05
-done
-test -S "$rt/luma-control"
-../gpui/target/release/luma-gpui "$@" & shellpid=$!
-echo "Luma PIDs $server $shellpid"
-wait -n "$server" "$shellpid"
+exec bash ./session.sh "$@"

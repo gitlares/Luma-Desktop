@@ -51,3 +51,12 @@ Run `./visual.sh` with release binaries, Python 3, Inter and ImageMagick 7. It c
 Use `./components.sh --compare` for separate memory samples and `python3 latency.py` with weston-eventdemo for synthetic keyboard delivery. Neither measures physical input-to-display latency. LUMA_RENDER_NODE selects the render node.
 
 The protocol delegation code adapts Smithay’s minimal example. See [its MIT notice](LICENSE-Smithay).
+
+## Two-desktop session
+
+The physical and virtual launchers use the same lab session script. It needs Bash with wait -n -p support. The panel and Dock share one process. Notes keeps its in-memory document in another. An exited panel is restarted up to three times per lab session. A compositor failure ends the session. Notes does not persist across its own process failure. The older combined GPUI mode remains for direct comparisons.
+
+- Control + Left / Right switches workspaces without wrapping. Control + Shift + Left / Right moves the front window and follows it as a lab convenience. The desktop list is managed internally. The visual overview is pending.
+- Hold Command and press Tab repeatedly. The candidate list stays in its original order until release. Shift reverses direction. Escape cancels. The prototype cycles through apps on the current desktop, including minimized windows. Identity uses the Wayland client and app ID.
+- Select the Luma symbol for System Settings. Dock size, date and weekday preferences use the isolated XDG profile. Network reads the current connection through the optional, already installed nmcli tool. It does not edit configuration, scan for networks or request passwords. Open the Wi-Fi menu to refresh. On unsupported systems the status may be unavailable.
+- For functional testing only, start an isolated 1920 × 1080 virtual lab at scale 1 with the PC profile and preview enabled. Run `XDG_RUNTIME_DIR=/path/from/launcher python3 probe.py --workspaces`. This modifies a disposable note. Performance results for this milestone must come from physical sessions.

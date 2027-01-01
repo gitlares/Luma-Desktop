@@ -1,0 +1,271 @@
+//! The active workspace alone owns the output. No saved frames or extra render targets.
+use super::*;
+use smithay::desktop::{PopupGrab, PopupUngrabStrategy};
+pub(super) const LIMIT: usize = 6;
+
+#[derive(Default)]
+pub(super) struct Workspace {
+    pub space: Space<Window>,
+    pub hidden: Vec<(Window, Pt)>,
+    pub full: Option<(Window, Pt, smithay::utils::Size<i32, Logical>)>,
+}
+impl Workspace {
+    fn has(&self, id: &str) -> bool {
+        self.space.elements().any(|w| app_id(w) == id)
+            || self.hidden.iter().any(|(w, _)| app_id(w) == id)
+    }
+    pub fn remove(&mut self, s: &ToplevelSurface) {
+        let w = self.space.elements().find(|w| top(w) == s).cloned();
+        if let Some(w) = w {
+            self.space.unmap_elem(&w);
+        }
+        self.hidden.retain(|(w, _)| top(w) != s);
+        if self.full.as_ref().is_some_and(|f| top(&f.0) == s) {
+            self.full = None;
+        }
+    }
+}
+pub(super) struct Desktops {
+    // The active slot is empty while its workspace is mapped on the seat.
+    slots: Vec<Workspace>,
+    index: usize,
+    pub grab: Option<PopupGrab<App>>,
+    pub last_press: Option<Serial>,
+    pub panel_menu: bool,
+}
+impl Default for Desktops {
+    fn default() -> Self {
+        Self {
+            slots: vec![Workspace::default(), Workspace::default()],
+            index: 0,
+            grab: None,
+            last_press: None,
+            panel_menu: false,
+        }
+    }
+}
+fn neighbor(index: usize, total: usize, delta: isize) -> Option<usize> {
+    index.checked_add_signed(delta).filter(|&next| next < total)
+}
+impl App {
+    pub(super) fn notify_panel(&self, message: &str) {
+        let _ = self
+            .sender
+            .send_to(message.as_bytes(), self.runtime.join("luma-panel"));
+    }
+    pub(super) fn publish(&mut self) {
+        self.desktops.panel_menu = false;
+        let id = self.front().map(|w| app_id(&w)).unwrap_or_default();
+        let focus = match id.as_str() {
+            "org.luma.Notes" => "notes",
+            "org.gnome.Calculator" => "calculator",
+            "org.luma.Settings" => "settings",
+            "org.gnome.Ptyxis"
+            | "org.gnome.Terminal"
+            | "org.gnome.Terminal-server"
+            | "org.gnome.Ptyxis.Devel" => "terminal",
+            _ => "other",
+        };
+        self.notify_panel(&format!(
+            "state {} {} {focus}",
+            self.desktops.index + 1,
+            self.desktops.slots.len()
+        ));
+    }
+    pub(super) fn dismiss_popups(&mut self) {
+        if let Some(mut grab) = self.desktops.grab.take() {
+            grab.ungrab(PopupUngrabStrategy::All);
+            let keyboard = self.seat.get_keyboard().unwrap();
+            keyboard.unset_grab(self);
+            self.seat
+                .get_pointer()
+                .unwrap()
+                .unset_grab(self, SERIAL_COUNTER.next_serial(), 0);
+        }
+    }
+    fn can_switch(&self) -> bool {
+        self.buttons == 0 && self.drag.is_none()
+    }
+    pub(super) fn switch_to(&mut self, index: usize) {
+        if index == self.desktops.index || index >= self.desktops.slots.len() || !self.can_switch()
+        {
+            return;
+        }
+        self.dismiss_popups();
+        self.desktops.last_press = None;
+        if let Some(w) = self.front() {
+            w.set_activated(false);
+            top(&w).send_pending_configure();
+        }
+        self.current.space.unmap_output(&self.output);
+        self.current.space.refresh();
+        let old = self.desktops.index;
+        let next = std::mem::take(&mut self.desktops.slots[index]);
+        self.desktops.slots[old] = std::mem::replace(&mut self.current, next);
+        self.desktops.index = index;
+        if std::env::var_os("LUMA_TIMING").is_some() {
+            eprintln!("Desktop {}", index + 1);
+        }
+        self.current.space.map_output(&self.output, (0, 0));
+        self.current.space.refresh();
+        self.focus(self.front());
+        self.refresh_pointer();
+    }
+    pub(super) fn adjacent(&mut self, delta: isize, carry: bool) {
+        if !self.can_switch() {
+            return;
+        }
+        let Some(index) = neighbor(self.desktops.index, self.desktops.slots.len(), delta) else {
+            return;
+        };
+        if carry {
+            let Some(w) = self.front() else { return };
+            if self.current.full.is_some() {
+                self.fullscreen(w.clone(), false)
+            }
+            let Some(pos) = self.current.space.element_location(&w) else {
+                return;
+            };
+            self.current.space.unmap_elem(&w);
+            self.desktops.slots[index].space.map_element(w, pos, true);
+        }
+        self.switch_to(index);
+    }
+    fn add_desktop(&mut self) {
+        let n = self.desktops.slots.len();
+        if self.can_switch() && n < LIMIT {
+            self.desktops.slots.push(Workspace::default());
+            self.switch_to(n);
+        }
+    }
+    fn remove_desktop(&mut self) {
+        let index = self.desktops.index;
+        if !self.can_switch() || self.desktops.slots.len() == 1 {
+            return;
+        }
+        if let Some((w, _, _)) = self.current.full.clone() {
+            self.fullscreen(w, false)
+        }
+        self.switch_to(if index == 0 { 1 } else { index - 1 });
+        let mut old = self.desktops.slots.remove(index);
+        if index == 0 {
+            self.desktops.index = 0;
+        }
+        let windows: Vec<_> = old.space.elements().cloned().collect();
+        for w in windows {
+            let pos = old.space.element_location(&w).unwrap();
+            old.space.unmap_elem(&w);
+            self.current.space.map_element(w, pos, true);
+        }
+        self.current.hidden.append(&mut old.hidden);
+        self.focus(self.front());
+        self.refresh_pointer();
+    }
+    pub(super) fn inactive_commit(&self, s: &WlSurface) -> bool {
+        for ws in &self.desktops.slots {
+            if let Some(w) = ws.space.elements().find(|w| top(w).wl_surface() == s) {
+                w.on_commit();
+                if !top(w).is_initial_configure_sent() {
+                    top(w).send_configure();
+                }
+                return true;
+            }
+        }
+        false
+    }
+    pub(super) fn forget_inactive(&mut self, s: &ToplevelSurface) {
+        for ws in &mut self.desktops.slots {
+            ws.remove(s);
+        }
+    }
+    fn activate_app(&mut self, id: &str) -> bool {
+        if !self.current.has(id) {
+            if let Some(i) = self.desktops.slots.iter().position(|ws| ws.has(id)) {
+                self.switch_to(i);
+            }
+        }
+        let target = self
+            .current
+            .space
+            .elements()
+            .rev()
+            .find(|w| app_id(w) == id)
+            .cloned();
+        if let Some(w) = target {
+            self.focus(Some(w));
+            return true;
+        }
+        if let Some(i) = self
+            .current
+            .hidden
+            .iter()
+            .rposition(|(w, _)| app_id(w) == id)
+        {
+            self.restore(i);
+            return true;
+        }
+        false
+    }
+    pub(super) fn desktop_command(&mut self, verb: &str) -> bool {
+        match verb {
+            "status" => self.publish(),
+            "preferences" => self.notify_panel("preferences"),
+            "settings" | "settings-network" => {
+                if !self.activate_app("org.luma.Settings") {
+                    self.notify_panel(if verb == "settings" {
+                        "launch-settings"
+                    } else {
+                        "launch-network"
+                    });
+                }
+            }
+            "menu-open" => self.desktops.panel_menu = true,
+            "menu-close" => self.desktops.panel_menu = false,
+            "desktop-add" => self.add_desktop(),
+            "desktop-remove" => self.remove_desktop(),
+            "desktop-left" => self.adjacent(-1, false),
+            "desktop-right" => self.adjacent(1, false),
+            "move-left" => self.adjacent(-1, true),
+            "move-right" => self.adjacent(1, true),
+            "show" => {
+                if !self.activate_app("org.luma.Notes") {
+                    self.notes_command("show")
+                }
+            }
+            "calculator" => {
+                if !self.activate_app("org.gnome.Calculator") {
+                    self.notify_panel("launch-calculator")
+                }
+            }
+            "new" | "read" | "sidebar" => {
+                if self.front().is_some_and(|w| app_id(&w) == "org.luma.Notes") {
+                    self.notes_command(verb);
+                }
+            }
+            _ => {
+                let Some(n) = verb
+                    .strip_prefix("desktop ")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .and_then(|n| n.checked_sub(1))
+                else {
+                    return false;
+                };
+                self.switch_to(n);
+            }
+        }
+        true
+    }
+    fn notes_command(&self, action: &str) {
+        let _ = self
+            .sender
+            .send_to(action.as_bytes(), self.runtime.join("luma-notes"));
+    }
+}
+#[test]
+fn neighbors_stop_at_boundaries() {
+    assert_eq!(neighbor(0, 2, -1), None);
+    assert_eq!(neighbor(0, 2, 1), Some(1));
+    assert_eq!(neighbor(1, 2, 1), None);
+    assert_eq!(neighbor(1, 2, -1), Some(0));
+    assert_eq!(neighbor(0, 1, 1), None);
+}

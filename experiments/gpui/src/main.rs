@@ -1,3 +1,7 @@
+mod network;
+mod session;
+mod settings;
+use session::Role;
 mod locale;
 use locale::ui;
 mod plugins;
@@ -39,8 +43,22 @@ fn main() {
         }
         return;
     }
+    if let Some("--settings" | "--settings-network") = args.get(1).map(String::as_str) {
+        settings::run(args[1] == "--settings-network");
+        return;
+    }
     let shell_only = args.iter().any(|a| a == "--shell-only");
+    let role = match args.get(1).map(String::as_str) {
+        Some("--panel") => Role::Panel,
+        Some("--notes") => Role::Notes,
+        _ => Role::Combined,
+    };
     gpui_platform::application().run(move |cx: &mut App| {
+        let desk = cx.new(|cx| Desk::new(role, cx));
+        if role == Role::Notes {
+            open_notes(desk, cx);
+            return;
+        }
         if let Some(file) = std::env::var_os("LUMA_WALLPAPER") {
             let mut opts = layer("luma-wallpaper", Anchor::all(), 1280., 800.);
             if let WindowKind::LayerShell(ref mut layer) = opts.kind {
@@ -50,7 +68,7 @@ fn main() {
             cx.open_window(opts, move |_, cx| cx.new(|_| Wallpaper(file.into())))
                 .detach_and_log_err(cx);
         }
-        let desk = cx.new(|cx| Desk::new(cx));
+
         let panel = desk.clone();
         cx.open_window(
             layer(
@@ -71,7 +89,7 @@ fn main() {
             move |_, cx| cx.new(|cx| Dock(Surface::new(dock, cx))),
         )
         .detach_and_log_err(cx);
-        if !shell_only {
+        if role == Role::Combined && !shell_only {
             open_notes(desk, cx);
         }
     });
@@ -163,6 +181,8 @@ const LOGO: &[u8] = include_bytes!("../../../assets/brand/luma-symbolic.svg");
 
 #[derive(Clone, Copy)]
 enum Action {
+    Settings,
+    Network,
     Show,
     Calculator,
     New,
@@ -179,6 +199,13 @@ struct Note {
     body: String,
 }
 struct Desk {
+    role: Role,
+    current: usize,
+    total: usize,
+    app: String,
+    prefs: settings::Preferences,
+    network: network::Network,
+    cycle: Option<(usize, String)>,
     notes: Vec<Note>,
     index: usize,
     sidebar: bool,
@@ -197,22 +224,33 @@ struct Desk {
 }
 
 impl Desk {
-    fn new(cx: &mut Context<Self>) -> Self {
+    fn new(role: Role, cx: &mut Context<Self>) -> Self {
         let mut d = Self {
-            notes: vec![
-                Note {
-                    title: ui().welcome.as_str().into(),
-                    body: ui().intro.clone(),
-                },
-                Note {
-                    title: ui().keys.as_str().into(),
-                    body: ui().tips.as_str().into(),
-                },
-                Note {
-                    title: ui().plugins.as_str().into(),
-                    body: ui().about.as_str().into(),
-                },
-            ],
+            role,
+            current: 1,
+            total: 1,
+            app: String::new(),
+            prefs: settings::Preferences::load(),
+            network: network::Network::Unknown,
+            cycle: None,
+            notes: if role == Role::Panel {
+                Vec::new()
+            } else {
+                vec![
+                    Note {
+                        title: ui().welcome.as_str().into(),
+                        body: ui().intro.clone(),
+                    },
+                    Note {
+                        title: ui().keys.as_str().into(),
+                        body: ui().tips.as_str().into(),
+                    },
+                    Note {
+                        title: ui().plugins.as_str().into(),
+                        body: ui().about.as_str().into(),
+                    },
+                ]
+            },
             selected: false,
             history: vec![],
             redo: vec![],
@@ -228,6 +266,15 @@ impl Desk {
             review: None,
             revision: 0,
         };
+        if role != Role::Combined {
+            session::listen(role, cx);
+        }
+        if role == Role::Notes {
+            return d;
+        }
+        if role == Role::Panel {
+            Self::refresh_network(cx);
+        }
         d.time(false, cx);
         cx.spawn(async move |desk, cx| {
             loop {
@@ -290,8 +337,57 @@ impl Desk {
         self.review = None;
         self.revision += 1
     }
+    fn refresh_network(cx: &mut Context<Self>) {
+        cx.spawn(async move |desk, cx| {
+            let network = cx
+                .background_executor()
+                .spawn(async { network::Network::read() })
+                .await;
+            let _ = desk.update(cx, |d, cx| {
+                if d.network != network {
+                    d.network = network;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+    fn launch_settings(network: bool, cx: &mut Context<Self>) {
+        cx.background_executor()
+            .spawn(async move {
+                if let Ok(path) = std::env::current_exe() {
+                    if let Ok(mut app) = Command::new(path)
+                        .arg(if network {
+                            "--settings-network"
+                        } else {
+                            "--settings"
+                        })
+                        .spawn()
+                    {
+                        let _ = app.wait();
+                    }
+                }
+            })
+            .detach();
+    }
+    fn launch_calculator(cx: &mut Context<Self>) {
+        cx.background_executor()
+            .spawn(async {
+                if let Ok(mut app) = Command::new("gnome-calculator").spawn() {
+                    let _ = app.wait();
+                }
+            })
+            .detach();
+    }
+
     fn action(&mut self, act: Action, cx: &mut Context<Self>) {
-        self.menu = None;
+        if self.menu.take().is_some() && self.role == Role::Panel {
+            window_command("menu-close", "");
+        }
+        if self.panel_action(act) {
+            cx.notify();
+            return;
+        }
         match act {
             Action::Show if !self.open => {
                 let desk = cx.entity();
@@ -309,15 +405,9 @@ impl Desk {
                 );
                 self.hidden = false;
             }
-            Action::Calculator => {
-                cx.background_executor()
-                    .spawn(async {
-                        if let Ok(mut app) = Command::new("gnome-calculator").spawn() {
-                            let _ = app.wait();
-                        }
-                    })
-                    .detach();
-            }
+            Action::Settings => window_command("settings", ""),
+            Action::Network => window_command("settings-network", ""),
+            Action::Calculator => Self::launch_calculator(cx),
             Action::Fault => self.time(true, cx),
             Action::Restart => self.time(false, cx),
             Action::New => {
@@ -422,17 +512,26 @@ impl Render for Surface {
         let d = self.desk.read(cx);
         let menus = if d.active {
             vec![
-                "Luma",
+                "",
                 ui().notes.as_str(),
                 ui().file.as_str(),
                 ui().view.as_str(),
                 ui().window.as_str(),
             ]
         } else {
-            vec!["Luma"]
+            vec![""]
         };
-        let chosen = d.menu.filter(|&i| i < menus.len());
-        let height = if chosen.is_some() { 224. } else { 36. };
+        let chosen = d.menu.filter(|&i| i < menus.len() || i == 5);
+        let height = if d.cycle.is_some() {
+            window
+                .display(cx)
+                .map(|m| f32::from(m.bounds().size.height) * 0.5 + 86.)
+                .unwrap_or(440.)
+        } else if chosen.is_some() {
+            224.
+        } else {
+            36.
+        };
         if window.viewport_size().height != px(height) {
             window.resize(size(window.viewport_size().width, px(height)))
         }
@@ -441,8 +540,7 @@ impl Render for Surface {
             .h(px(36.))
             .bg(rgba(0xfffcfff0))
             .px(px(16.))
-            .gap(px(2.))
-            .child(icon(LOGO, 19.));
+            .gap(px(2.));
         for (i, name) in menus.into_iter().enumerate() {
             let desk = self.desk.clone();
             bar = bar.child(
@@ -455,36 +553,96 @@ impl Render for Surface {
                     .when(i < 2, |s| s.font_weight(FontWeight::BOLD))
                     .when(chosen == Some(i), |s| s.bg(rgba(0x28245220)))
                     .hover(|s| s.bg(rgba(0x28245214)))
-                    .child(name)
+                    .when(i == 0, |b| b.child(icon(LOGO, 19.)))
+                    .when(i != 0, |b| b.child(name))
                     .on_click(move |_, _, cx| {
                         desk.update(cx, |d, cx| {
                             d.menu = if d.menu == Some(i) { None } else { Some(i) };
+                            if d.role == Role::Panel {
+                                window_command(
+                                    if d.menu.is_some() {
+                                        "menu-open"
+                                    } else {
+                                        "menu-close"
+                                    },
+                                    "",
+                                );
+                            }
                             cx.notify()
                         })
                     }),
             );
         }
+        let label = match d.app.as_str() {
+            "calculator" => ui().calculator.as_str(),
+            "settings" => ui().settings.as_str(),
+            "terminal" => "Terminal",
+            _ => "",
+        };
+        if !label.is_empty() {
+            bar = bar.child(strong().ml(px(9.)).child(label));
+        }
         let now = Local::now();
         let day = &ui().days[now.weekday().num_days_from_monday() as usize];
-        bar = bar
-            .child(div().flex_1())
-            .child(
+        bar = bar.child(div().flex_1());
+        if d.role == Role::Panel {
+            let desk = self.desk.clone();
+            bar = bar.child(
+                row()
+                    .id("network")
+                    .px(px(9.))
+                    .mr(px(8.))
+                    .h(px(28.))
+                    .rounded(px(7.))
+                    .cursor_pointer()
+                    .when(chosen == Some(5), |s| s.bg(rgba(0x28245220)))
+                    .hover(|s| s.bg(rgba(0x28245214)))
+                    .child(icon(d.network.symbol(), 21.))
+                    .on_click(move |_, _, cx| {
+                        desk.update(cx, |d, cx| {
+                            d.menu = if d.menu == Some(5) { None } else { Some(5) };
+                            if d.menu.is_some() {
+                                Desk::refresh_network(cx);
+                            }
+                            window_command(
+                                if d.menu.is_some() {
+                                    "menu-open"
+                                } else {
+                                    "menu-close"
+                                },
+                                "",
+                            );
+                            cx.notify();
+                        })
+                    }),
+            );
+        }
+        if d.prefs.day {
+            bar = bar.child(div().mr(px(6.)).child(day.as_str()));
+        }
+        if d.prefs.date {
+            bar = bar.child(
                 div()
                     .mr(px(12.))
-                    .child(format!("{} {}", day, now.format(&ui().date_format))),
-            )
-            .child(strong().child(d.clock.clone()));
+                    .child(now.format(&ui().date_format).to_string()),
+            );
+        }
+        bar = bar.child(strong().child(d.clock.clone()));
         let mut root = base().child(bar);
+        if let Some((index, apps)) = &d.cycle {
+            return root.child(session::switcher(*index, apps));
+        }
         if let Some(i) = chosen {
             use crate::Action::*;
             let items = match i {
-                0 => vec![
-                    (ui().show_notes.as_str(), Show),
-                    (ui().show_calculator.as_str(), Calculator),
+                0 => vec![(ui().settings.as_str(), Settings)],
+                1 => vec![
+                    (ui().new_note.as_str(), New),
+                    (ui().reading.as_str(), Read),
                     (ui().fault.as_str(), Fault),
                     (ui().restart.as_str(), Restart),
                 ],
-                1 => vec![(ui().new_note.as_str(), New), (ui().reading.as_str(), Read)],
+                5 => vec![(ui().network_settings.as_str(), Network)],
                 2 => vec![
                     (ui().new_note.as_str(), New),
                     (ui().close_window.as_str(), Close),
@@ -503,12 +661,26 @@ impl Render for Surface {
                 .occlude()
                 .absolute()
                 .top(px(39.))
-                .left(px([12., 86., 140., 210., 324.][i]))
-                .w(px(229.))
+                .when(i != 5, |b| b.left(px([12., 48., 115., 170., 240.][i])))
+                .when(i == 5, |b| b.right(px(12.)))
+                .w(px(if i == 5 { 306. } else { 252. }))
                 .p(px(6.))
                 .rounded(px(13.))
                 .bg(rgba(0xfcfbffff))
                 .shadow_lg();
+            if i == 5 {
+                menu = menu
+                    .child(strong().p(px(10.)).child(d.network.title()))
+                    .child(
+                        row()
+                            .gap(px(12.))
+                            .px(px(10.))
+                            .pb(px(14.))
+                            .child(icon(d.network.symbol(), 20.))
+                            .child(div().flex_1().truncate().child(d.network.details())),
+                    )
+                    .child(div().h(px(1.)).bg(rgb(0xdadbe4)));
+            }
             for (name, act) in items {
                 let shortcut = match act {
                     New => "⌘ N",
@@ -536,6 +708,9 @@ impl Render for Surface {
                         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                             desk.update(cx, |d, cx| {
                                 d.menu = None;
+                                if d.role == Role::Panel {
+                                    window_command("menu-close", "");
+                                }
                                 cx.notify()
                             })
                         }),
@@ -547,7 +722,8 @@ impl Render for Surface {
 }
 
 impl Render for Dock {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let n = self.0.desk.read(cx).prefs.pixels();
         let mut dock = row()
             .p(px(9.))
             .gap(px(12.))
@@ -563,13 +739,13 @@ impl Render for Dock {
                 self.0
                     .control(id, act)
                     .p_0()
-                    .size(px(54.))
+                    .size(px(n))
                     .rounded(px(16.))
                     .justify_center()
                     .bg(rgb(color))
                     .hover(|s| s.bg(rgb(PURPLE)).border_2().border_color(white()))
                     .text_color(white())
-                    .child(icon(asset, 32.)),
+                    .child(icon(asset, n * 0.59)),
             );
         }
         base().flex().justify_center().items_start().child(dock)

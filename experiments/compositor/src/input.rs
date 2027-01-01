@@ -9,7 +9,9 @@ use smithay::{
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Shortcut {
-    Switch,
+    Desktop(isize, bool),
+    Switch(bool),
+    Cancel,
     NextWindow,
     Minimize,
     Close,
@@ -19,6 +21,16 @@ enum Shortcut {
 }
 #[allow(non_upper_case_globals)] // XKB names, e.g. KEY_Tab
 fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
+    if m.ctrl && !m.logo && !m.alt && !m.iso_level3_shift {
+        return match sym {
+            KEY_Left => Some(Shortcut::Desktop(-1, m.shift)),
+            KEY_Right => Some(Shortcut::Desktop(1, m.shift)),
+            _ => None,
+        };
+    }
+    if m.logo && !m.alt && !m.ctrl && matches!(sym, KEY_Tab | KEY_ISO_Left_Tab) {
+        return Some(Shortcut::Switch(m.shift));
+    }
     if !m.logo || m.alt || m.shift {
         return None;
     }
@@ -26,7 +38,6 @@ fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
         return (sym == KEY_f).then_some(Shortcut::Full);
     }
     match sym {
-        KEY_Tab => Some(Shortcut::Switch),
         KEY_grave => Some(Shortcut::NextWindow),
         KEY_w => Some(Shortcut::Close),
         KEY_m => Some(Shortcut::Minimize),
@@ -44,24 +55,89 @@ fn same_app(a: &Window, b: &Window) -> bool {
             .id()
             .same_client_as(&top(b).wl_surface().id())
 }
+// The order is frozen for the entire Command hold. Only release changes focus.
+pub(super) struct Cycle<T> {
+    items: Vec<T>,
+    selected: usize,
+}
+impl<T> Cycle<T> {
+    fn step(&mut self, back: bool) {
+        let n = self.items.len();
+        self.selected = (self.selected + if back { n - 1 } else { 1 }) % n;
+    }
+}
 impl App {
+    pub(super) fn cancel_cycle(&mut self) {
+        if self.cycle.take().is_some() {
+            self.notify_panel("cancel-cycle");
+        }
+    }
+    fn step_cycle(&mut self, back: bool) {
+        if self.cycle.is_none() {
+            let mut items = Vec::new();
+            for w in self
+                .current
+                .space
+                .elements()
+                .rev()
+                .chain(self.current.hidden.iter().rev().map(|p| &p.0))
+            {
+                if !items.iter().any(|a| same_app(a, w)) {
+                    items.push(w.clone());
+                }
+            }
+            if items.is_empty() {
+                return;
+            }
+            self.cycle = Some(Cycle { items, selected: 0 });
+        }
+        let cycle = self.cycle.as_mut().unwrap();
+        cycle.step(back);
+        let mut message = format!("cycle {} ", cycle.selected);
+        for w in cycle.items.iter().take(12) {
+            message.push(match app_id(w).as_str() {
+                "org.luma.Notes" => 'N',
+                "org.gnome.Calculator" => 'C',
+                "org.luma.Settings" => 'S',
+                s if s.contains("Ptyxis") || s.contains("Terminal") => 'T',
+                _ => 'A',
+            });
+        }
+        self.notify_panel(&message);
+    }
+    fn finish_cycle(&mut self) {
+        if let Some(cycle) = self.cycle.take() {
+            self.notify_panel("cancel-cycle");
+            let w = &cycle.items[cycle.selected];
+            if let Some(i) = self.current.hidden.iter().position(|p| &p.0 == w) {
+                self.restore(i)
+            } else if self.current.space.element_location(w).is_some() {
+                self.focus(Some(w.clone()));
+            }
+        }
+    }
     fn execute(&mut self, action: Shortcut) {
-        if action == Shortcut::Switch
-            && !self.hidden.is_empty()
-            && self.space.elements().count() < 2
-        {
-            self.restore(self.hidden.len() - 1);
+        if let Shortcut::Switch(back) = action {
+            self.step_cycle(back);
+            return;
+        }
+        self.cancel_cycle();
+        if let Shortcut::Desktop(delta, carry) = action {
+            self.adjacent(delta, carry);
             return;
         }
         let Some(w) = self.front() else { return };
         match action {
-            Shortcut::Switch | Shortcut::NextWindow => {
+            Shortcut::Desktop(..) | Shortcut::Switch(_) => unreachable!(),
+            Shortcut::Cancel => (),
+            Shortcut::NextWindow => {
                 let next = self
+                    .current
                     .space
                     .elements()
                     .rev()
                     .skip(1)
-                    .find(|other| same_app(&w, other) == (action == Shortcut::NextWindow))
+                    .find(|other| same_app(&w, other))
                     .cloned();
                 if let Some(other) = next {
                     self.focus(Some(other))
@@ -69,9 +145,10 @@ impl App {
             }
             Shortcut::Close => top(&w).send_close(),
             Shortcut::Minimize => self.hide(w),
-            Shortcut::Full => self.fullscreen(w, self.full.is_none()),
+            Shortcut::Full => self.fullscreen(w, self.current.full.is_none()),
             Shortcut::Hide | Shortcut::Quit => {
                 let targets: Vec<_> = self
+                    .current
                     .space
                     .elements()
                     .filter(|a| **a == w || same_app(&w, a))
@@ -80,7 +157,8 @@ impl App {
                 if action == Shortcut::Quit {
                     // A polite close request only. Never terminate a client process.
                     for win in targets.iter().chain(
-                        self.hidden
+                        self.current
+                            .hidden
                             .iter()
                             .map(|pair| &pair.0)
                             .filter(|a| same_app(&w, a)),
@@ -104,11 +182,12 @@ impl App {
         } else {
             KeyState::Released
         };
+        let serial = SERIAL_COUNTER.next_serial();
         let result = self.seat.get_keyboard().unwrap().input(
             self,
             code.into(),
             state,
-            SERIAL_COUNTER.next_serial(),
+            serial,
             time,
             |app, m, k| {
                 if let Some(i) = app.down.iter().position(|&v| v == code) {
@@ -118,10 +197,27 @@ impl App {
                     return FilterResult::Intercept(None);
                 }
                 if pressed {
+                    if app.cycle.is_some() && k.modified_sym().raw() == KEY_Escape {
+                        app.down.push(code);
+                        return FilterResult::Intercept(Some(Shortcut::Cancel));
+                    }
+                    if app.desktops.panel_menu && k.modified_sym().raw() == KEY_Escape {
+                        app.notify_panel("dismiss");
+                        app.desktops.panel_menu = false;
+                        app.down.push(code);
+                        return FilterResult::Intercept(None);
+                    }
+                    if app.desktops.grab.as_ref().is_some_and(|g| !g.has_ended()) {
+                        app.desktops.last_press = Some(serial);
+                        return FilterResult::Forward;
+                    }
                     if let Some(action) = shortcut(m, k.modified_sym().raw()) {
                         app.down.push(code);
                         return FilterResult::Intercept(Some(action));
                     }
+                }
+                if pressed {
+                    app.desktops.last_press = Some(serial);
                 }
                 FilterResult::Forward
             },
@@ -129,10 +225,16 @@ impl App {
         if let Some(Some(action)) = result {
             self.execute(action)
         }
+        if !pressed
+            && self.cycle.is_some()
+            && !self.seat.get_keyboard().unwrap().modifier_state().logo
+        {
+            self.finish_cycle();
+        }
     }
     fn hit(&self) -> (Option<(WlSurface, Point<f64, Logical>)>, Option<Window>) {
         let p = self.pointer;
-        if let Some((w, _, _)) = &self.full {
+        if let Some((w, _, _)) = &self.current.full {
             return (
                 w.surface_under(p, WindowSurfaceType::ALL)
                     .map(|(s, pos)| (s, pos.to_f64())),
@@ -151,13 +253,23 @@ impl App {
                 }
             }
         }
-        if let Some((w, pos)) = self.space.element_under(p) {
+        if let Some((w, pos)) = self.current.space.element_under(p) {
             let hit = w
                 .surface_under(p - pos.to_f64(), WindowSurfaceType::ALL)
                 .map(|(s, o)| (s, (pos + o).to_f64()));
             return (hit, Some(w.clone()));
         }
         (None, None)
+    }
+    pub(super) fn refresh_pointer(&mut self) {
+        let ptr = self.seat.get_pointer().unwrap();
+        let event = MotionEvent {
+            location: self.pointer,
+            serial: SERIAL_COUNTER.next_serial(),
+            time: 0,
+        };
+        ptr.motion(self, self.hit().0, &event);
+        ptr.frame(self);
     }
     pub(super) fn mouse(&mut self, x: u16, y: u16, mask: u8, time: u32) {
         self.pointer = (f64::from(x) / self.scale, f64::from(y) / self.scale).into();
@@ -166,7 +278,7 @@ impl App {
             let mut loc = self.pointer.to_i32_round() + delta;
             loc.y = loc.y.clamp(36, self.extent().h - 50);
             loc.x = loc.x.clamp(40 - w.geometry().size.w, self.extent().w - 40);
-            self.space.map_element(w, loc, true);
+            self.current.space.map_element(w, loc, true);
             self.dirty = true;
             if mask & 1 == 0 {
                 self.drag = None
@@ -179,7 +291,13 @@ impl App {
             time,
         };
         ptr.motion(self, target, &motion);
-        if mask & 1 != 0 && self.buttons & 1 == 0 {
+        if mask & 7 != 0 && self.buttons & 7 == 0 && self.desktops.grab.is_none() {
+            if self.desktops.panel_menu
+                && (window.is_some() || self.pointer.y >= 224. || ptr.current_focus().is_none())
+            {
+                self.notify_panel("dismiss");
+                self.desktops.panel_menu = false;
+            }
             if let Some(w) = window {
                 self.focus(Some(w))
             }
@@ -191,10 +309,14 @@ impl App {
                 } else {
                     ButtonState::Released
                 };
+                let serial = SERIAL_COUNTER.next_serial();
+                if state == ButtonState::Pressed {
+                    self.desktops.last_press = Some(serial);
+                }
                 ptr.button(
                     self,
                     &ButtonEvent {
-                        serial: SERIAL_COUNTER.next_serial(),
+                        serial,
                         time,
                         button,
                         state,
@@ -220,6 +342,7 @@ impl App {
         let mut it = s.split_whitespace();
         match it.next() {
             Some("reset") => {
+                self.cancel_cycle();
                 for key in self.seat.get_keyboard().unwrap().pressed_keys() {
                     self.key(key.raw(), false, time)
                 }
@@ -289,4 +412,52 @@ fn editing_and_alternate_combinations_stay_with_the_client() {
         assert_eq!(shortcut(&mods, KEY_w), None);
         assert_eq!(shortcut(&mods, KEY_q), None);
     }
+}
+
+#[test]
+fn desktop_keys_are_exact() {
+    let ctrl = ModifiersState {
+        ctrl: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        shortcut(&ctrl, KEY_Right),
+        Some(Shortcut::Desktop(1, false))
+    );
+    assert_eq!(
+        shortcut(
+            &ModifiersState {
+                shift: true,
+                ..ctrl
+            },
+            KEY_Left
+        ),
+        Some(Shortcut::Desktop(-1, true))
+    );
+    assert_eq!(
+        shortcut(&ModifiersState { alt: true, ..ctrl }, KEY_Left),
+        None
+    );
+    assert_eq!(
+        shortcut(&ModifiersState { logo: true, ..ctrl }, KEY_Right),
+        None
+    );
+    assert_eq!(shortcut(&ModifiersState::default(), KEY_Right), None);
+}
+
+#[test]
+fn command_tab_preserves_order_until_release() {
+    let mut cycle = Cycle {
+        items: vec!["Terminal", "Calculator", "Notes"],
+        selected: 0,
+    };
+    cycle.step(false);
+    assert_eq!(cycle.items[cycle.selected], "Calculator");
+    cycle.step(false);
+    assert_eq!(cycle.items[cycle.selected], "Notes");
+    cycle.step(false);
+    assert_eq!(cycle.items[cycle.selected], "Terminal");
+    cycle.step(true);
+    assert_eq!(cycle.items[cycle.selected], "Notes");
+    assert_eq!(cycle.items, ["Terminal", "Calculator", "Notes"]);
 }

@@ -72,6 +72,8 @@ use std::{
 };
 mod delegates;
 mod input;
+mod workspaces;
+use workspaces::{Desktops, Workspace};
 #[cfg(feature = "monitor")]
 mod monitor;
 mod preview;
@@ -101,15 +103,17 @@ struct App {
     renderer: GlesRenderer,
     output: Output,
     scale: f64,
-    space: Space<Window>,
+    current: Workspace,
+    desktops: Desktops,
+    runtime: PathBuf,
+    sender: UnixDatagram,
     popups: PopupManager,
     dirty: bool,
-    hidden: Vec<(Window, Pt)>,
-    full: Option<(Window, Pt, smithay::utils::Size<i32, Logical>)>,
     pointer: Point<f64, Logical>,
     drag: Option<(Window, Pt)>,
     buttons: u8,
     down: Vec<u32>,
+    cycle: Option<input::Cycle<Window>>,
 }
 fn top(w: &Window) -> &ToplevelSurface {
     w.toplevel().expect("native Wayland windows only")
@@ -124,24 +128,29 @@ fn app_id(w: &Window) -> String {
 }
 impl App {
     fn find(&self, s: &WlSurface) -> Option<Window> {
-        self.space
+        self.current
+            .space
             .elements()
             .find(|w| top(w).wl_surface() == s)
             .cloned()
     }
     fn front(&self) -> Option<Window> {
-        self.space.elements().next_back().cloned()
+        self.current.space.elements().next_back().cloned()
     }
     fn focus(&mut self, window: Option<Window>) {
-        if let Some((full, _, _)) = self.full.clone() {
+        self.cancel_cycle();
+        if window != self.front() || window.is_none() {
+            self.dismiss_popups();
+        }
+        if let Some((full, _, _)) = self.current.full.clone() {
             if window.as_ref() != Some(&full) {
                 self.fullscreen(full, false)
             }
         }
         if let Some(w) = &window {
-            self.space.raise_element(w, true)
+            self.current.space.raise_element(w, true)
         }
-        for w in self.space.elements() {
+        for w in self.current.space.elements() {
             top(w).send_pending_configure();
         }
         self.seat.get_keyboard().unwrap().set_focus(
@@ -149,9 +158,13 @@ impl App {
             window.map(|w| top(&w).wl_surface().clone()),
             SERIAL_COUNTER.next_serial(),
         );
+        self.publish();
         self.dirty = true;
     }
     fn committed(&mut self, s: &WlSurface) {
+        if self.inactive_commit(s) {
+            return;
+        }
         self.dirty = true;
         self.popups.commit(s);
         if let Some(w) = self.find(s) {
@@ -183,66 +196,59 @@ impl App {
             .to_i32_round()
     }
     fn fullscreen(&mut self, w: Window, on: bool) {
-        if on && self.full.is_none() {
-            let Some(loc) = self.space.element_location(&w) else {
+        if on && self.current.full.is_none() {
+            let Some(loc) = self.current.space.element_location(&w) else {
                 return;
             };
-            self.full = Some((w.clone(), loc, w.geometry().size));
+            self.current.full = Some((w.clone(), loc, w.geometry().size));
             let size = self.extent();
             top(&w).with_pending_state(|s| {
                 s.size = Some(size);
                 s.states.set(xdg_toplevel::State::Fullscreen);
             });
-            self.space.map_element(w.clone(), (0, 0), true);
-        } else if !on && self.full.as_ref().is_some_and(|a| a.0 == w) {
-            let (_, loc, size) = self.full.take().unwrap();
+            self.current.space.map_element(w.clone(), (0, 0), true);
+        } else if !on && self.current.full.as_ref().is_some_and(|a| a.0 == w) {
+            let (_, loc, size) = self.current.full.take().unwrap();
             top(&w).with_pending_state(|s| {
                 s.size = Some(size);
                 s.states.unset(xdg_toplevel::State::Fullscreen);
             });
-            self.space.map_element(w.clone(), loc, true);
+            self.current.space.map_element(w.clone(), loc, true);
         }
         top(&w).send_configure();
         self.dirty = true;
     }
     fn hide(&mut self, w: Window) {
-        if self.full.is_some() {
+        if self.current.full.is_some() {
             self.fullscreen(w.clone(), false)
         }
-        if let Some(p) = self.space.element_location(&w) {
-            self.space.unmap_elem(&w);
+        if let Some(p) = self.current.space.element_location(&w) {
+            self.current.space.unmap_elem(&w);
             w.set_activated(false);
             top(&w).send_pending_configure();
-            self.hidden.push((w, p));
+            self.current.hidden.push((w, p));
             self.focus(self.front());
         }
     }
     fn restore(&mut self, index: usize) {
-        let (w, p) = self.hidden.remove(index);
-        self.space.map_element(w.clone(), p, true);
+        let (w, p) = self.current.hidden.remove(index);
+        self.current.space.map_element(w.clone(), p, true);
         self.focus(Some(w));
     }
     fn control(&mut self, verb: &str) {
-        if verb == "show" {
-            if let Some(i) = self
-                .hidden
-                .iter()
-                .position(|(w, _)| app_id(w) == "org.luma.Notes")
-            {
-                self.restore(i);
-                return;
-            }
+        if self.desktop_command(verb) {
+            return;
         }
         let target = self
+            .current
             .space
             .elements()
             .find(|w| app_id(w) == "org.luma.Notes")
             .cloned();
         if let Some(w) = target {
             match verb {
-                "show" => self.focus(Some(w)),
                 "hide" => self.hide(w),
-                "full" => self.fullscreen(w, self.full.is_none()),
+                "full" => self.fullscreen(w, self.current.full.is_none()),
                 "close" => top(&w).send_close(),
                 _ => (),
             }
@@ -256,7 +262,7 @@ impl XdgShellHandler for App {
     }
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let win = Window::new_wayland_window(surface);
-        self.space.map_element(win.clone(), (42, 70), true);
+        self.current.space.map_element(win.clone(), (42, 70), true);
         self.focus(Some(win));
     }
     fn app_id_changed(&mut self, s: ToplevelSurface) {
@@ -264,34 +270,43 @@ impl XdgShellHandler for App {
             let size = self.extent();
             let pos = match app_id(&w).as_str() {
                 "org.luma.Notes" => (((size.w - 844) / 2).max(0), ((size.h - 556) / 2).max(36)),
+                "org.luma.Settings" => (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(36)),
                 "org.gnome.Calculator" => ((size.w - 400).max(0), 46),
-                _ => return,
+                _ => {
+                    self.publish();
+                    return;
+                }
             };
-            if self.space.element_location(&w) == Some((42, 70).into()) {
-                self.space.map_element(w, pos, true)
+            if self.current.space.element_location(&w) == Some((42, 70).into()) {
+                self.current.space.map_element(w, pos, true);
+                self.publish();
             }
         }
     }
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.forget_inactive(&surface);
         if let Some(w) = self.find(surface.wl_surface()) {
-            self.space.unmap_elem(&w);
-            if self.full.as_ref().is_some_and(|f| f.0 == w) {
-                self.full = None
+            self.current.space.unmap_elem(&w);
+            if self.current.full.as_ref().is_some_and(|f| f.0 == w) {
+                self.current.full = None
             }
             self.focus(self.front());
         }
-        self.hidden.retain(|(w, _)| top(w) != &surface);
-        self.drag = None;
+        self.current.hidden.retain(|(w, _)| top(w) != &surface);
+        if self.drag.as_ref().is_some_and(|(w, _)| top(w) == &surface) {
+            self.drag = None;
+        }
         self.dirty = true;
     }
     fn move_request(&mut self, s: ToplevelSurface, _: wl_seat::WlSeat, serial: Serial) {
         let ptr = self.seat.get_pointer().unwrap();
-        if self.full.is_none()
+        if self.current.full.is_none()
             && ptr.has_grab(serial)
             && ptr.current_focus().as_ref() == Some(s.wl_surface())
         {
             if let Some(w) = self.find(s.wl_surface()) {
-                let offset = self.space.element_location(&w).unwrap() - self.pointer.to_i32_round();
+                let offset =
+                    self.current.space.element_location(&w).unwrap() - self.pointer.to_i32_round();
                 self.drag = Some((w, offset));
             }
         }
@@ -315,7 +330,39 @@ impl XdgShellHandler for App {
         s.with_pending_state(|state| state.geometry = p.get_geometry());
         let _ = self.popups.track_popup(PopupKind::Xdg(s));
     }
-    fn grab(&mut self, _: PopupSurface, _: wl_seat::WlSeat, _: Serial) {}
+    fn grab(&mut self, s: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, find_popup_root_surface};
+        use smithay::input::pointer::Focus;
+        let popup = PopupKind::Xdg(s.clone());
+        let Ok(root) = find_popup_root_surface(&popup) else {
+            return;
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let pointer = self.seat.get_pointer().unwrap();
+        let valid = self.desktops.last_press == Some(serial)
+            || pointer.has_grab(serial)
+            || self
+                .desktops
+                .grab
+                .as_ref()
+                .is_some_and(|g| !g.has_ended() && g.serial() == serial);
+        if !self.seat.owns(&seat)
+            || !valid
+            || self.front().is_none_or(|w| top(&w).wl_surface() != &root)
+        {
+            s.send_popup_done();
+            return;
+        }
+        if let Ok(grab) = self.popups.grab_popup(root, popup, &self.seat, serial) {
+            keyboard.set_focus(self, grab.current_grab(), serial);
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+            pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+            self.desktops.grab = Some(grab);
+        }
+    }
+    fn popup_destroyed(&mut self, _: PopupSurface) {
+        self.dirty = true;
+    }
     fn reposition_request(&mut self, s: PopupSurface, p: PositionerState, token: u32) {
         s.with_pending_state(|state| state.geometry = p.get_geometry());
         s.send_repositioned(token);
@@ -502,17 +549,23 @@ fn main() -> Result<()> {
         dh,
         dma,
         renderer,
-        space,
+        current: Workspace {
+            space,
+            ..Default::default()
+        },
+        desktops: Desktops::default(),
+        sender: control.try_clone()?,
+        runtime: runtime.clone(),
         output,
         scale,
         popups: Default::default(),
         dirty: true,
-        hidden: vec![],
-        full: None,
+
         drag: None,
         pointer: (width as f64 / (2. * scale), height as f64 / (2. * scale)).into(),
         buttons: 0,
         down: vec![],
+        cycle: None,
     };
     eprintln!(
         "Luma: {width}x{height} @ 75, scale={scale}, {}",
@@ -580,6 +633,11 @@ fn main() -> Result<()> {
                 .insert_client(stream, Arc::new(ClientState::default()))?;
         }
         display.dispatch_clients(&mut state)?;
+        if state.desktops.grab.as_ref().is_some_and(|g| g.has_ended()) {
+            state.dismiss_popups();
+            state.focus(state.front());
+            state.refresh_pointer();
+        }
         let mut data = [0u8; 96];
         while let Ok(n) = control.recv(&mut data) {
             let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
@@ -603,7 +661,7 @@ fn main() -> Result<()> {
                 next + period
             };
             state.dirty = false;
-            state.space.refresh();
+            state.current.space.refresh();
             state.popups.cleanup();
             let mut layers = layer_map_for_output(&state.output);
             layers.cleanup();
@@ -636,7 +694,7 @@ fn main() -> Result<()> {
                 #[cfg(not(feature = "monitor"))]
                 None => unreachable!(),
             };
-            let result = if let Some((win, _, _)) = &state.full {
+            let result = if let Some((win, _, _)) = &state.current.full {
                 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
                 let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
                     render_elements_from_surface_tree(
@@ -656,8 +714,12 @@ fn main() -> Result<()> {
                     [0., 0., 0., 1.],
                 )?
             } else {
-                let scene =
-                    space_render_elements(&mut state.renderer, [&state.space], &state.output, 1.)?;
+                let scene = space_render_elements(
+                    &mut state.renderer,
+                    [&state.current.space],
+                    &state.output,
+                    1.,
+                )?;
                 extra.extend(scene.into_iter().map(Draw::from));
                 if let Some(bg) = &wallpaper {
                     let src = Rectangle::from_size((width as f64, height as f64).into());
@@ -698,7 +760,7 @@ fn main() -> Result<()> {
                 }
             }
             let time = epoch.elapsed();
-            for w in state.space.elements() {
+            for w in state.current.space.elements() {
                 w.send_frame(&state.output, time, None, |_, _| Some(state.output.clone()))
             }
             for layer in layer_map_for_output(&state.output).layers() {

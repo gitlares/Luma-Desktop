@@ -1,0 +1,193 @@
+//! Lab-only notifications. No polling and no input events on this channel.
+use super::*;
+use std::{
+    future::poll_fn,
+    os::unix::net::UnixDatagram,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        mpsc::{TryRecvError, sync_channel},
+    },
+    task::{Poll, Waker},
+};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Role {
+    Combined,
+    Panel,
+    Notes,
+}
+
+pub fn listen(role: Role, cx: &mut Context<Desk>) {
+    let name = if role == Role::Panel {
+        "luma-panel"
+    } else {
+        "luma-notes"
+    };
+    let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join(name);
+    let socket = UnixDatagram::bind(path).expect("bind private session endpoint");
+    let (send, recv) = sync_channel(16);
+    let wake = Arc::new(Mutex::new(None::<Waker>));
+    let signal = wake.clone();
+    std::thread::spawn(move || {
+        let mut bytes = [0; 64];
+        while let Ok(n) = socket.recv(&mut bytes) {
+            if send.send((bytes, n)).is_err() {
+                break;
+            }
+            if let Some(w) = signal.lock().unwrap().take() {
+                w.wake();
+            }
+        }
+    });
+    cx.spawn(async move |desk, cx| {
+        while let Some((bytes, n)) = poll_fn(|task| {
+            let mut guard = wake.lock().unwrap();
+            match recv.try_recv() {
+                Ok(msg) => Poll::Ready(Some(msg)),
+                Err(TryRecvError::Disconnected) => Poll::Ready(None),
+                Err(TryRecvError::Empty) => {
+                    *guard = Some(task.waker().clone());
+                    Poll::Pending
+                }
+            }
+        })
+        .await
+        {
+            let Ok(msg) = std::str::from_utf8(&bytes[..n]) else {
+                continue;
+            };
+            if desk.update(cx, |d, cx| d.receive(msg, cx)).is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
+    if role == Role::Panel {
+        window_command("status", "");
+    }
+}
+impl Desk {
+    fn receive(&mut self, msg: &str, cx: &mut Context<Self>) {
+        if self.role == Role::Notes {
+            let act = match msg {
+                "new" => Action::New,
+                "read" => Action::Read,
+                "show" => Action::Show,
+                "sidebar" => Action::Sidebar,
+                _ => return,
+            };
+            self.action(act, cx);
+            return;
+        }
+        match msg {
+            "dismiss" => self.menu = None,
+            "preferences" => self.prefs = settings::Preferences::load(),
+            "launch-settings" => Self::launch_settings(false, cx),
+            "launch-network" => Self::launch_settings(true, cx),
+            "cancel-cycle" => self.cycle = None,
+            msg if msg.starts_with("cycle ") => {
+                if let Some((n, apps)) = msg[6..].split_once(' ') {
+                    self.cycle = n
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|&i| i < apps.len() && apps.is_ascii())
+                        .map(|i| (i, apps.to_owned()));
+                    self.menu = None;
+                }
+            }
+            "launch-calculator" => Self::launch_calculator(cx),
+            _ => {
+                let mut parts = msg.split_whitespace();
+                if parts.next() != Some("state") {
+                    return;
+                }
+                let (Some(index), Some(total)) = (
+                    parts.next().and_then(|v| v.parse::<usize>().ok()),
+                    parts.next().and_then(|v| v.parse::<usize>().ok()),
+                ) else {
+                    return;
+                };
+                if !(1..=6).contains(&total) || !(1..=total).contains(&index) {
+                    return;
+                }
+                let app = parts.next();
+                let active = app == Some("notes");
+                let name = app.unwrap_or_default();
+                if (self.current, self.total, self.active, self.app.as_str())
+                    == (index, total, active, name)
+                    && self.menu.is_none()
+                {
+                    return;
+                }
+                self.active = active;
+                self.app = name.to_owned();
+                self.menu = None;
+                self.current = index;
+                self.total = total;
+            }
+        }
+        cx.notify();
+    }
+    pub fn panel_action(&self, act: Action) -> bool {
+        if self.role != Role::Panel {
+            return false;
+        }
+        let verb = match act {
+            Action::New => "new",
+            Action::Show => "show",
+            Action::Read => "read",
+            Action::Sidebar => "sidebar",
+            Action::Calculator => "calculator",
+            _ => return false,
+        };
+        window_command(verb, "");
+        true
+    }
+}
+pub fn switcher(selected: usize, apps: &str) -> Div {
+    const TERM:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round"><path d="M4 6l6 6-6 6m9-1h7"/></svg>"#;
+    let mut strip = row()
+        .p(px(13.))
+        .gap(px(6.))
+        .rounded(px(28.))
+        .bg(rgba(0xfaf9fff5))
+        .border_1()
+        .border_color(white())
+        .shadow_lg();
+    for (i, code) in apps.chars().enumerate() {
+        let (glyph, color, label) = match code {
+            'N' => (PEN, 0x744bea, ui().notes.as_str()),
+            'C' => (CALC, 0x29283c, ui().calculator.as_str()),
+            'T' => (TERM, 0x212128, "Terminal"),
+            'S' => (CLOCK, 0x767888, ui().settings.as_str()),
+            _ => (LOGO, 0x626574, "App"),
+        };
+        strip = strip.child(
+            div()
+                .w(px(118.))
+                .py(px(11.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(20.))
+                .when(i == selected, |v| v.bg(rgba(0x27224024)))
+                .child(
+                    row()
+                        .size(px(66.))
+                        .rounded(px(18.))
+                        .justify_center()
+                        .bg(rgb(color))
+                        .child(icon(glyph, 40.)),
+                )
+                .child(div().text_size(px(13.)).child(label)),
+        );
+    }
+    row()
+        .absolute()
+        .bottom(px(15.))
+        .w_full()
+        .justify_center()
+        .child(strip)
+}

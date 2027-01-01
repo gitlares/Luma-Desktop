@@ -36,6 +36,32 @@ def click(x,y):
     for down in (0,1,0):
         s.sendall(struct.pack('!BBHH',5,down,int(x),int(y)))
         time.sleep(.08)
+if sys.argv[1:] == ["--workspaces"]:
+    # Disposable lab only. Compare the window area, excluding clock and Dock.
+    assert (w,h)==(1920,1080)
+    def center(name):
+        return screen(name)[120*w*4:-120*w*4:16]
+    ctrl,left,right,shift=0xffe3,0xff51,0xff53,0xffe1
+    chord(0xffe9,ord('n'))
+    chord(ord('z'))
+    original=center('edited')
+    chord(ctrl,right)
+    empty=center('empty')
+    assert original!=empty
+    chord(ctrl,left)
+    assert center('restored')==original
+    chord(ctrl,shift,right)
+    assert center('moved')==original
+    chord(ctrl,left)
+    assert center('previous')==empty
+    click(w//2+35,h-55)
+    time.sleep(2)
+    assert center('calculator')!=empty
+    chord(ctrl,right)
+    assert center('notes')==original
+    print("Desktop switching, movement and window contents verified")
+    s.close()
+    sys.exit(0)
 cmd={'mac':0xffeb,'pc':0xffe9}[sys.argv[1]]
 start=screen('start')
 chord(cmd,ord('m'))

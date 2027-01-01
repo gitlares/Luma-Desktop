@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Lab launcher. Keep clients alive when the panel needs to be replaced.
+set -eu
+cd "$(dirname "$0")"
+rt=${XDG_RUNTIME_DIR:?}
+gui=../gpui/target/release/luma-gpui
+server= panel= notes=
+cleanup() {
+    trap - EXIT INT TERM HUP
+    for p in "$panel" "$notes" "$server"; do
+        if [[ -n "$p" ]]; then kill "$p" 2>/dev/null || :; fi
+    done
+    wait || :
+    rm -f "$rt"/{wall.png,wall.rgba,wayland-luma,wayland-luma.lock,luma-control,luma-panel,luma-notes}
+    rmdir "$rt" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM HUP
+target/release/luma-compositor & server=$!
+for ((i=0; i<200; i++)); do
+    kill -0 "$server" || exit 1
+    [[ -S "$rt/luma-control" && -S "$rt/wayland-luma" ]] && break
+    sleep .05
+done
+test -S "$rt/luma-control"
+start_panel() {
+    rm -f "$rt/luma-panel"
+    "$gui" --panel & panel=$!
+    echo "Panel $panel"
+}
+start_notes() {
+    rm -f "$rt/luma-notes"
+    "$gui" --notes & notes=$!
+    echo "Notes $notes"
+}
+start_panel
+if [[ "${1:-}" != --shell-only ]]; then start_notes; fi
+echo "Compositor $server"
+panel_retries=0 notes_retries=0
+while :; do
+    status=0
+    wait -n -p child || status=$?
+    [[ -n "${child:-}" ]] || exit "$status"
+    case "$child" in
+        "$server") server=; exit "$status" ;;
+        "$panel")
+            panel=
+            if (( ++panel_retries <= 3 )); then
+                sleep 0.3
+                start_panel
+            else
+                echo "Panel restart limit reached. Keeping clients alive." >&2
+            fi ;;
+        "$notes")
+            notes=
+            if (( ++notes_retries <= 2 )); then
+                sleep 0.3
+                start_notes
+            else
+                echo "Notes restart limit reached." >&2
+            fi ;;
+    esac
+done

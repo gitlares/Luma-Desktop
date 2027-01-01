@@ -2,7 +2,6 @@
 # New virtual seat, private runtime directory, no physical display or host keyboard.
 set -eu
 cd "$(dirname "$0")"
-base=$PWD
 test -x target/release/luma-compositor
 test -x ../gpui/target/release/luma-gpui
 run=$(mktemp -d)
@@ -18,14 +17,4 @@ export WGPU_BACKEND=vulkan
 . ./wallpaper.sh
 luma_prepare_wallpaper "$run" "${LUMA_MODE:-1280x800}"
 echo "Runtime $run"
-export COMP="$base/target/release/luma-compositor" SHELL_BIN="$base/../gpui/target/release/luma-gpui"
-exec dbus-run-session -- sh -eu -c '
-    "$COMP" & server=$!
-    trap "kill $server 2>/dev/null || true" EXIT
-    for try in $(seq 1 100); do
-       [ -S "$LUMA_CONTROL" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break
-       sleep .05
-    done
-    kill -0 "$server"
-    "$SHELL_BIN" "$@"
-' sh "$@"
+exec dbus-run-session -- bash ./session.sh "$@"
