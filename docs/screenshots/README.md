@@ -82,3 +82,7 @@ Magnolia, 1 January 2027, Radeon RX 6500 XT. Unmodified HDMI captures at 1920 ×
 - [Finder with the lab home](2027-01-01-dock/dockready-finder.png)
 
 Application grids showing third-party marks and local software stay in the private visual archive.
+
+### Font loading experiment · font1
+
+Magnolia, 1 January 2027. Same HDMI setup and scenes as dock2, captured with the optional typeface selection patch. Both [empty desktop](2027-01-01-dock/ab-fontready-empty.png) and [Notes](2027-01-01-dock/ab-fontready-notes.png) match the previous build outside the clock rectangle.

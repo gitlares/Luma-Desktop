@@ -46,3 +46,15 @@ The [dock2 run](../experiments/compositor/measurements/desktop/dockready/) used 
 | Sidebar | 69.89 | 37.51 | 128.04 | 0.200 | 0.599 | 95.03 | 116.17 | 58.50 |
 
 Session PSS increased by 1.66 MiB at startup and 5.02 MiB with Notes versus hidpi1. The Notes process mapped several unused Inter Display styles. Check which pages can be avoided while keeping identical text. Core graphics time during sidebar changes was 12.72 ms per ten seconds. This workload does not measure Dock animation or Finder browsing. The original GNOME run used the previous Notes executable.
+
+### Loading only the requested typeface
+
+The [font1 run](../experiments/compositor/measurements/desktop/fontready/) kept the dock2 compositor and changed only the compact GPUI build. Use `LUMA_LAZY_FONTS=1 python3 tools/build_gpui_lab.py` to reproduce the opt-in experiment. The temporary patch looks for one upright face with the exact family, width and weight. It preserves GPUI's original path for fallback chains, missing or ambiguous results, slanted styles and fonts without the required glyph. Neither the system font directory nor the registry is modified.
+
+| Scene | Core PSS MiB | Notes PSS MiB | Session PSS MiB | Core CPU % | Session CPU % | Core VRAM MiB | Session VRAM MiB | Session graphics ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Empty | 75.27 | 0 | 96.21 | 0 | 0 | 86.20 | 86.20 | 0 |
+| Notes | 66.03 | 31.03 | 117.78 | 0 | 0 | 95.03 | 116.18 | 0 |
+| Sidebar | 66.03 | 31.14 | 117.89 | 0.200 | 0.599 | 95.03 | 116.18 | 58.29 |
+
+The private session saved 7.01 MiB at startup and 10.13 MiB with Notes compared to dock2. In Notes the only Inter faces with resident pages were Regular, SemiBold and Display SemiBold. The [pixel comparison](../tools/compare_hdmi.py) reported zero changes in both HDMI scenes outside the clock. A separate 2560 × 1600 Spanish preview at 2× matched below the menu bar. Other scripts, variable fonts, more complex documents and cold starts need further coverage. During sidebar changes the core used 12.70 graphics ms per ten seconds. The compact client (SHA-256 prefix 258958a55c79) measured 26,536,488 bytes and took 55.77 s to build with warm dependencies. Keep this trial opt-in pending broader tests and an upstream review.

@@ -28,6 +28,40 @@ def change(path, old, new, count=1):
                     + text.replace(old, new))
 
 
+def lazy_faces(path):
+    """Try an unambiguous normal face before GPUI loads every style in the family."""
+    change(path, "        let candidates = if let Some(font_ids)", """
+        // Luma lab. Leave user fallback chains, slanted and ambiguous faces
+        // to the original matcher. Never cache a subset as a whole family.
+        if font.fallbacks.is_none() && font.style == gpui::FontStyle::Normal {
+            let exact = {
+                let mut faces = state.font_system.db().faces().filter(|face| {
+                    face.style == cosmic_text::Style::Normal
+                        && face.stretch == cosmic_text::Stretch::Normal
+                        && f32::from(face.weight.0) == font.weight.0
+                        && face.families.iter().any(|family| family.0 == font.family.as_ref())
+                });
+                faces.next().map(|f| f.id).filter(|_| faces.next().is_none())
+            };
+            if let Some(id) = exact {
+                if let std::result::Result::Ok(ids) = state.load_family(&font.family, &font.features, None, Some(id)) {
+                    if let Some(&font_id) = ids.first() {
+                        return Ok(font_id);
+                    }
+                }
+            }
+        }
+        let candidates = if let Some(font_ids)""")
+    change(path, "font.fallbacks.as_ref())?;", "font.fallbacks.as_ref(), None)?;")
+    change(path, "load_family(fallback_name, features, None)?",
+           "load_family(fallback_name, features, None, None)?")
+    change(path, "        fallbacks: Option<&FontFallbacks>,",
+           "        fallbacks: Option<&FontFallbacks>,\n        exact: Option<cosmic_text::fontdb::ID>,")
+    change(path, "            .filter(|face| face.families.iter()",
+           "            .filter(|face| exact.is_none_or(|id| id == face.id))\n"
+           "            .filter(|face| face.families.iter()")
+
+
 def build(root):
     locked = packages(project / "Cargo.lock")
     (_, version, digest), = [p for p in locked if p[0] == name]
@@ -46,6 +80,8 @@ def build(root):
     change(renderer / "src/wgpu_renderer.rs",
            "let initial_capacity = (2 * 1024 * 1024)", "let initial_capacity = (256 * 1024)", 2)
     change(renderer / "src/wgpu_atlas.rs", "DevicePixels(1024)", "DevicePixels(512)", 2)
+    if os.environ.get("LUMA_LAZY_FONTS") == "1":
+        lazy_faces(renderer / "src/cosmic_text_system.rs")
     for directory in ["src", "locales"]:
         (root / directory).symlink_to(project / directory, target_is_directory=True)
     shutil.copy(project / "Cargo.lock", root)
