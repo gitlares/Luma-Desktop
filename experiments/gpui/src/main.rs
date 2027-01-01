@@ -18,6 +18,7 @@ mod wallpapers;
 use session::Role;
 mod locale;
 use locale::ui;
+use luma_ui::row;
 mod plugins;
 use chrono::{Datelike, Local, Timelike};
 use gpui::{
@@ -203,9 +204,6 @@ fn base() -> Div {
         .text_size(px(15.))
         .line_height(px(21.))
         .size_full()
-}
-fn row() -> Div {
-    div().flex().flex_row().items_center()
 }
 fn strong() -> Div {
     div().font_weight(FontWeight::SEMIBOLD)
@@ -427,7 +425,23 @@ impl Desk {
             })
             .detach();
     }
-    fn launch_external(command: &'static str, cx: &mut Context<Self>) {
+    fn launch_terminal(cx: &mut Context<Self>) {
+        if std::env::var_os("LUMA_NATIVE_TERMINAL").as_deref() == Some(std::ffi::OsStr::new("1"))
+            && let Ok(mut path) = std::env::current_exe()
+        {
+            path.set_file_name("luma-terminal");
+            if path.is_file() {
+                Self::launch_external(path, cx);
+                return;
+            }
+        }
+        Self::launch_external("ptyxis", cx);
+    }
+
+    fn launch_external(
+        command: impl AsRef<std::ffi::OsStr> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
         cx.background_executor()
             .spawn(async move {
                 if let Ok(mut app) = Command::new(command).spawn() {
@@ -467,7 +481,7 @@ impl Desk {
             Action::Calculator => Self::launch_external("gnome-calculator", cx),
             Action::Applications => window_command("applications", ""),
             Action::Finder => Self::launch_native("--finder", cx),
-            Action::Terminal => Self::launch_external("ptyxis", cx),
+            Action::Terminal => Self::launch_terminal(cx),
             Action::Fault => self.time(true, cx),
             Action::Restart => self.time(false, cx),
             Action::New => {

@@ -1,0 +1,22 @@
+[package]
+name = "luma-terminal"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+luma-ui = { path = "../src/luma-ui" }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["wayland"] }
+wezterm-term = { git = "https://github.com/wezterm/wezterm.git", rev = "5bd1a6af071cb65279e1bd0bd2aa2b455adb0050" }
+portable-pty = { git = "https://github.com/wezterm/wezterm.git", rev = "5bd1a6af071cb65279e1bd0bd2aa2b455adb0050" }
+
+[profile.compact]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 8
+strip = "symbols"
+
+[workspace]
