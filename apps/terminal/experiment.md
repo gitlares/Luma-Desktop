@@ -4,7 +4,9 @@ The separate Cargo root keeps the Rust emulator and PTY out of the panel.
 Both programs build the same local luma-ui library containing the window
 controls. Terminal uses its Command action table and leaves physical Control
 to the foreground program. Closing the only window ends this test session.
-Use a disposable shell. There is no confirmation for running jobs yet.
+Use a disposable shell. On Unix the confirmation checks the foreground
+process group. It cannot detect detached or background jobs or unsaved
+state in the shell itself.
 
 ## Run
 
@@ -24,12 +26,43 @@ Luma mark. Resize and repeat. Drag over the output and use Command+C and
 Command+V to paste into a harmless prompt. Interrupt `sleep 30` with
 Control+C. Check that `exit` closes both the shell and the test client.
 
-For Dock tests, put the executable beside the lab's luma-gpui binary and
+For Dock tests, put the executable beside luma-gpui or on PATH and
 set `LUMA_NATIVE_TERMINAL=1` for that panel only. Without the flag or the
 binary, the existing launcher still opens Ptyxis. The optional desktop
 entry needs luma-terminal on PATH and the original assets/brand/terminal.svg
 installed as org.luma.Terminal.svg in hicolor/scalable/apps. Run the build
 and session in a private checkout. Never replace a running executable.
+
+## Standalone layout
+
+The regular Cargo build needs only this crate and ../../crates/luma-ui
+from this repository. It can run on a Wayland session without the panel,
+Dock, compositor or any Luma-specific environment. The optional Vulkan lab
+builder uses tools/build_gpui_lab.py. The smoke script uses the Luma logo
+in assets/brand. Neither is required at runtime. Install the desktop entry
+in the XDG applications directory to make it discoverable.
+
+### Window and tab controls
+
+- Click + or press Command+T or Control+Shift+T. Each tab owns one PTY,
+  one emulator, one shell and an independent selection and history.
+  A dedicated reader sleeps on the PTY. All tabs share a bounded queue
+  and one GPUI window. Inactive output updates its model without repainting.
+- Select a tab by clicking, Command+1 through 9, or Control+Tab. Add Shift
+  to Control+Tab to go backwards. Drag a tab across the strip to reorder.
+- Use the ellipsis menu or Command+comma to select Midnight, Paper or Ocean.
+  The active tab changes and new tabs inherit that preset. The default
+  persists in $XDG_CONFIG_HOME/luma-terminal/profile, falling back to
+  ~/.config/luma-terminal/profile. Existing sibling tabs retain their colors.
+- Command+F or Control+Shift+F searches the active tab. Enter finds the
+  preceding match with wraparound. Escape closes the bar. Matching is
+  case-sensitive and confined to individual physical lines.
+- Control+Shift+C/V copy and paste. Physical Control+C still interrupts.
+  Use Control+Shift+W, Close Tab or exit to close just the active tab.
+  Command+W depends on the host forwarding it. A compositor close request
+  targets the whole window. Escape cancels the foreground process prompt.
+- Applications that request mouse tracking receive left-button events,
+  motion and vertical wheel steps. Hold Shift to select text instead.
 
 ## Scope
 
@@ -41,7 +74,7 @@ and session in a private checkout. Never replace a running executable.
   These limits apply after parsing, not to the engine's internal allocations.
   Use trusted test output only. Sixel, raw RGBA, animation, image eviction
   under pressure and hostile input require more work before general release.
-- Missing tabs, marks, profiles, full accessibility, IME composition, complete
+- Missing marks, custom profile editing, full accessibility, IME composition, complete
   keyboard and mouse reporting, and exact glyph metrics across fonts. A single
   click currently selects one cell. Command+K uses the engine's clear operation.
   Use a compositor with commit 731f2ee for the shared Terminal slot.
@@ -80,7 +113,7 @@ renderer trial twice. Report arithmetic means. The launch clock starts at
 the panel request and ends when Bash writes a ready marker in its startup
 script (4 ms polling in the test driver only). This does not measure the
 first visible frame. Each CPU sample is six seconds, as a percentage of one
-logical core. Use measurements/sample.py from the parent directory. It reads
+logical core. Use experiments/gpui/measurements/sample.py from the repository. It reads
 tick counters including waited-for children, median PSS and per-client DRM
 counters. The active sample includes the workload generator when Bash reaps it.
 Run the following in the shell for 300 flushes over five seconds.
@@ -322,3 +355,79 @@ Both idle runs recorded zero flips and zero CPU ticks in the client.
 PNG VRAM stayed at 29.91 MiB. Output, PNG, paste, fractional demo and
 restored window RGB comparisons passed again, as did the physical Dock
 sequence, Control+C and shell exit. This remains an opt-in lab profile.
+
+## Independent application and tabs · 1 January 2027
+
+Moved to apps/terminal with crates/luma-ui as the only local Rust dependency.
+The two Cargo roots still have their own lockfiles. The standard build needs
+neither the lab builder nor a running Luma session. Run ./test_wayland.sh
+with the executable path inside a disposable Wayland session to check
+startup, PTY geometry and exit. The optional GPUI patches remain lab-only.
+
+### Interaction checks
+
+On Magnolia, the first Nano exit exposed a panic in the engine's
+with_phys_lines when its deque wrapped. Rendering, selection and search now
+use for_each_phys_line. The regression test scrolls through 2,100 lines and
+switches in and out of the alternate screen. The new queue test checks wakeup,
+tab identity and EOF delivery. All ten Terminal and 24 panel tests passed.
+
+Physical smoke checks during development on the 70f26c5 compositor:
+
+| Area | Observed | Not covered |
+|---|---|---|
+| Editors | Vim 9.1 (tiny), Neovim 0.11.6 and Nano 8.7.1 opened and returned to Bash | Editor plugins and long editing sessions |
+| TUI | less, htop and tmux opened, drew and exited | Comprehensive mouse and key protocol coverage |
+| SSH | OpenSSH exchanged text over a disposable authenticated stdio connection with a PTY, no network listener | Remote hosts, reconnects and latency |
+| Profiles | Paper persisted after restart and switching back restored Midnight | Custom fonts, shell and directory per profile |
+| Tabs | Ten distinct Bash PIDs, number selection, drag to reorder, search, cancel foreground close and Control+Shift+W | Detaching a tab into another window |
+| Dock | Open, minimize and restore with the same Bash and application PIDs | Compositor delivery of Command+W to the tab |
+
+The interactive sequence was first run before changing the queue wakeup.
+The initial implementation used a GPUI worker waiting for each queue event.
+The final reader wakes a registered task directly. An eight-message bound
+limits queued output and the consumer yields between full batches.
+
+### Measurement notes for the split
+
+Magnolia, physical HDMI 1920 × 1080 at 74.973 Hz, same 840-line test as
+above. One retained run per column below. Use the numbers as spot checks,
+not a ranking. The previous launch and new launches use the same panel.
+Ptyxis includes its agent. Client totals exclude Bash. Combined graphics
+include the panel and compositor. CPU is a percentage of one logical core.
+Graphics work is accumulated over 15 seconds.
+
+| Measurement | Previous | First tab build | Direct wakeup | Ptyxis |
+|---|---:|---:|---:|---:|
+| Idle client PSS (MiB) | 47.08 | 47.31 | 47.39 | 61.06 |
+| Client text VRAM (MiB) | 15.91 | 15.91 | 15.91 | 12.88 |
+| Output client CPU (%) | 5.73 | 6.00 | 5.66 | 5.20 |
+| Output combined graphics (ms) | 354.83 | 355.96 | 354.14 | 420.78 |
+| Output flip p99 (ms) | 26.677 | 26.677 | 26.677 | 26.677 |
+
+The first pass (previous, tabs, Ptyxis) measured 5.20, 5.80 and 5.33%
+client CPU. The first three columns above use the reverse pass and
+subsequent direct-wakeup test. Two direct-wakeup attempts overlapped
+other builds or virtual sessions and were excluded. PSS also varied as
+shared files changed residency. The final workload had 848 flips, no
+idle flips and no client CPU ticks in six idle seconds. A single retained
+direct-wakeup sample does not establish a CPU improvement. The 20,000-line
+burst returned to the prompt and a second tab accepted input.
+
+In the first tab build, the client used 47.17, 49.00 and 49.47 MiB PSS
+with 1, 5 and 10 idle Bash tabs. Including Bash the totals were 49.33,
+58.15 and 66.87 MiB. The final build repeated the interaction test with
+zero idle flips and 15.91 MiB text VRAM at all three counts. Compare the
+terminal body below the changed title bar with compare.py at 1× and 1.5×.
+The 1× text, PNG and paste scenes and 1.5× demo matched the old body.
+
+These results use the isolated Vulkan lab build. They are not numbers
+for the regular Cargo build or for GNOME. The test host reported an
+inotify limit warning. The lab launcher left orphan private D-Bus processes
+in retired VT sessions. The external test harness now checks and releases
+only verified orphan buses in its own closed scopes. No system limits
+were changed. The production session launcher was outside this change.
+
+The regular Cargo binary also passed test_wayland.sh in an isolated GNOME
+Shell Wayland session with a virtual monitor. This checked buffer submission,
+interactive PTY geometry and exit. No physical GNOME measurement was taken.

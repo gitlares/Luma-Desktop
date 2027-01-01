@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 project = Path(__file__).resolve().parent
-sys.path.insert(0, str(project.parents[2] / "tools"))
+sys.path.insert(0, str(project.parents[1] / "tools"))
 import build_gpui_lab as lab
 
 
@@ -58,14 +58,14 @@ def build(root, target):
     lab.change(src / "wgpu_context.rs", "wgpu::MemoryHints::MemoryUsage",
                "wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: (4 << 20)..(8 << 20) }")
 
-    app = root / "terminal"
-    app.mkdir()
+    app = root / "apps" / "terminal"
+    app.mkdir(parents=True)
     (app / "src").symlink_to(project / "src", target_is_directory=True)
-    (root / "src").symlink_to(project.parent / "src", target_is_directory=True)
+    (root / "crates").symlink_to(project.parents[1] / "crates", target_is_directory=True)
     shutil.copy(project / "Cargo.lock", app)
     (app / "Cargo.toml").write_text((project / "Cargo.toml").read_text()
-        + f'\n[patch.crates-io]\n{lab.name} = {{ path = "../{renderer.name}" }}\n'
-        + f'gpui_platform_linux = {{ path = "../{platform.name}" }}\n')
+        + f'\n[patch.crates-io]\n{lab.name} = {{ path = "../../{renderer.name}" }}\n'
+        + f'gpui_platform_linux = {{ path = "../../{platform.name}" }}\n')
     subprocess.run(["cargo", "tree", "--offline"], cwd=app, check=True, stdout=subprocess.DEVNULL)
     if lab.packages(app / "Cargo.lock") - locked != {renderer_key, platform_key}:
         raise ValueError("Unexpected dependency change")
