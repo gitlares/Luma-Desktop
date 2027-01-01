@@ -584,7 +584,7 @@ fn main() -> Result<()> {
     let render_path = std::env::var_os("LUMA_RENDER_NODE").map(PathBuf::from);
     #[cfg(not(feature = "vulkan-lab"))]
     #[allow(unused_variables)]
-    let (mut renderer, render_node, mut monitor) = {
+    let (mut renderer, render_node, primary) = {
         let device = EGLDevice::enumerate()?
             .find(|d| {
                 d.render_device_path()
@@ -594,20 +594,12 @@ fn main() -> Result<()> {
         let render_node = device.render_device_path()?;
         #[cfg(feature = "monitor")]
         let primary = device.drm_device_path();
-        // Open the output first. Software Mesa opens the primary node and would
-        // otherwise take DRM master away from the session.
-        #[cfg(feature = "monitor")]
-        let monitor = if direct {
-            Some(monitor::Monitor::open(&primary?)?)
-        } else {
-            None
-        };
-        #[cfg(not(feature = "monitor"))]
-        let monitor = ();
         // EGL owns the device for the display lifetime. All GL use stays on this thread.
         let egl = unsafe { EGLDisplay::new(device)? };
         let renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
-        (renderer, render_node, monitor)
+        #[cfg(not(feature = "monitor"))]
+        let primary = ();
+        (renderer, render_node, primary)
     };
     #[cfg(feature = "vulkan-lab")]
     let (render_node, primary) = vulkan::nodes(direct, render_path)?;
@@ -652,7 +644,7 @@ fn main() -> Result<()> {
     if direct {
         return Err("Rebuild with --features monitor".into());
     }
-    #[cfg(feature = "vulkan-lab")]
+    #[cfg(feature = "monitor")]
     let mut monitor = if direct {
         Some(monitor::Monitor::open(&primary?)?)
     } else {
