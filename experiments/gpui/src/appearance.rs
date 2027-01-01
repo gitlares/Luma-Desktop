@@ -26,15 +26,19 @@ pub struct Colors {
     pub accent: Rgba,
 }
 impl Preferences {
-    pub fn colors(&self, w: &Window) -> Colors {
-        let dark = match self.theme {
+    pub fn is_dark(&self, w: &Window) -> bool {
+        match self.theme {
             Theme::Light => false,
             Theme::Dark => true,
             Theme::Auto => matches!(
                 w.appearance(),
                 WindowAppearance::Dark | WindowAppearance::VibrantDark
             ),
-        };
+        }
+    }
+
+    pub fn colors(&self, w: &Window) -> Colors {
+        let dark = self.is_dark(w);
         let accent = ACCENTS.get(self.accent as usize).copied().unwrap_or(BLUE);
         let alpha = 180 + u32::from(self.tint.min(100)) * 7 / 10;
         let pair = |light, night| rgb(if dark { night } else { light });

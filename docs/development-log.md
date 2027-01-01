@@ -209,6 +209,40 @@ See the [client matrix](external-windows.md), [resource regression](physical-des
 
 The strict preview comparison matched 1280 × 800 and 1920 × 1080 at 1× and the latter at 1.25×. At 1.5× the known one-level green difference at (646, 858) remains. It is the same byte as the previous application browser run.
 
+## January 1, 2027 · Surviving a console switch
+
+Any seat loss used to end the compositor with a success status, so the launcher closed every client. The lab also never handled Control + Option + F1 to F12, which the kernel leaves to the process that owns the seat. Both are addressed. Notifications are now recorded inside the libseat callback and applied afterwards, so the provider is acknowledged only once the devices are idle, and a loss followed by a return in the same dispatch is not missed. See [behavior and the physical checklist](../experiments/compositor/README.md#console-switching).
+
+Design notes from libseat 0.9.2, libinput 1.31.1 and Smithay 0.7.1. The DRM descriptor stays open because the provider restores master on it. Input devices are revoked, so libinput reopens them. A denied or busy presentation restarts with a mode set instead of ending the session, because master can disappear before the notification arrives. No dependency, process, timer or protocol was added.
+
+On Magnolia, [probe-seat.py](../experiments/compositor/probe-seat.py) ran against a real Wayland client in a private virtual session. Held Control + C, Command, Control + Option + F3 and a mouse button produced a leave without releases or a completed click. The client returned with no pressed keys and no modifiers, also after 100 consecutive cycles. Unit tests pass with the default and monitor features, and the Vulkan lab compiles.
+
+The physical run used a fresh tty9 session with Notes on Magnolia, the HDMI output at 1920 × 1080 and 75 Hz, logind, and the GDM greeter drawing on tty1. A temporary input device pressed Control + Option + F1 through libinput, and `chvt` returned.
+
+- 20 round trips, half of them leaving with Command and a letter also held. All processes kept their PIDs. Notes accepted exactly one typed character afterwards.
+- The KMS capture after 20 trips matched the one before pixel for pixel, outside the live clock. So did the capture after a burst of 30 back-to-back switch requests. See the [frame after 20 trips](screenshots/2027-01-01-console/notes-after-20-switches.png).
+- From the `chvt` call to the confirmed mode set took 123 to 165 ms, median 143. This includes log polling every 20 ms and is not a display latency measurement.
+- Over ten seconds away, the compositor, panel and Notes each accrued no CPU ticks. Compositor PSS was 34.9 MiB before and 34.8 MiB after.
+- After the burst the kernel had settled on tty1, and the lab correctly stayed paused until tty9 was requested again.
+
+The first attempt used Command + A, which selected the text and changed the picture. The retest used Command + B. Color state left by another session, such as a night light ramp, is not reset. Night light, seatd, suspend and unplugging the display while away remain unverified.
+
+## January 1, 2027 · Dependency review
+
+Reviewed both lockfiles with `cargo tree` for Linux x86-64. Every direct dependency is used. The compositor has four in the monitor build, and its repeated rustix, linux-raw-sys, getrandom and syn versions come from Smithay and drm. The GPUI client also repeats zbus, ashpd, fontdb, skrifa, read-fonts, harfrust and others. All of those come from gpui_platform_linux, cosmic-text, usvg and oo7 inside GPUI 0.3.0, so Luma cannot unify them without a fork or an upstream release. Geometry and names used by both crates already live in shared files.
+
+Disabled the unused libseat log bridge and the libinput 1.21 and log features. This drops one C compilation and the need for `libseat.h`, and lowers the required libinput version. The monitor binary went from 4,713,720 to 4,709,032 bytes, so the benefit is build simplicity rather than size. The reviewed inventory still matches 541 versions. The physical run above predates this change. A second one with the trimmed binary and the keyboard changes below gave the same results: identical captures, 21 pauses matched by 21 resumes, no CPU ticks while away and a median return of 143 ms.
+
+Stripping symbols would reduce the file to 3,440,320 bytes without changing resident memory, at the cost of readable crash traces. Thin LTO with stripping gave 3,542,680 bytes. Neither was adopted. Turning off the unused text parser in wasmi would remove five of 428 packages from the GPUI graph and is proposed separately.
+
+## January 1, 2027 · Keyboard ownership
+
+[probe-focus.py](../experiments/compositor/probe-focus.py) speaks the Wayland protocol directly so each window gets content exactly when the test decides. It types one key per step and checks which client receives it. Against the previous build, four of twelve steps failed: a starting app took the keyboard before showing a window, a withdrawn window kept it, and a background window that entered or left full screen was drawn in front while another window received the typing.
+
+A window now owns the keyboard only while it has content. It takes focus when it first appears and gives it back when it withdraws. A full screen request focuses its window first. All twelve steps pass, along with the seat probe.
+
+An app that starts slowly still takes focus when it appears, which differs from macOS if the user has moved on. Dialogs are not yet kept above their parent. Both remain open, as does the reason Firefox showed no window.
+
 ## January 1, 2027 · Pointers and the waiting ball
 
 The compositor drew one hardcoded 24 × 28 arrow and discarded every pointer an app requested. Text fields, links and window edges therefore looked the same, and the bitmap was enlarged at fractional scales. It now honors named shapes and client surfaces, and draws an original set of 24 pointers rendered separately for 1×, 1.25×, 1.5×, 1.75× and 2×. No package was added. The Xcursor reader is a small bounded parser, and Smithay already provided cursor-shape-v1 and ping tracking.

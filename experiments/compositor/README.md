@@ -49,7 +49,17 @@ cargo build --release --locked --features monitor
 
 The launcher probes KMS through libseat, chooses a connected GPU and prefers the built-in display, then the preferred mode. One output is driven. If a display reports physical dimensions, the lab estimates a scale from pixel density and available logical area. Without usable dimensions it falls back to 1×. For reproducible tests use `LUMA_RENDER_NODE=/dev/dri/renderD128 LUMA_MODE=1920x1080 LUMA_REFRESH=75 LUMA_SCALE=1 ./standalone.sh` with values supported by the machine. The requested integer frequency matches rounded Hz. Wayland and the frame timer use the actual millihertz. Virtual previews retain a fixed 75 Hz clock. The Vulkan compositor experiments still require their original test configuration.
 
-F12 ends the experiment. The temporary Magnolia setup separately handled returning to the previous console. The script does not install a GDM entry or change the default desktop. Losing the seat ends the test. The physical default is the PC profile. The [physical report in Spanish](../../docs/es/investigacion/06-magnolia-hdmi.md) records the specific lab setup.
+F12 ends the experiment. The temporary Magnolia setup separately handled returning to the previous console. The script does not install a GDM entry or change the default desktop. Losing the seat pauses output and input, and the clients keep running until it returns. Control + Option + F1 to F12 switches consoles. The physical default is the PC profile. The [physical report in Spanish](../../docs/es/investigacion/06-magnolia-hdmi.md) records the specific lab setup.
+
+### Keyboard focus
+
+`python3 probe-focus.py` checks that typing always reaches the window in front while windows start, withdraw, minimize, enter full screen, change desktops and crash. It needs only the release binary and uses a private virtual session.
+
+### Console switching
+
+On loss the lab closes its input devices, clears keyboard and pointer focus, forgets every held key and button, then acknowledges the provider. It polls only the seat, Wayland and control descriptors while away and draws nothing. On return it reopens input, sets the mode again, redraws the whole output and gives focus back to the front window.
+
+`python3 probe-seat.py` checks the input half with `weston-eventdemo` in a private virtual session. It holds keys and a button, loses the seat and verifies the events a real client receives, including 100 consecutive cycles. It does not exercise DRM, libinput or the seat provider. Repeat the [physical check](../../docs/development-log.md#january-1-2027--surviving-a-console-switch) after changing this path. Type in Notes, hold Control + Option and switch to another console and back at least 20 times. Check that the text survives, that no modifier sticks, that no foreign cursor or colors remain, and that the log pairs every `Seat paused` with `Seat resumed`, `KMS active` and `KMS flip confirmed`. Sample CPU while away.
 
 ## Interaction and settings
 

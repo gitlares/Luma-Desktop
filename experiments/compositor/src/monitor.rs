@@ -1,5 +1,5 @@
 //! Single-screen Magnolia laboratory. libseat manages access to DRM and input devices.
-//! Losing the seat ends the demonstration. Never open evdev devices out of session.
+//! Losing the seat pauses output and input until it returns. Never open evdev devices out of session.
 use super::*;
 use ::input::event::keyboard::KeyboardEventTrait;
 use ::input::{
@@ -52,6 +52,27 @@ impl LibinputInterface for Access {
         }
     }
 }
+/// Seat notifications arrive inside libseat's dispatch. Record them and act afterwards.
+/// A loss stays recorded even if the seat returns within the same dispatch.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+struct Link {
+    enabled: bool,
+    lost: bool,
+}
+impl Link {
+    fn enable(self) -> Self {
+        Self {
+            enabled: true,
+            ..self
+        }
+    }
+    fn disable(self) -> Self {
+        Self {
+            enabled: false,
+            lost: true,
+        }
+    }
+}
 struct Card(OwnedFd);
 impl AsFd for Card {
     fn as_fd(&self) -> BorrowedFd<'_> {
@@ -60,6 +81,17 @@ impl AsFd for Card {
 }
 impl drm::Device for Card {}
 impl Device for Card {}
+impl Card {
+    /// The descriptor may block, so never read without a pending event.
+    fn readable(&self) -> bool {
+        let mut fd = libc::pollfd {
+            fd: self.0.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        unsafe { libc::poll(&mut fd, 1, 0) == 1 && fd.revents & libc::POLLIN != 0 }
+    }
+}
 
 struct Scanout {
     fb: kms::framebuffer::Handle,
@@ -69,7 +101,8 @@ struct Scanout {
 
 pub struct Monitor {
     seat: SeatHandle,
-    enabled: Rc<Cell<bool>>,
+    link: Rc<Cell<Link>>,
+    paused: bool,
     input: Libinput,
     card: Card,
     connector: kms::connector::Handle,
@@ -104,30 +137,37 @@ pub(super) fn cursor_pixels() -> Vec<u8> {
     rgba
 }
 
-fn active_seat() -> Result<(libseat::Seat, Rc<Cell<bool>>)> {
+fn active_seat() -> Result<(libseat::Seat, Rc<Cell<Link>>)> {
     if unsafe { libc::geteuid() } == 0 || std::env::var_os("LUMA_PREVIEW").is_some() {
         return Err("Monitor requires an unprivileged user and no remote viewer".into());
     }
-    let enabled = Rc::new(Cell::new(false));
-    let active = enabled.clone();
-    let mut seat = libseat::Seat::open(move |s, e| match e {
-        libseat::SeatEvent::Enable => active.set(true),
-        libseat::SeatEvent::Disable => {
-            active.set(false);
-            let _ = s.disable();
-        }
+    let link = Rc::new(Cell::new(Link::default()));
+    let events = link.clone();
+    let mut seat = libseat::Seat::open(move |_, e| {
+        events.set(match e {
+            libseat::SeatEvent::Enable => events.get().enable(),
+            libseat::SeatEvent::Disable => events.get().disable(),
+        })
     })?;
     for _ in 0..40 {
-        if enabled.get() {
+        if link.get().enabled {
             break;
         }
         seat.dispatch(250)?;
+        if link.get().lost {
+            // Nothing is open yet, so acknowledge at once.
+            link.set(Link {
+                lost: false,
+                ..link.get()
+            });
+            seat.disable()?;
+        }
     }
-    if !enabled.get() {
+    if !link.get().enabled {
         return Err("Inactive seat".into());
     }
 
-    Ok((seat, enabled))
+    Ok((seat, link))
 }
 
 fn select(card: &Card, res: &kms::ResourceHandles) -> Result<(kms::connector::Info, kms::Mode)> {
@@ -183,7 +223,7 @@ fn select(card: &Card, res: &kms::ResourceHandles) -> Result<(kms::connector::In
 
 // Probe with the session's own permissions before the launcher sizes the wallpaper.
 pub fn probe() -> Result<()> {
-    let (mut seat, _enabled) = active_seat()?;
+    let (mut seat, _link) = active_seat()?;
     let requested = std::env::var_os("LUMA_RENDER_NODE").map(PathBuf::from);
     let mut options = vec![];
     for dev in smithay::backend::egl::EGLDevice::enumerate()? {
@@ -220,7 +260,7 @@ pub fn probe() -> Result<()> {
 }
 impl Monitor {
     pub fn open(node: &Path) -> Result<Self> {
-        let (mut seat, enabled) = active_seat()?;
+        let (mut seat, link) = active_seat()?;
         let gpu = seat.open_device(&node)?;
         let card = Card(gpu.as_fd().try_clone_to_owned()?);
         let gbm = GbmDevice::new(gpu.as_fd().try_clone_to_owned()?)?;
@@ -302,7 +342,8 @@ impl Monitor {
         }
         Ok(Self {
             seat,
-            enabled,
+            link,
+            paused: false,
             input,
             card,
             connector: con.handle(),
@@ -326,12 +367,66 @@ impl Monitor {
         })
     }
     pub fn fds(&mut self) -> Result<[i32; 4]> {
+        let seat = self.seat.borrow_mut().get_fd()?.as_raw_fd();
+        if self.paused {
+            return Ok([seat, -1, -1, -1]);
+        }
         Ok([
-            self.seat.borrow_mut().get_fd()?.as_raw_fd(),
+            seat,
             self.input.as_fd().as_raw_fd(),
             self.card.as_fd().as_raw_fd(),
             self.remote.as_ref().map_or(-1, |r| r.fd()),
         ])
+    }
+    /// Act on recorded seat changes. Returns whether devices may be used.
+    fn follow_seat(&mut self, app: &mut App, time: u32) -> Result<bool> {
+        // Opening and closing devices talks to the provider, so the state can change here.
+        loop {
+            let link = self.link.get();
+            if link.lost {
+                self.link.set(Link {
+                    lost: false,
+                    ..link
+                });
+                self.pause(app, time)?;
+            } else if link.enabled && self.paused {
+                self.resume(app)?;
+            } else {
+                return Ok(!self.paused);
+            }
+        }
+    }
+    fn pause(&mut self, app: &mut App, time: u32) -> Result<()> {
+        if !self.paused {
+            self.paused = true;
+            // Closes every input device. Discard the releases it synthesizes.
+            self.input.suspend();
+            self.input.by_ref().for_each(drop);
+            if let Some(r) = self.remote.as_mut() {
+                r.suspend();
+            }
+            app.suspend_input(time);
+            eprintln!("Seat paused");
+        }
+        // Only acknowledge once nothing uses the devices.
+        self.seat.borrow_mut().disable()?;
+        Ok(())
+    }
+    fn resume(&mut self, app: &mut App) -> Result<()> {
+        self.input.resume().map_err(|_| "libinput resume")?;
+        self.input.dispatch()?;
+        self.input.by_ref().for_each(drop);
+        self.paused = false;
+        // Another session owned the output. Start over with a mode set and a full redraw.
+        self.restart();
+        app.resume_input();
+        app.dirty = true;
+        eprintln!("Seat resumed");
+        Ok(())
+    }
+    fn restart(&mut self) {
+        self.frames = 0;
+        self.pending = false;
     }
     pub fn dispatch(&mut self, poll: &[libc::pollfd], app: &mut App, time: u32) -> Result<bool> {
         if poll[..3]
@@ -343,8 +438,8 @@ impl Monitor {
         if poll[0].revents != 0 {
             self.seat.borrow_mut().dispatch(0)?;
         }
-        if !self.enabled.get() {
-            return Ok(false);
+        if !self.follow_seat(app, time)? {
+            return Ok(true);
         }
         if poll[3].revents != 0
             && let Some(r) = self.remote.as_mut()
@@ -375,10 +470,13 @@ impl Monitor {
                 match event {
                     Event::Keyboard(KeyboardEvent::Key(k)) => {
                         let pressed = k.key_state() == KeyState::Pressed;
-                        if k.key() == 88 && pressed {
+                        if let Some(vt) = app.key(k.key() + 8, pressed, time) {
+                            if let Err(e) = self.seat.borrow_mut().switch_session(vt) {
+                                eprintln!("Console {vt} unavailable: {e}");
+                            }
+                        } else if k.key() == 88 && pressed {
                             return Ok(false);
                         } // F12
-                        app.key(k.key() + 8, pressed, time)
                     }
                     Event::Pointer(p) => {
                         let mut mask = app.buttons;
@@ -421,10 +519,17 @@ impl Monitor {
                 }
             }
         }
+        // Switching consoles may already have delivered the loss.
+        self.follow_seat(app, time)?;
         Ok(true)
     }
     pub fn ready(&self) -> bool {
-        !self.pending
+        !self.pending && !self.paused
+    }
+    /// The next presentation sets the mode. Earlier buffer contents no longer count.
+    #[cfg(feature = "vulkan-lab")]
+    pub fn starting(&self) -> bool {
+        self.frames == 0
     }
     #[cfg(not(feature = "vulkan-lab"))]
     pub fn age(&self) -> usize {
@@ -433,9 +538,29 @@ impl Monitor {
     pub fn back(&mut self) -> &mut Dmabuf {
         &mut self.buffers[self.frames % 2].dma
     }
-    pub fn present(&mut self) -> Result<()> {
+    /// Returns false if the output was not ours. The caller must draw again.
+    pub fn present(&mut self) -> Result<bool> {
+        match self.submit() {
+            Ok(()) => Ok(true),
+            // The kernel can revoke DRM master before the seat provider tells us.
+            Err(e) if matches!(e.raw_os_error(), Some(libc::EACCES | libc::EBUSY)) => {
+                if self.frames != 0 {
+                    eprintln!("Output unavailable, retrying: {e}");
+                }
+                self.restart();
+                Ok(false)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+    fn submit(&mut self) -> std::io::Result<()> {
         let fb = self.buffers[self.frames % 2].fb;
         if self.frames == 0 {
+            // We draw our own pointer. Drop any hardware cursor left by another session.
+            #[allow(deprecated)]
+            let _ = self
+                .card
+                .set_cursor(self.crtc, None::<&kms::dumbbuffer::DumbBuffer>);
             self.card.set_crtc(
                 self.crtc,
                 Some(fb),
@@ -443,6 +568,10 @@ impl Monitor {
                 &[self.connector],
                 Some(self.mode),
             )?;
+            // The mode set waited for earlier flips. Their events must not match a new one.
+            while self.card.readable() {
+                self.card.receive_events()?.for_each(drop);
+            }
             eprintln!("KMS active");
         } else {
             self.card
@@ -453,4 +582,15 @@ impl Monitor {
         self.frames += 1;
         Ok(())
     }
+}
+
+#[test]
+fn a_brief_seat_loss_is_never_missed() {
+    let active = Link::default().enable();
+    assert_eq!((active.enabled, active.lost), (true, false));
+    let away = active.disable();
+    assert_eq!((away.enabled, away.lost), (false, true));
+    let bounced = away.enable();
+    assert_eq!((bounced.enabled, bounced.lost), (true, true));
+    assert_eq!(bounced.disable(), away);
 }

@@ -117,6 +117,10 @@ Magnolia HDMI, 1920 × 1080 at 75 Hz, scale 1, original sky. [Startup](2027-01-0
 
 Magnolia HDMI, 1920 × 1080, 75 Hz at 1×. The [startup](2027-01-01-appearance/ab-running2-empty.png) and [Notes](2027-01-01-appearance/ab-running2-notes.png) scenes use the original sky. See [build identifiers](../physical-desktops.md#running-applications-and-move-requests). Screenshots with installed application marks and the user's wallpaper are retained privately.
 
+## 2027-01-01 · Console switching
+
+Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes after 20 console round trips](2027-01-01-console/notes-after-20-switches.png), identical to the capture taken before them. See the [physical check](../development-log.md#january-1-2027--surviving-a-console-switch).
+
 ## 2027-01-01 · Pointers
 
 Virtual Wayland on Magnolia at 1920 × 1080. The [shape sheet](2027-01-01-pointers/shapes.png) enlarges the theme files for 2× and 1×. The [captures](2027-01-01-pointers/virtual-1x-and-1.5x.png) alternate 1× and 1.5× and show the desktop, Notes, the Dock, a paused Notes process and its recovery. [GTK 4](2027-01-01-pointers/gtk4-virtual-1x.png) at 1280 × 800 shows the text beam, an app-drawn pointer and the window edge. [Sizes](2027-01-01-pointers/sizes-and-shake.png) alternate 1× and 1.5× at 100, 150, 200 and 400 percent, then shaken. Physical captures are pending.
