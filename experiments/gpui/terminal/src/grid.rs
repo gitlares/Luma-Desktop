@@ -2,7 +2,7 @@
 use super::*;
 use gpui::{
     AnyElement, Div, HighlightStyle, Hsla, Image, ImageFormat, MouseDownEvent, MouseMoveEvent,
-    Pixels, Point, Rgba, ScrollEvent, StyledText, img,
+    Pixels, Point, Rgba, ScrollEvent, SharedString, StyledText, canvas, img,
 };
 use std::{collections::HashMap, ops::Range, sync::Arc};
 use wezterm_term::{
@@ -96,17 +96,29 @@ impl Grid {
         let palette = t.palette();
         let range = self.range();
         let mut pictures = HashMap::new();
-        let mut elements: Vec<AnyElement> = Vec::with_capacity(rows + 1);
+        let mut elements: Vec<AnyElement> = Vec::new();
+        let mut plain_rows = Vec::with_capacity(rows);
         let mut overlays = Vec::new();
         let plain = wezterm_term::CellAttributes::default();
+        let batch = w.scale_factor().fract() == 0.;
         screen.with_phys_lines(self.visible(t), |lines| {
             for (y, line) in lines.iter().enumerate() {
-                let row = div().absolute().top(px(y as f32 * LINE));
                 if range.is_empty() && line.visible_cells().all(|c| c.attrs() == &plain) {
                     let text = line.as_str();
                     let text = text.trim_end_matches(' ');
                     if !text.is_empty() {
-                        elements.push(row.child(text.to_owned()).into_any_element());
+                        if batch {
+                            plain_rows.push((y, SharedString::from(text.to_owned())));
+                        } else {
+                            // Retain GPUI's layout snapping for fractional grid positions.
+                            elements.push(
+                                div()
+                                    .absolute()
+                                    .top(px(y as f32 * LINE))
+                                    .child(text.to_owned())
+                                    .into_any_element(),
+                            );
+                        }
                     }
                     continue;
                 }
@@ -188,13 +200,40 @@ impl Grid {
                 }
                 if !text.is_empty() {
                     elements.push(
-                        row.child(StyledText::new(text).with_highlights(highlights))
+                        div()
+                            .absolute()
+                            .top(px(y as f32 * LINE))
+                            .child(StyledText::new(text).with_highlights(highlights))
                             .into_any_element(),
                     );
                 }
             }
         });
         self.pictures = pictures;
+        // Grid positions are known. Skip one flex layout and measurement per
+        // plain row, retaining GPUI shaping, font fallback and glyph caching.
+        if !plain_rows.is_empty() {
+            elements.push(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, cx| {
+                        let style = window.text_style();
+                        let size = style.font_size.to_pixels(window.rem_size());
+                        for (y, text) in plain_rows {
+                            let mut origin = bounds.origin;
+                            origin.y += px(y as f32 * LINE);
+                            let run = style.to_run(text.len());
+                            let line = window.text_system().shape_line(text, size, &[run], None);
+                            let _ =
+                                line.paint(origin, px(LINE), style.text_align, None, window, cx);
+                        }
+                    },
+                )
+                .absolute()
+                .size_full()
+                .into_any_element(),
+            );
+        }
         elements.extend(overlays);
         let cursor = t.cursor_pos();
         if self.offset == 0 && w.is_window_active() && cursor.visibility == Default::default() {

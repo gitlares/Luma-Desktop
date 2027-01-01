@@ -20,3 +20,13 @@ codegen-units = 8
 strip = "symbols"
 
 [workspace]
+
+# Prioritize the paint loop while keeping unrelated dependencies compact.
+[profile.compact.package.gpui]
+opt-level = 3
+
+[profile.compact.package.gpui_renderer_wgpu]
+opt-level = 3
+
+[profile.compact.package.luma-terminal]
+opt-level = 3

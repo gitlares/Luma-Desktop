@@ -132,3 +132,76 @@ dependencies. Direct ELF dependencies were libxkbcommon, libc, libgcc_s,
 libm and the dynamic loader. Dynamically loaded libraries are additional.
 On a populated build cache the trial's last build took 42.12 seconds at
 four Cargo jobs. No cold build comparison was made.
+
+## Follow-up · Terminal CPU and VRAM, 1 January 2027
+
+Run `python3 build_lab.py` here after fetching the locked Linux packages.
+This opt-in tool builds a separate Vulkan executable, runs the Terminal
+tests, and leaves the registry and project locks untouched. It requires
+the parent repository's build tooling. The ordinary Cargo build keeps
+the unmodified GPUI renderer. Only the private build uses the smaller
+Vulkan allocation blocks. Keep the GPUI renderer license and notices
+described in THIRD_PARTY.md with any redistribution.
+
+The new text path paints plain rows on a single GPUI canvas when the
+display scale is integral. The grid already determines their positions.
+GPUI still shapes the text and handles font fallback and glyph caching.
+Styled and selected text and fractional layouts retain the layout path.
+The renderer asks wgpu for device allocation blocks of 4–8 MiB instead of
+the 8–64 MiB range used by MemoryUsage on the tested Vulkan backend.
+This is an allocation hint. It does not cap texture dimensions, lower image
+resolution, change formats, or change presentation latency.
+
+Use the same physical test protocol above. A is the previous Vulkan lab
+binary from a67b4e0, B adds batching at 1× and the memory hint, C also
+optimizes the client, GPUI and renderer for speed. The panel, compositor
+and shell scripts stayed fixed. The two fractional-scale boots are visual
+checks only. Compare the complete client rectangle on the same output
+using the existing ImageMagick installation, e.g.
+
+```sh
+python3 compare.py before.png after.png --rect 42 70 744 532
+```
+
+The PNG memory sample is a separate one-second idle sample after printing
+the original 1254 × 1254 Luma icon at 14 × 7 cells. It excludes decode time.
+The table below uses only the Terminal process (including its threads),
+unlike the client-group table above. CPU tick counters have about 0.17
+percentage point resolution over six seconds. KMS counts are for the
+whole output. Short samples do not establish long-term behavior.
+
+| Measurement (means) | A · previous | B · grid and allocation | C · speed profile |
+|---|---:|---:|---:|
+| Measured boots | 3 | 2 | 2 |
+| Launch to shell marker (ms) | 108.84 | 110.11 | 110.15 |
+| Idle CPU (%) | 0 | 0 | 0 |
+| Idle flips | 0 | 0 | 0 |
+| Idle PSS (MiB) | 46.63 | 46.27 | 47.45 |
+| Output PSS (MiB) | 49.19 | 48.74 | 49.85 |
+| Output CPU (%) | 5.77 | 5.08 | 4.83 |
+| Reported VRAM during output (MiB) | 19.91 | 15.91 | 15.91 |
+| Reported VRAM with PNG (MiB) | 39.91 | 29.91 | 29.91 |
+| GPU work during output (ms) | 74.56 | 74.54 | 74.65 |
+| Whole-output KMS interval p99 (ms) | 26.677 | 26.677 | 26.677 |
+| Executable bytes | 25,236,720 | 25,255,408 | 26,383,088 |
+
+Order A/B/B/A/C/A/C. Output CPU samples for A were 5.823, 5.823 and
+5.657%, B 5.491 and 4.659%, C 4.659 and 4.991%. The B and C ranges overlap.
+C is the current opt-in speed trial. It trades about 0.82 MiB idle PSS
+and 1.09 MiB of executable size versus A for lower observed client CPU.
+The launch difference falls below one 4 ms marker polling interval.
+
+Including Bash, the panel and compositor, output CPU averaged 8.37, 7.65
+and 7.65% respectively. Combined GPU work was 158.45, 158.37 and 165.60 ms.
+One C run had 97.53 ms of compositor work versus 84.36 ms in the other.
+Do not infer a whole-session GPU improvement. Recheck with longer runs
+before replacing the default launcher.
+
+RGB comparisons against A matched for the 744 × 532 client after output,
+with the PNG visible and after copy/paste at 1× on both B and C boots.
+A and C also matched below the menu bar at 1.5× in the PNG demo.
+The same input sequence interrupted sleep with Control+C, left Bash
+running, cleared the prompt with Control+L, selected and pasted text, then
+closed both processes with exit. The session bus logged an inotify
+resource warning on startup across variants. The test did not exercise
+file watching. No session defaults or system limits were changed.
