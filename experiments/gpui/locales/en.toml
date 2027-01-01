@@ -31,6 +31,7 @@ plugins = "Two Extensions"
 about = "Open Notes and choose Reading Time from the View menu. The extension receives a word count and cannot read your note.\n\nIt runs in its own process, so a failure never closes the note."
 date_format = "{month} {day}"
 days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+short_months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 settings = "System Settings"
 search = "Search"
 desktop_dock = "Desktop & Dock"

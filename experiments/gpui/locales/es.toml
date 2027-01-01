@@ -31,6 +31,7 @@ plugins = "Dos extensiones"
 about = "Abre Notas y elige Tiempo de lectura en el menú Visualización. La extensión recibe el número de palabras, sin acceder al texto de la nota.\n\nCorre en su propio proceso, así que un fallo nunca cierra la nota."
 date_format = "{day} {month}"
 days = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+short_months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"]
 settings = "Ajustes del Sistema"
 search = "Buscar"
 desktop_dock = "Escritorio y Dock"

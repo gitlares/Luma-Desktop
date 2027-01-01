@@ -232,7 +232,13 @@ fn picture(laptop: bool) -> Div {
                 .rounded_t(px(2.))
                 .rounded_b(px(7.))
                 .bg(metal())
-                .child(div().w(px(30.)).h(px(3.)).rounded_b(px(3.)).bg(rgb(0x8d8f98))),
+                .child(
+                    div()
+                        .w(px(30.))
+                        .h(px(3.))
+                        .rounded_b(px(3.))
+                        .bg(rgb(0x8d8f98)),
+                ),
         )
     } else {
         art.child(screen(158., 92., 7.).rounded_b(px(7.)))
@@ -262,9 +268,10 @@ fn lights(w: &Window, c: &settings::Colors) -> Div {
                         .items_center()
                         .justify_center()
                         .child(
-                            div().opacity(0.).group_hover("close", |s| s.opacity(1.)).child(
-                                svg().data(CROSS).size(px(8.)).text_color(rgba(0x18181abf)),
-                            ),
+                            div()
+                                .opacity(0.)
+                                .group_hover("close", |s| s.opacity(1.))
+                                .child(svg().data(CROSS).size(px(8.)).text_color(rgba(0x18181abf))),
                         ),
                 ),
         )
@@ -281,7 +288,13 @@ impl Render for About {
         } else {
             self.model.name.clone()
         };
-        let mut facts = div().mt(px(20.)).w_full().px(px(16.)).flex().flex_col().gap(px(6.));
+        let mut facts = div()
+            .mt(px(20.))
+            .w_full()
+            .px(px(16.))
+            .flex()
+            .flex_col()
+            .gap(px(6.));
         for (label, value) in &self.rows {
             facts = facts.child(
                 div()
@@ -310,7 +323,8 @@ impl Render for About {
             .track_focus(&self.focus)
             .on_key_down(|e, w, _| {
                 let k = &e.keystroke;
-                if k.key == "escape" || (k.modifiers.platform && matches!(k.key.as_str(), "w" | "q"))
+                if k.key == "escape"
+                    || (k.modifiers.platform && matches!(k.key.as_str(), "w" | "q"))
                 {
                     w.remove_window();
                 }
@@ -428,13 +442,13 @@ impl Render for Alert {
         frame(&c)
             .p(px(18.))
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|v, e: &KeyDownEvent, w, cx| {
-                match e.keystroke.key.as_str() {
+            .on_key_down(cx.listener(
+                |v, e: &KeyDownEvent, w, cx| match e.keystroke.key.as_str() {
                     "escape" => w.remove_window(),
                     "enter" if !e.is_held => v.accept(w, cx),
                     _ => (),
-                }
-            }))
+                },
+            ))
             .child(
                 row()
                     .justify_center()
@@ -456,17 +470,13 @@ impl Render for Alert {
                     .text_center()
                     .child(question.as_str()),
             )
-            .child(
-                div()
-                    .mt(px(8.))
-                    .text_center()
-                    .text_color(c.muted)
-                    .child(if self.state == State::Failed {
-                        ui().power_failed.as_str()
-                    } else {
-                        ui().ask_detail.as_str()
-                    }),
-            )
+            .child(div().mt(px(8.)).text_center().text_color(c.muted).child(
+                if self.state == State::Failed {
+                    ui().power_failed.as_str()
+                } else {
+                    ui().ask_detail.as_str()
+                },
+            ))
             .child(div().flex_1())
             .child(
                 row()

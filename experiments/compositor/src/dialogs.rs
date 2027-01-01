@@ -139,5 +139,5 @@ fn dialogs_center_and_stay_reachable() {
     };
     assert_eq!(place((100, 100), (600, 400), (200, 100)), (300, 250));
     assert_eq!(place((-300, 700), (400, 300), (300, 200)), (0, 600));
-    assert_eq!(place((0, 36), (200, 100), (1200, 900)), (0, 36));
+    assert_eq!(place((0, surfaces::BAR), (200, 100), (1200, 900)), (0, surfaces::BAR));
 }

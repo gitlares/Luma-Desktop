@@ -79,11 +79,14 @@ impl Model {
     pub fn read() -> Self {
         let tree = device_tree();
         let product = line(format!("{DMI}/product_name"));
-        let board = [line(format!("{DMI}/board_vendor")), line(format!("{DMI}/board_name"))]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ");
+        let board = [
+            line(format!("{DMI}/board_vendor")),
+            line(format!("{DMI}/board_name")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
         let (name, detail) = describe(tree.as_deref(), product.as_deref(), Some(&board));
         // SMBIOS chassis types for portable computers.
         let chassis = line(format!("{DMI}/chassis_type")).and_then(|v| v.parse::<u8>().ok());
@@ -98,7 +101,10 @@ impl Model {
 }
 
 fn clean_cpu(name: &str) -> String {
-    let name = name.replace("(R)", "").replace("(TM)", "").replace("(tm)", "");
+    let name = name
+        .replace("(R)", "")
+        .replace("(TM)", "")
+        .replace("(tm)", "");
     let words: Vec<_> = name
         .split_whitespace()
         .take_while(|w| *w != "@")

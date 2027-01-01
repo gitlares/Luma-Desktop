@@ -266,11 +266,18 @@ mod tests {
         assert_eq!(Battery::scan(&dir), None);
         add(
             "BAT0",
-            &[("type", "Battery"), ("capacity", "81"), ("status", "Discharging")],
+            &[
+                ("type", "Battery"),
+                ("capacity", "81"),
+                ("status", "Discharging"),
+            ],
         );
         add("ADP1", &[("type", "Mains"), ("online", "0")]);
         let battery = Battery::scan(&dir).unwrap();
-        assert_eq!((battery.level, battery.charging, battery.adapter), (81, false, false));
+        assert_eq!(
+            (battery.level, battery.charging, battery.adapter),
+            (81, false, false)
+        );
         fs::write(dir.join("ADP1/online"), "1").unwrap();
         fs::write(dir.join("BAT0/status"), "Charging").unwrap();
         let battery = Battery::scan(&dir).unwrap();

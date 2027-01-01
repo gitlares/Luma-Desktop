@@ -1,19 +1,19 @@
 mod dock;
 use dock::Dock;
+mod about;
 mod applications;
 mod chrome;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 mod finder;
-mod about;
 mod hardware;
 mod launcher;
 mod menubar;
 mod network;
 mod notifications;
 mod session;
-mod status;
 mod settings;
+mod status;
 #[path = "../../surfaces.rs"]
 mod surfaces;
 mod wallpaper;

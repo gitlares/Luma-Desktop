@@ -17,7 +17,6 @@ enum Run {
     Do(Action),
     /// An operation on the front window, checked by the compositor against its owner.
     Front(&'static str),
-    /// An editing command for Notes, which keeps the keyboard while a menu is open.
 }
 #[derive(Clone, Debug)]
 enum Entry {
@@ -57,7 +56,12 @@ fn owners<'a>(app: &str, front: &'a str) -> Vec<&'a str> {
         "calculator" => vec!["org.gnome.Calculator"],
         // Both terminals share one Dock icon and one name here.
         "terminal" => vec!["org.gnome.Ptyxis", "org.luma.Terminal"],
-        _ if front.is_empty() || front == "-" || front == "org.luma.About" => vec![],
+        _ if front.is_empty()
+            || front == "-"
+            || matches!(front, "org.luma.About" | "org.luma.Alert") =>
+        {
+            vec![]
+        }
         _ => vec![front],
     }
 }
@@ -72,7 +76,8 @@ fn app_name(d: &Desk) -> Option<String> {
             let front = *owners("", &d.running.front).first()?;
             let item = d.running.items.iter().find(|e| e.id == front);
             // The catalog may still be loading. Use the readable end of the identifier.
-            let name = item.map_or_else(|| front.rsplit('.').next().unwrap_or(front), |e| e.label());
+            let name =
+                item.map_or_else(|| front.rsplit('.').next().unwrap_or(front), |e| e.label());
             return Some(name.chars().take(32).collect());
         }
     };
@@ -95,7 +100,11 @@ fn menus(d: &Desk) -> Vec<Menu> {
             item(format!("{}…", t.settings), "", Do(Action::Settings)),
             Entry::Line,
             item(&t.sleep, "", Do(Action::Power(about::Power::Sleep))),
-            item(&t.restart_computer, "", Do(Action::Power(about::Power::Restart))),
+            item(
+                &t.restart_computer,
+                "",
+                Do(Action::Power(about::Power::Restart)),
+            ),
             item(&t.shut_down, "", Do(Action::Power(about::Power::ShutDown))),
             Entry::Line,
             item(&t.log_out, "", Do(Action::Power(about::Power::LogOut))),
@@ -128,11 +137,7 @@ fn menus(d: &Desk) -> Vec<Menu> {
         "notes" => {
             list.push(Menu::new(
                 &t.file,
-                vec![
-                    item(&t.new_note, "⌘N", Do(Action::New)),
-                    Entry::Line,
-                    close,
-                ],
+                vec![item(&t.new_note, "⌘N", Do(Action::New)), Entry::Line, close],
             ));
             list.push(Menu::new(
                 &t.edit,
@@ -173,16 +178,9 @@ fn menus(d: &Desk) -> Vec<Menu> {
     list
 }
 fn go() -> Vec<Entry> {
-    vec![item(
-        &ui().applications,
-        "",
-        Run::Do(Action::Applications),
-    )]
+    vec![item(&ui().applications, "", Run::Do(Action::Applications))]
 }
 
-fn short(name: &str) -> String {
-    name.chars().take(3).collect()
-}
 /// "Fri Jan 1  4:28 PM" in English. Spanish uses its own order and 24 hours.
 fn clock(now: chrono::DateTime<Local>, day: bool, date: bool) -> (String, String) {
     let mut left = Vec::new();
@@ -190,8 +188,8 @@ fn clock(now: chrono::DateTime<Local>, day: bool, date: bool) -> (String, String
         left.push(ui().days[now.weekday().num_days_from_monday() as usize].clone());
     }
     if date {
-        let month = short(&ui().months[now.month0() as usize]);
-        let text = ui().date_format.replace("{month}", &month);
+        let month = &ui().short_months[now.month0() as usize];
+        let text = ui().date_format.replace("{month}", month);
         left.push(text.replace("{day}", &now.day().to_string()));
     }
     (left.join(" "), now.format(&ui().clock_format).to_string())
@@ -377,13 +375,12 @@ fn battery_icon(b: &status::Battery, ink: Rgba) -> Div {
                         .bg(fill),
                 )
                 .when(b.charging, |d| {
-                    d.child(
-                        row()
-                            .absolute()
-                            .size_full()
-                            .justify_center()
-                            .child(glyph(BOLT, 7.5, 10., rgb(0xffffff))),
-                    )
+                    d.child(row().absolute().size_full().justify_center().child(glyph(
+                        BOLT,
+                        7.5,
+                        10.,
+                        rgb(0xffffff),
+                    )))
                 }),
         )
         .child(
@@ -510,11 +507,7 @@ impl MenuBar {
                             .gap(px(28.))
                             .whitespace_nowrap()
                             .child(label.clone())
-                            .child(
-                                div()
-                                    .when(!hot, |k| k.text_color(c.muted))
-                                    .child(*keys),
-                            ),
+                            .child(div().when(!hot, |k| k.text_color(c.muted)).child(*keys)),
                     )
                 }
             };
@@ -564,11 +557,7 @@ impl MenuBar {
                     .gap(px(9.))
                     .child(badge(network::WIRED, true, c))
                     .child(div().flex_1().child("Ethernet"))
-                    .child(
-                        div()
-                            .text_color(c.muted)
-                            .child(ui().connected.as_str()),
-                    ),
+                    .child(div().text_color(c.muted).child(ui().connected.as_str())),
             );
         }
         let wireless = || {
@@ -703,7 +692,12 @@ impl MenuBar {
                     })),
             )
     }
-    fn battery(&self, b: &status::Battery, c: &settings::Colors, cx: &Context<Self>) -> Stateful<Div> {
+    fn battery(
+        &self,
+        b: &status::Battery,
+        c: &settings::Colors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
         let source = if b.adapter {
             &ui().on_adapter
         } else {
@@ -731,11 +725,7 @@ fn line(c: &settings::Colors) -> Div {
         .child(div().h(px(1.)).w_full().bg(c.line))
 }
 fn note(text: &'static str, c: &settings::Colors) -> Div {
-    row()
-        .h(px(ROW))
-        .px(px(11.))
-        .text_color(c.muted)
-        .child(text)
+    row().h(px(ROW)).px(px(11.)).text_color(c.muted).child(text)
 }
 fn badge(icon: &'static [u8], active: bool, c: &settings::Colors) -> Div {
     row()
@@ -783,7 +773,11 @@ impl Render for MenuBar {
             window.resize(size(window.viewport_size().width, px(height)))
         }
         let c = d.prefs.colors(window);
-        let ink = rgb(if d.light == Some(true) { 0xffffff } else { 0x161618 });
+        let ink = rgb(if d.light == Some(true) {
+            0xffffff
+        } else {
+            0x161618
+        });
         let mut bar = row()
             .absolute()
             .top_0()
@@ -811,18 +805,15 @@ impl Render for MenuBar {
         bar = bar.child(div().flex_1().h_full());
         let status = |id: usize, icon: AnyElement| {
             let spots = self.spots.clone();
-            self.cell(id, open, ink, cx)
-                .px(px(10.))
-                .child(icon)
-                .child(
-                    canvas(
-                        move |b, _, _| spots[id - NETWORK].set(f32::from(b.origin.x)),
-                        |_, _, _, _| (),
-                    )
-                    .absolute()
-                    .left_0()
-                    .size_full(),
+            self.cell(id, open, ink, cx).px(px(10.)).child(icon).child(
+                canvas(
+                    move |b, _, _| spots[id - NETWORK].set(f32::from(b.origin.x)),
+                    |_, _, _, _| (),
                 )
+                .absolute()
+                .left_0()
+                .size_full(),
+            )
         };
         if let Some(s) = &d.sound {
             bar = bar.child(status(
@@ -854,10 +845,12 @@ impl Render for MenuBar {
         if open.is_some() {
             let desk = self.desk.clone();
             root = root.child(
-                div().absolute().size_full().on_mouse_down(
-                    MouseButton::Left,
-                    move |_, _, cx| desk.update(cx, |d, cx| d.set_menu(None, cx)),
-                ),
+                div()
+                    .absolute()
+                    .size_full()
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        desk.update(cx, |d, cx| d.set_menu(None, cx))
+                    }),
             );
         }
         root = root.child(bar);
@@ -891,7 +884,7 @@ mod tests {
         assert_eq!(owners("finder", "-"), ["org.luma.Finder"]);
         assert_eq!(owners("other", "firefox"), ["firefox"]);
         assert_eq!(owners("terminal", "-").len(), 2);
-        for front in ["", "-", "org.luma.About"] {
+        for front in ["", "-", "org.luma.About", "org.luma.Alert"] {
             assert!(owners("other", front).is_empty());
         }
     }
