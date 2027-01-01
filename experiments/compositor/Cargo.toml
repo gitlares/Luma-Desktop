@@ -17,12 +17,14 @@ wgpu-lab = ["vulkan-lab", "dep:wgpu"]
 
 [dependencies.libseat]
 version = "0.2.3"
+default-features = false
 optional = true
 
 [dependencies.input]
 version = "0.9"
+default-features = false
 optional = true
-features = ["libinput_1_19"]
+features = ["udev", "libinput_1_19"]
 
 [dependencies.ash]
 version = "=0.38.0"
