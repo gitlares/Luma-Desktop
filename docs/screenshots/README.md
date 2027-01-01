@@ -112,3 +112,7 @@ Magnolia HDMI, 1920 × 1080, 75 Hz at scale 1. [First pass](2027-01-01-appearanc
 ## 2027-01-01 · Application browser
 
 Magnolia HDMI, 1920 × 1080 at 75 Hz, scale 1, original sky. [Startup](2027-01-01-appearance/ab-appsready-empty.png), [Notes](2027-01-01-appearance/ab-appsready-notes.png) and [Applications pin](2027-01-01-appearance/appsready-dock.png) use the [appsready build](../physical-desktops.md#application-browser). Installed applications, third-party marks, the private wallpaper and the initial virtual grid and shadow comparison remain in the local archive.
+
+## 2027-01-01 · Running applications
+
+Magnolia HDMI, 1920 × 1080, 75 Hz at 1×. The [startup](2027-01-01-appearance/ab-running2-empty.png) and [Notes](2027-01-01-appearance/ab-running2-notes.png) scenes use the original sky. See [build identifiers](../physical-desktops.md#running-applications-and-move-requests). Screenshots with installed application marks and the user's wallpaper are retained privately.

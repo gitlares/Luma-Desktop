@@ -41,7 +41,7 @@ pub fn listen_on<T: 'static>(
     let wake = Arc::new(Mutex::new(None::<Waker>));
     let signal = wake.clone();
     std::thread::spawn(move || {
-        let mut bytes = [0; 64];
+        let mut bytes = [0; 8192];
         while let Ok(n) = socket.recv(&mut bytes) {
             if send.send((bytes, n)).is_err() {
                 break;
@@ -147,9 +147,17 @@ impl Desk {
                 let app = parts.next();
                 let active = app == Some("notes");
                 let name = app.unwrap_or_default();
-                let opened = parts.next().unwrap_or_default();
+                let opened = parts.next().unwrap_or_default().trim_start_matches('-');
+                let front = parts.next().unwrap_or("-");
+                let ids = parts
+                    .filter(|id| dock_layout::valid_id(id))
+                    .take(dock_layout::MAX_ITEMS)
+                    .map(str::to_owned)
+                    .collect();
+                let changed = self.running.update(front, ids, cx);
                 if (self.current, self.total, self.active, self.app.as_str())
                     == (index, total, active, name)
+                    && !changed
                     && self.opened == opened
                     && self.menu.is_none()
                 {
@@ -168,6 +176,18 @@ impl Desk {
     pub fn panel_action(&self, act: Action) -> bool {
         if self.role != Role::Panel {
             return false;
+        }
+        if self.running.front != "-" && !self.running.front.is_empty() {
+            let op = match act {
+                Action::Hide => Some("minimize"),
+                Action::Full => Some("fullscreen"),
+                Action::Close => Some("close"),
+                _ => None,
+            };
+            if let Some(op) = op {
+                window_command(&format!("focused {op} {}", self.running.front), "");
+                return true;
+            }
         }
         let verb = match act {
             Action::New => "new",

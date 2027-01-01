@@ -75,10 +75,30 @@ impl App {
                 opened.push(code);
             }
         }
+        let mut others = Vec::new();
+        for ws in std::iter::once(&self.current).chain(&self.desktops.slots) {
+            for w in ws.space.elements().chain(ws.hidden.iter().map(|(w, _)| w)) {
+                let key = app_id(w);
+                if others.len() < dock_layout::MAX_ITEMS
+                    && dock_layout::valid_id(&key)
+                    && !dock_layout::PINS.iter().any(|p| p.1 == key)
+                    && !others.contains(&key)
+                {
+                    others.push(key);
+                }
+            }
+        }
+        others.sort_unstable();
+        let front = if others.contains(&id) {
+            id.as_str()
+        } else {
+            "-"
+        };
         self.notify_panel(&format!(
-            "state {} {} {focus} {opened}",
+            "state {} {} {focus} -{opened} {front} {}",
             self.desktops.index + 1,
-            self.desktops.slots.len()
+            self.desktops.slots.len(),
+            others.join(" ")
         ));
     }
     pub(super) fn dismiss_popups(&mut self) {
@@ -216,6 +236,30 @@ impl App {
         false
     }
     pub(super) fn desktop_command(&mut self, verb: &str) -> bool {
+        if let Some(id) = verb
+            .strip_prefix("activate ")
+            .filter(|id| dock_layout::valid_id(id))
+        {
+            self.activate_app(id);
+            return true;
+        }
+        if let Some((op, id)) = verb
+            .strip_prefix("focused ")
+            .and_then(|v| v.split_once(' '))
+        {
+            if let Some(w) = self
+                .front()
+                .filter(|w| dock_layout::valid_id(id) && app_id(w) == id)
+            {
+                match op {
+                    "minimize" => self.hide(w),
+                    "close" => top(&w).send_close(),
+                    "fullscreen" => self.fullscreen(w, self.current.full.is_none()),
+                    _ => (),
+                }
+            }
+            return true;
+        }
         match verb {
             "status" => self.publish(),
             "preferences" => {

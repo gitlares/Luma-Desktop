@@ -77,6 +77,8 @@ use std::{
 };
 mod delegates;
 mod input;
+#[cfg(feature = "menu-lab")]
+mod menu;
 mod workspaces;
 use workspaces::{Desktops, Workspace};
 mod display;
@@ -141,6 +143,7 @@ struct App {
     dirty: bool,
     pointer: Point<f64, Logical>,
     drag: Option<(Window, Pt)>,
+    move_button: bool,
     buttons: u8,
     down: Vec<u32>,
     cycle: Option<input::Cycle<Window>>,
@@ -357,17 +360,31 @@ impl XdgShellHandler for App {
         }
         self.dirty = true;
     }
-    fn move_request(&mut self, s: ToplevelSurface, _: wl_seat::WlSeat, serial: Serial) {
+    fn move_request(&mut self, s: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
         let ptr = self.seat.get_pointer().unwrap();
-        if self.current.full.is_none()
-            && ptr.has_grab(serial)
-            && ptr.current_focus().as_ref() == Some(s.wl_surface())
+        if !self.seat.owns(&seat)
+            || self.current.full.is_some()
+            || !ptr.has_grab(serial)
+            || self.desktops.grab.is_some()
+            || self.buttons & 1 == 0
         {
-            if let Some(w) = self.find(s.wl_surface()) {
-                let offset =
-                    self.current.space.element_location(&w).unwrap() - self.pointer.to_i32_round();
-                self.drag = Some((w, offset));
-            }
+            return;
+        }
+        let Some(start) = ptr.grab_start_data() else {
+            return;
+        };
+        let Some((mut origin, _)) = start.focus else {
+            return;
+        };
+        // A decoration may live on a subsurface. Never move a sibling toplevel.
+        while let Some(parent) = smithay::wayland::compositor::get_parent(&origin) {
+            origin = parent;
+        }
+        if start.button == 272
+            && origin == *s.wl_surface()
+            && let Some(w) = self.find(&origin)
+        {
+            self.begin_move(w, start.location.to_i32_round());
         }
     }
     fn fullscreen_request(&mut self, s: ToplevelSurface, _: Option<WlOutput>) {
@@ -483,6 +500,8 @@ fn main() -> Result<()> {
     }
     let mut display = Display::<App>::new()?;
     let dh = display.handle();
+    #[cfg(feature = "menu-lab")]
+    menu::register(&dh);
     let runtime = PathBuf::from(std::env::var("XDG_RUNTIME_DIR")?);
     let listen = ListeningSocket::bind("wayland-luma")?;
     let control = UnixDatagram::bind(runtime.join("luma-control"))?;
@@ -656,6 +675,7 @@ fn main() -> Result<()> {
         dirty: true,
 
         drag: None,
+        move_button: false,
         pointer: (width as f64 / (2. * scale), height as f64 / (2. * scale)).into(),
         buttons: 0,
         down: vec![],
@@ -735,7 +755,7 @@ fn main() -> Result<()> {
             state.focus(state.front());
             state.refresh_pointer();
         }
-        let mut data = [0u8; 96];
+        let mut data = [0u8; 256];
         while let Ok(n) = control.recv(&mut data) {
             let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
             #[cfg(not(feature = "vulkan-lab"))]

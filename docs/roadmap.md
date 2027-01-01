@@ -17,6 +17,15 @@ These are product requirements and proposed milestones. The current lab starts w
 
 Keyboard, pointer and gesture paths should invoke the same action. Escape cancels without committing a selection. Returning to a closed window must select a valid fallback. Respect reduced motion, keyboard-only navigation, input inhibition and international layouts. No global swap of Command and Control.
 
+## Current integration priorities
+
+1. Test external applications with their actual Wayland backend. See the [application matrix](external-windows.md). Distinguish Brave from Chrome, GTK from Qt and Electron from native editors.
+2. Stabilize focus, moving windows, panel recovery, secure lock, device removal, suspension and multiple outputs. Test with disposable data and keep an independent return path.
+3. Validate [GTK and KDE menu discovery](gtk-bridge.md) and add verified D-Bus model consumption. Preserve client controls whenever an export is incomplete.
+4. Refine the running Dock, pin persistence, activation and restoration across spaces. Track startup memory and active graphics work on hardware.
+
+Keep shadow falloff and volume on the visual review list. Prioritize integration failures before further cosmetic changes.
+
 ## Proposed order and acceptance tests
 
 1. **Reliable focus and recovery.** Complete popup grabs, outside clicks, nested menus, Escape and focus restoration. Test with a GTK menu and a second Wayland client. Separate application lifetime from shell lifetime. Simulate a panel crash while editing, keep clients alive, restart the shell with bounded retries and preserve the document. A compositor failure needs a separate recovery plan.
@@ -51,7 +60,7 @@ Aim to use less RAM and CPU than GNOME while preserving visual quality, smooth i
 
 ### Application discovery
 
-Finder (Command + Shift + A) and the on-demand Applications browser (Dock or Command + Space) share catalog code, installed icons and GIO launching. The browser filters names and maps the first recognized desktop category to one of eight groups. Unclassified applications remain in All. Search across files, keywords and actions, pinning favorites and recent app ranking remain open.
+Finder (Command + Shift + A) and the on-demand Applications browser (Dock or Command + Space) share catalog code, installed icons and GIO launching. The browser filters names and maps the first recognized desktop category to one of eight groups. Unclassified applications remain in All. External launchers can now be pinned from a running window. Search across files, keywords and actions, reordering and recent app ranking remain open.
 
 Maintain one catalog on demand from the [XDG application directories](https://specifications.freedesktop.org/basedir-spec/latest/) and the [Desktop Entry specification](https://specifications.freedesktop.org/desktop-entry-spec/latest/). Honor desktop file ID precedence, Hidden overrides, NoDisplay, OnlyShowIn, NotShowIn and TryExec. Include Snap and Flatpak exports when present in the session search path. Test localized names, keywords, duplicate IDs and missing icons. Verify the system GIO launcher for Exec field codes and D-Bus activation. Never interpret a desktop entry as a shell command. Verify focus and new-window behavior for running apps. Keep this proposal independent of the compositor and avoid a resident indexing service.
 

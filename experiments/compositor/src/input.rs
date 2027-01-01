@@ -324,18 +324,38 @@ impl App {
             self.dirty = true
         }
     }
-    pub(super) fn mouse(&mut self, x: u16, y: u16, mask: u8, time: u32) {
-        self.pointer = (f64::from(x) / self.scale, f64::from(y) / self.scale).into();
-        let ptr = self.seat.get_pointer().unwrap();
+    pub(super) fn begin_move(&mut self, w: Window, start: Pt) {
+        if let Some(loc) = self.current.space.element_location(&w) {
+            self.drag = Some((w, loc - start));
+            self.move_drag();
+        }
+    }
+    fn move_drag(&mut self) {
         if let Some((w, delta)) = self.drag.clone() {
             let mut loc = self.pointer.to_i32_round() + delta;
             loc.y = loc.y.clamp(36, self.extent().h - 50);
             loc.x = loc.x.clamp(40 - w.geometry().size.w, self.extent().w - 40);
             self.current.space.map_element(w, loc, true);
             self.dirty = true;
+        }
+    }
+    pub(super) fn mouse(&mut self, x: u16, y: u16, mask: u8, time: u32) {
+        self.pointer = (f64::from(x) / self.scale, f64::from(y) / self.scale).into();
+        let ptr = self.seat.get_pointer().unwrap();
+        if self.drag.is_some() {
+            self.move_drag();
             if mask & 1 == 0 {
-                self.drag = None
+                self.drag = None;
             }
+        }
+        // Keep both halves of a compositor-owned drag out of the client.
+        if self.move_button {
+            self.buttons = mask;
+            if mask & 7 == 0 {
+                self.move_button = false;
+                self.refresh_pointer();
+            }
+            return;
         }
         self.reveal_dock();
         let (target, window) = self.hit();
@@ -365,6 +385,24 @@ impl App {
                 top(&w).send_close();
             }
             if let Some(w) = window {
+                let mods = self.seat.get_keyboard().unwrap().modifier_state();
+                if mask == 1
+                    && mods.logo
+                    && mods.ctrl
+                    && !mods.alt
+                    && !mods.shift
+                    && !mods.iso_level3_shift
+                    && self.current.full.is_none()
+                    && !ptr.is_grabbed()
+                    && app_id(&w) != "org.luma.Applications"
+                {
+                    self.focus(Some(w.clone()));
+                    self.begin_move(w, self.pointer.to_i32_round());
+                    self.buttons = mask;
+                    self.move_button = true;
+                    ptr.frame(self);
+                    return;
+                }
                 self.focus(Some(w))
             }
         }

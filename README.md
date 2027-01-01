@@ -35,6 +35,7 @@ See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [me
 
 ## Explore the desktop
 
+- [External windows](docs/external-windows.md) appear in the Dock. Right-click a matched app to **Keep in Dock**. Click to focus or restore. Hold **Control + Command** and drag inside a window to move it without a title bar.
 - Click **Applications** next to Finder in the Dock, or press **⌘Space** and type part of an app name. **⌘1** opens the grid. Tab and Shift+Tab cycle categories. Use the arrows and Return to launch, or Escape to dismiss. This first search covers applications only.
 - Open **Finder → Applications** or press **⌘⇧A** in Finder. Browse installed launchers, move with the arrow keys and press Return to open one. Finder reads desktop entries on demand and uses local icons when available.
 - Open **[System Settings → Appearance](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** to change the native theme, adjust glass tint and choose an accent color. Back and forward arrows revisit previous pages. [Design notes](docs/native-appearance.md) describe which applications follow these choices.

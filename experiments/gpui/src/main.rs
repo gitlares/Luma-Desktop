@@ -249,6 +249,7 @@ struct Desk {
     total: usize,
     app: String,
     opened: String,
+    running: dock::Running,
     glass: bool,
     dock_visible: bool,
     prefs: settings::Preferences,
@@ -280,6 +281,7 @@ impl Desk {
             total: 1,
             app: String::new(),
             opened: String::new(),
+            running: Default::default(),
             glass: false,
             dock_visible: false,
             prefs: settings::Preferences::load(),
@@ -521,7 +523,7 @@ impl Desk {
 }
 
 // The original Sway lab remains usable as a separate baseline.
-fn window_command(action: &'static str, cmd: &'static str) {
+fn window_command(action: &str, cmd: &'static str) {
     if let Some(path) = std::env::var_os("LUMA_CONTROL") {
         let send = std::os::unix::net::UnixDatagram::unbound().and_then(|socket| {
             socket.set_nonblocking(true)?;
@@ -567,6 +569,12 @@ impl Surface {
 impl Render for Surface {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let d = self.desk.read(cx);
+        let external = d
+            .running
+            .items
+            .iter()
+            .find(|e| e.id == d.running.front)
+            .map(|e| e.label().chars().take(32).collect::<String>());
         let menus = if d.active {
             vec![
                 "",
@@ -575,6 +583,8 @@ impl Render for Surface {
                 ui().view.as_str(),
                 ui().window.as_str(),
             ]
+        } else if external.is_some() {
+            vec!["", ui().window.as_str()]
         } else {
             vec![""]
         };
@@ -623,7 +633,9 @@ impl Render for Surface {
                     .when(chosen == Some(i), |s| s.bg(rgba(0x28245220)))
                     .hover(|s| s.bg(rgba(0x28245214)))
                     .when(i == 0, |b| b.child(icon(LOGO, 19.)))
-                    .when(i != 0, |b| b.child(name))
+                    .when(i != 0, |b| {
+                        b.child(external.clone().unwrap_or_else(|| name.to_owned()))
+                    })
                     .on_click(move |_, _, cx| {
                         desk.update(cx, |d, cx| {
                             d.menu = if d.menu == Some(i) { None } else { Some(i) };
@@ -766,6 +778,11 @@ impl Render for Surface {
             use crate::Action::*;
             let items = match i {
                 0 => vec![(ui().settings.as_str(), Settings)],
+                1 if !d.active => vec![
+                    (ui().minimize.as_str(), Hide),
+                    (ui().fullscreen.as_str(), Full),
+                    (ui().close_window.as_str(), Close),
+                ],
                 1 => vec![
                     (ui().new_note.as_str(), New),
                     (ui().reading.as_str(), Read),

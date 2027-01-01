@@ -147,3 +147,14 @@ Notes had resident Noto CJK mappings after the first test. They were absent from
 The grid was opened after the effects sweep. Run `measure-session.py SERVER_PID applications` three seconds after opening with Notes still visible. The client column groups both GPUI clients. The separate 10-second sample put the browser alone at 49.28 MiB PSS and 41.14 MiB VRAM. Closing the grid ended that process. Shared pages change attribution with each client. The observed 40.31 MiB session increase includes other changes since the Notes reading. Check image decoding and graphics buffers separately before assigning causes.
 
 The sidebar workload used 0.699% session CPU in both builds and 62.46 ms of graphics work per ten seconds in appsready versus 68.21 in zglass2. The Dock sweep kept a 13.34 ms median and 93.37 ms p95 including pauses. Combined panel and compositor CPU rose from 5.495% to 5.795% of a core. The same four pin positions now include Applications. A single Applications request produced 20 KMS flips in the next three seconds, the last at +274 ms. These timestamps include panel responses and process startup. They cannot identify the first usable frame or input latency.
+
+## Running applications and move requests
+
+[Raw samples](../experiments/compositor/measurements/desktop/running2/) from the ordinary HDMI build with the optional menu lab disabled. Same display, 1×, original sky, font and notification flags as appsready. SHA-256 prefixes are 1aa1e113bd31 for the 5,271,704-byte compositor and f4518d977921 for the 27,197,984-byte client. The warm compact client build took 63 seconds. The separate menu discovery compositor measured 5,416,128 bytes (0cc4b8c38e62). No physical timing claims for that optional variant.
+
+| Build | Startup core / session MiB | Notes client / session MiB | Session VRAM empty / Notes MiB | Sidebar session CPU % / graphics ms per 10 s |
+| --- | ---: | ---: | ---: | ---: |
+| appsready | 74.23 / 95.19 | 33.06 / 119.35 | 87.23 / 119.21 | 0.699 / 62.46 |
+| running2 | 78.75 / 100.45 | 31.48 / 121.76 | 87.23 / 119.21 | 0.699 / 66.84 |
+
+Startup session PSS increased by 5.26 MiB and Notes session PSS by 2.41 MiB. Both runs recorded a median 0.000% session CPU in the two idle scenes. The Dock sweep used 5.795% combined compositor and panel CPU in both runs. Median flip gaps were 13.34 ms and p95 was 93.37 ms including pauses. Disk pressure was relieved between builds. These numbers come from one boot per version and three samples per scene. They measure the base cost with no external windows. Measure multiple applications and decoded icons separately. Investigate PSS variability and graphics work before attributing a cause.

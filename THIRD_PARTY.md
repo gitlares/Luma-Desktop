@@ -44,3 +44,7 @@ The panel directly enables the existing MIT-licensed zbus 6.12.0 with service an
 ### Native appearance · 2027-01-01
 
 Luma uses its own GPUI drawing code, inline vector paths and GLSL. No additional Rust dependency, icon pack or background service. The optional local HEIC slot uses the installed ImageMagick decoder during selection and startup. HEIC support depends on the host build. The image and any captures of private wallpaper trials must remain outside the distribution. See the [Dragonfruit licensing and design review](docs/native-appearance.md#design-research-and-licensing) for the boundary between design research and reuse.
+
+### Optional application menu discovery
+
+The `menu-lab` feature uses wayland-server 0.31.14, wayland-backend 0.3.17, wayland-scanner 0.31.11 and wayland-protocols-plasma 0.3.12 directly. All four packages already appear in the combined Linux inventory with MIT metadata. The upstream KDE AppMenu XML bundled with the Plasma bindings carries a separate LGPL-2.1-or-later notice for David Edmundson. Preserve applicable notices and review generated binding and source distribution requirements before shipping an experimental build. The repo includes an independently written minimal GTK v1 wire declaration. No Feather or Dragonfruit implementation or artwork was imported.

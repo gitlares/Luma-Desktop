@@ -54,3 +54,17 @@ A shortcut cannot establish whether a command is enabled, what document it targe
 ### External evidence · January 1, 2027
 
 [Feather's Qt and GTK report](https://github.com/Zumka1991/feather-de/blob/6b5f6d291046f0c5006c6f3fc20bfce24442a67c/docs/APPMENU.md#gtk) includes a later GTK section after the initial Qt milestone. It reports nested GTK 3 and GTK 4 tests with explicit menubars. Check the same behaviors independently in Luma with original fixtures. Exercise a disabled action, a toggle, a submenu, a target value, a changed action and a focus switch. Ensure previous subscriptions end, malformed graphs are bounded and a shortcut label is only shown when supported by evidence. An internal popover without an export remains outside this path. Do not advertise a global menubar until the exported actions remain reachable on failure. This is a research reference under GPL-3.0-or-later.
+
+## Optional surface address lab
+
+Build the compositor with `--features menu-lab` for isolated protocol checks. The ordinary HDMI build keeps this experiment disabled. It registers GTK shell v1 and KDE AppMenu v2. The GTK declaration describes only the first wire version of the [GTK interface](https://github.com/GNOME/gtk/blob/main/gdk/wayland/protocol/gtk-shell.xml). It advertises zero global menu capabilities so a client can keep its own controls. Startup notification, modal state, bell and presentation requests have no effect in this discovery experiment.
+
+For [KDE AppMenu](https://wayland.app/protocols/kde-appmenu), check the address on the menu object, and clear the association when the current object is released. Metadata is associated with the originating Wayland surface. Both families can coexist. Invalid names or paths are discarded. Logs report field presence only. Presence is not evidence of D-Bus ownership, permission, a valid menu model or a working action.
+
+Before dispatching anything, verify the claimed D-Bus peer against the client and sandbox, subscribe to ownership changes, pin requests to the focused window and revoke pending work on disconnect. Decode the menu model and action types outside the compositor input path. Validate enabled state, nested menus, translations and focus changes before advertising global menu support.
+
+### Magnolia observations, January 1, 2027
+
+In an isolated native Wayland preview of the optional compositor, a GTK4 GtkApplication with an explicit menubar reported a bar, application action path, window action path and unique bus name. GNOME Text Editor sent both action paths and a unique name but neither menu path. Qt 6 QDBusViewer bound version 1 of the KDE manager but sent no menu address in this test. A separate minimal protocol client completed creation, address submission and release against version 2. Run `python3 probe-appmenu.py` in the compositor directory with the preview's XDG_RUNTIME_DIR and check the lab log for `Menu lab KDE bus=true menu=true`.
+
+These checks establish metadata reception. Displaying and invoking a verified third-party menu remains open. The experiment has no additional resident service.

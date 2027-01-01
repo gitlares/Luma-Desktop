@@ -46,6 +46,7 @@ Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los se
 
 ## Explora el escritorio
 
+- Las [aplicaciones externas](docs/external-windows.md) aparecen en el Dock. Haz clic derecho y elige **Mantener en el Dock** si hay un lanzador asociado. Un clic recupera la ventana. Para moverla sin barra de título, mantén **Control + ⌘** y arrastra dentro de ella.
 - Pulsa **Aplicaciones** junto a Finder en el Dock o usa **⌘Espacio** y escribe parte del nombre de una aplicación. **⌘1** abre la cuadrícula. Cambia de categoría con Tab o Mayús+Tab, elige con las flechas y abre con Intro. Esc cierra el buscador. Por ahora solo busca aplicaciones.
 - Abre **Finder → Aplicaciones** o pulsa **⌘⇧A** en Finder. Usa las flechas y pulsa Intro para abrir una aplicación. Finder consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
 - En **[Ajustes del Sistema → Apariencia](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** puedes cambiar el tema, la intensidad del vidrio y el color de acento. Las flechas recorren las páginas visitadas. Las [notas de diseño](docs/native-appearance.md) explican qué aplicaciones respetan esas opciones.

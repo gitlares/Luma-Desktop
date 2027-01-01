@@ -185,6 +185,70 @@ if sys.argv[1:] == ["--network"]:
     s.close()
     sys.exit(0)
 
+if sys.argv[1:] == ["--running"]:
+    # English 1x disposable preview, PC profile, one fresh GTK Text Editor.
+    from pathlib import Path
+    rt = Path(os.environ["XDG_RUNTIME_DIR"])
+    pins = rt / "config/luma/dock-pins"
+    assert (w,h)==(1920,1080) and (rt / "config").is_dir() and not pins.exists()
+
+    def header(name):
+        move(350,650)
+        frame = screen(name)
+        return b"".join(frame[y*w*4:(y*w+280)*4] for y in range(1,34))
+
+    def pin():
+        move(1158,1027)
+        time.sleep(.5)
+        for b in (4,0):
+            s.sendall(struct.pack("!BBHH",5,b,1158,1027))
+            time.sleep(.15)
+        click(1158,940)
+        move(350,650)
+        time.sleep(.6)
+
+    initial = header("editor")
+    pin()
+    assert pins.read_text() == "org.gnome.TextEditor"
+    click(92,16)
+    click(130,56)
+    minimized = header("minimized")
+    assert minimized != initial
+    click(1158,1025)
+    assert header("restored") == initial
+    pin()
+    assert not pins.read_text()
+    pin()
+    assert pins.read_text() == "org.gnome.TextEditor"
+    chord(0xffe9,ord("w"))
+    assert header("closed") == minimized
+    print("External pin, focus, minimize, restore, unpin and close verified")
+    s.close()
+    sys.exit(0)
+
+if sys.argv[1:] == ["--drag"]:
+    # Control + Command on the PC profile. The client must not receive a click.
+    assert (w,h)==(1920,1080)
+    def sample(label,x,y):
+        frame=screen(label)
+        return b"".join(frame[(j*w+x)*4:(j*w+x+220)*4] for j in range(y,y+55))
+    move(950,620)
+    original=sample("before-move",755,335)
+    for down in (1,0):
+        for key in ((0xffe3,0xffe9) if down else (0xffe9,0xffe3)):
+            s.sendall(struct.pack("!BBHI",4,down,0,key))
+        if down:
+            for i in range(11):
+                s.sendall(struct.pack("!BBHH",5,1,950+i*17,620+i*9))
+                time.sleep(.03)
+            move(1120,710)
+    move(430,610)
+    assert sample("after-move",925,425)==original
+    assert sample("old-position",755,335)!=original
+    print("Window moved by the pointer delta and stopped on release")
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--launcher"]:
     # Use a uniquely named, harmless desktop entry inside the disposable preview.
     from pathlib import Path

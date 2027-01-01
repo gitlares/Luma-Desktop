@@ -1,3 +1,5 @@
+keep_dock = "Mantener en el Dock"
+remove_dock = "Quitar del Dock"
 title = "Notas de Luma"
 notes = "Notas"
 file = "Archivo"

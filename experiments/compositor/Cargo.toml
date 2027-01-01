@@ -10,6 +10,7 @@ smithay = { version = "=0.7.1", default-features = false, features = ["desktop",
 libc = "0.2"
 
 [features]
+menu-lab = ["dep:wayland-protocols-plasma", "dep:wayland-scanner", "dep:wayland-server", "dep:wayland-backend"]
 monitor = ["smithay/backend_gbm", "dep:libseat", "dep:input"]
 vulkan-lab = ["monitor", "dep:ash", "dep:naga"]
 wgpu-lab = ["vulkan-lab", "dep:wgpu"]
@@ -37,4 +38,21 @@ optional = true
 version = "=31.0.1"
 default-features = false
 features = ["std", "vulkan", "wgsl"]
+optional = true
+
+[dependencies.wayland-protocols-plasma]
+version = "=0.3.12"
+features = ["server"]
+optional = true
+
+[dependencies.wayland-scanner]
+version = "=0.31.11"
+optional = true
+
+[dependencies.wayland-server]
+version = "=0.31.14"
+optional = true
+
+[dependencies.wayland-backend]
+version = "=0.3.17"
 optional = true

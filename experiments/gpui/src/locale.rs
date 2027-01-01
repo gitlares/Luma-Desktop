@@ -5,6 +5,8 @@ use std::sync::OnceLock;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Messages {
+    pub keep_dock: String,
+    pub remove_dock: String,
     pub categories: [String; 9],
     pub appearance: String,
     pub light: String,

@@ -200,3 +200,11 @@ The disposable preview exercised the Dock, keyboard selection, category filterin
 A retired 60 Hz lab left a busy launcher and a 270 GiB log. The log sampled at multiple offsets repeated a Bash wait diagnostic for a former Notes child. The old launcher had already stopped. We preserved the startup record and sample diagnostics, truncated the repeated output and stopped two leftover private bus daemons after verifying the old session scope. The active display session was separate.
 
 Cleanup now signals the tracked children first and waits for each PID once. On Magnolia, four isolated virtual labs covered stopping the supervisor with a pending Notes reader, panel alone and Notes open, plus terminating the compositor with Notes pending. All tracked children and supervisors exited within five seconds, with logs below 5 KiB and no stale-child diagnostics. The precise original signal race has not been reproduced. This launch script change takes effect on a fresh run from the updated tree.
+
+## January 1, 2027 · Running apps, movement and menu discovery
+
+Validated external application identities and drag behavior on Magnolia. Added running and pinned Dock entries, a focused window menu, and a compositor-owned Control + Command drag. The ordinary session uses the updated lab shutdown script. The external editor appeared on HDMI with its installed icon. In a separate preview we tested moving a window, pinning, minimizing, restoring, unpinning and closing the editor. A separate panel restart preserved its saved pin.
+
+See the [client matrix](external-windows.md), [resource regression](physical-desktops.md#running-applications-and-move-requests) and [protocol tests](gtk-bridge.md#optional-surface-address-lab). Direct optional protocol dependencies were approved for discovery only. The inventory of Linux package versions is unchanged.
+
+The strict preview comparison matched 1280 × 800 and 1920 × 1080 at 1× and the latter at 1.25×. At 1.5× the known one-level green difference at (646, 858) remains. It is the same byte as the previous application browser run.

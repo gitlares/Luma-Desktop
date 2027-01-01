@@ -6,7 +6,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone)]
 pub struct Entry {
+    pub id: String,
+    class: String,
     pub name: String,
     pub icon: Option<PathBuf>,
     pub file: PathBuf,
@@ -143,13 +146,23 @@ fn scan(roots: &[PathBuf], lang: &str) -> Vec<Entry> {
         files(&dir, &dir, &mut candidates);
         candidates.sort();
         for (id, file) in candidates {
-            if !seen.insert(id) || !file.metadata().is_ok_and(|m| m.len() <= 256 * 1024) {
+            if !seen.insert(id.clone()) || !file.metadata().is_ok_and(|m| m.len() <= 256 * 1024) {
                 continue;
             }
             if let Ok(text) = fs::read_to_string(&file)
                 && let Some((name, key, category)) = parse(&text, lang)
             {
+                let class = text
+                    .lines()
+                    .skip_while(|s| s.trim() != "[Desktop Entry]")
+                    .skip(1)
+                    .take_while(|s| !s.trim().starts_with('['))
+                    .find_map(|s| s.trim().strip_prefix("StartupWMClass="))
+                    .unwrap_or("")
+                    .to_owned();
                 out.push(Entry {
+                    id: id.trim_end_matches(".desktop").to_owned(),
+                    class,
                     name,
                     category,
                     icon: dock::resolve_icon(roots, &key),
@@ -160,6 +173,17 @@ fn scan(roots: &[PathBuf], lang: &str) -> Vec<Entry> {
     }
     out.sort_by_cached_key(|a| a.name.to_lowercase());
     out
+}
+pub fn resolve<'a>(entries: &'a [Entry], id: &str) -> Option<&'a Entry> {
+    entries.iter().find(|e| e.id == id).or_else(|| {
+        let mut possible = entries.iter().filter(|e| {
+            e.class.eq_ignore_ascii_case(id)
+                || e.id.eq_ignore_ascii_case(id)
+                || e.id.eq_ignore_ascii_case(&format!("{id}_{id}"))
+        });
+        let first = possible.next()?;
+        possible.next().is_none().then_some(first)
+    })
 }
 pub fn installed() -> Vec<Entry> {
     scan(&roots(), locale::language())

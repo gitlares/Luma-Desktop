@@ -14,7 +14,18 @@ pub const PINS: [(char, &str); 6] = [
 ];
 
 pub fn width(icon: i32) -> i32 {
-    (icon + 12) * PINS.len() as i32 + 8 + PAD * 2
+    span(icon, PINS.len())
+}
+pub const MAX_ITEMS: usize = 32;
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
+}
+pub fn span(icon: i32, count: usize) -> i32 {
+    (icon + 12) * count as i32 + 8 + PAD * 2
 }
 pub fn height(icon: i32) -> i32 {
     icon + 20 + HEADROOM + GUTTER
@@ -25,8 +36,15 @@ pub fn shelf(name: &str, w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
     let vertical = name.contains("left") || name.contains("right");
     let (long, deep) = if vertical { (h, w) } else { (w, h) };
     let extra = if vertical { SIDE_LABEL } else { 0 };
-    let icon = (long - 2 * PAD - 8) / (PINS.len() as i32) - 12;
-    if !(32..=72).contains(&icon) || width(icon) != long || height(icon) + extra != deep {
+    let icon = deep - HEADROOM - GUTTER - extra - 20;
+    if !(20..=72).contains(&icon) {
+        return None;
+    }
+    let count = (long - 2 * PAD - 8) / (icon + 12);
+    if !(1..=MAX_ITEMS as i32).contains(&count)
+        || span(icon, count as usize) != long
+        || height(icon) + extra != deep
+    {
         return None;
     }
     Some(if vertical {

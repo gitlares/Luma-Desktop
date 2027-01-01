@@ -105,3 +105,9 @@ In a disposable 1920 × 1080 preview at 1×, run `bash test-notifications.sh` an
 Open **System Settings → Appearance**. Light and Dark change native surfaces. Auto follows the appearance GPUI reports, which can stay light on a private bus. The tint slider updates the preview while dragging and saves on release. Choose an accent for selections and switches. The panel and Notes reload preferences on notification. Finder refreshes on activation. Third-party apps keep their own themes. Use the arrow buttons or Command+[ and Command+] for Settings history.
 
 Run `python3 probe.py --appearance` with a fresh preview runtime at 1920 × 1080, scale 1, default preferences and Python 3.11+. The probe clicks the enlarged Settings icon above the glass, switches appearance and checks saved preferences and back/forward navigation. Use separate fresh sessions for `--dock`, `--dock-edges`, `--applications` and `--wallpapers`.
+
+## External windows
+
+Use Control + Command + primary drag to move a window without a usable title bar. Right-click a running application in the Dock and choose **Keep in Dock**. Click a running icon to focus or restore a window. See [client observations and limits](../../docs/external-windows.md).
+
+Run `python3 probe.py --drag` against a fresh isolated preview with Notes, 1920 × 1080, scale 1 and the PC keyboard profile. For `--running`, start a fresh GNOME Text Editor window on that private display and bus with no saved pins and English labels. This probe writes pins in the disposable profile and closes the blank editor. Never point it at a working session.

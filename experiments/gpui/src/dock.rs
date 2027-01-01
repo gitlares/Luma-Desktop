@@ -148,7 +148,10 @@ pub fn icon_for(code: char, n: f32) -> Div {
         .child(mark(glyph, n * 0.61))
 }
 
-const COUNT: usize = PINS.len();
+#[path = "running.rs"]
+mod running;
+pub use running::Running;
+const COUNT: usize = MAX_ITEMS;
 pub struct Dock {
     desk: Entity<Desk>,
     hover: Option<usize>,
@@ -156,10 +159,11 @@ pub struct Dock {
     launch: Option<(usize, Instant)>,
     levels: [f32; COUNT],
     last: Instant,
-    layout: (settings::Edge, bool, i32),
+    layout: (settings::Edge, bool, i32, usize),
+    context: Option<usize>,
     slide: f32,
     step: f32,
-    hit_regions: Option<[Bounds<Pixels>; COUNT + 1]>,
+    hit_regions: Option<([Bounds<Pixels>; COUNT + 2], usize)>,
 }
 // The pointer moves over a stable pitch, while the visual tiles spread out.
 fn weight(i: usize, pointer: Option<f32>) -> f32 {
@@ -182,18 +186,40 @@ impl Dock {
             (Right, true) => ("luma-dock-right-auto", Anchor::RIGHT),
         }
     }
-    fn dimensions(edge: settings::Edge, n: i32) -> (i32, i32) {
+    fn layout(desk: &Desk, cx: &App) -> (settings::Edge, bool, i32, usize) {
+        let p = &desk.prefs;
+        let extent = cx
+            .primary_display()
+            .map(|d| {
+                let bounds = d.bounds().size;
+                f32::from(if p.edge == settings::Edge::Bottom {
+                    bounds.width
+                } else {
+                    bounds.height
+                }) as i32
+            })
+            .unwrap_or(800);
+        let available = (extent - 2 * PAD - 8).max(192);
+        let count = (PINS.len() + desk.running.items.len()).min((available / 32) as usize);
+        (
+            p.edge,
+            p.autohide,
+            (p.pixels() as i32).min(available / count as i32 - 12),
+            count,
+        )
+    }
+    fn dimensions(edge: settings::Edge, n: i32, count: usize) -> (i32, i32) {
         if edge == settings::Edge::Bottom {
-            (width(n), height(n))
+            (span(n, count), height(n))
         } else {
-            (height(n) + SIDE_LABEL, width(n))
+            (height(n) + SIDE_LABEL, span(n, count))
         }
     }
     pub fn open(desk: Entity<Desk>, cx: &mut App) {
         let p = &desk.read(cx).prefs;
-        let n = p.pixels() as i32;
+        let (_, _, n, count) = Self::layout(desk.read(cx), cx);
         let (name, anchor) = Self::anchor(p.edge, p.autohide);
-        let (w, h) = Self::dimensions(p.edge, n);
+        let (w, h) = Self::dimensions(p.edge, n, count);
         let mut options = layer(name, anchor, w as f32, h as f32);
         // A layer without keyboard focus is always inactive to GPUI. Pace its
         // brief animations with the display, retaining thermal and power limits.
@@ -209,9 +235,16 @@ impl Dock {
             .detach_and_log_err(cx);
     }
     pub fn new(desk: Entity<Desk>, cx: &mut Context<Self>) -> Self {
-        let p = &desk.read(cx).prefs;
-        let layout = (p.edge, p.autohide, p.pixels() as i32);
-        let appearance = |d: &Desk| (d.prefs.clone(), d.glass, d.dock_visible, d.opened.clone());
+        let layout = Self::layout(desk.read(cx), cx);
+        let appearance = |d: &Desk| {
+            (
+                d.prefs.clone(),
+                d.glass,
+                d.dock_visible,
+                d.opened.clone(),
+                d.running.revision,
+            )
+        };
         let mut last = appearance(desk.read(cx));
         cx.observe(&desk, move |_, desk, cx| {
             let next = appearance(desk.read(cx));
@@ -224,6 +257,7 @@ impl Dock {
         Self {
             desk,
             hover: None,
+            context: None,
             pointer: None,
             launch: None,
             levels: [0.; COUNT],
@@ -249,7 +283,7 @@ impl Dock {
         self.last = now;
         self.step = 1. - (-dt * 20.).exp();
         let mut moving = false;
-        for (i, level) in self.levels.iter_mut().enumerate() {
+        for (i, level) in self.levels[..self.layout.3].iter_mut().enumerate() {
             let target = weight(i, self.pointer);
             *level += (target - *level) * (1. - (-dt * 23.).exp());
             if (target - *level).abs() < 0.01 {
@@ -283,10 +317,10 @@ impl Render for Dock {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use settings::Edge;
         let desk = self.desk.read(cx);
-        let n = desk.prefs.pixels();
-        let edge = desk.prefs.edge;
-        let auto = desk.prefs.autohide;
-        if self.layout != (edge, auto, n as i32) {
+        let layout = Self::layout(desk, cx);
+        let (edge, auto, pixels, count) = layout;
+        let n = pixels as f32;
+        if self.layout != layout {
             let entity = self.desk.clone();
             cx.defer(move |cx| Self::open(entity, cx));
             window.remove_window();
@@ -301,6 +335,7 @@ impl Render for Dock {
             n
         };
         if !window.is_window_hovered() || !visible {
+            self.context = None;
             self.pointer = None;
             self.hover = None
         }
@@ -316,7 +351,7 @@ impl Render for Dock {
         if self.slide == 0. {
             return base();
         }
-        let (w, h) = Self::dimensions(edge, n as i32);
+        let (w, h) = Self::dimensions(edge, n as i32, count);
         let (x, y, sw, sh) = shelf(Self::anchor(edge, auto).0, w, h).unwrap();
         let shift = (1. - self.slide) * (n + 20. + GUTTER as f32);
         let x = x as f32
@@ -356,12 +391,18 @@ impl Render for Dock {
             point(px(x - ex), px(y - ey)),
             size(px(sw as f32 + 2. * ex), px(sh as f32 + 2. * ey)),
         );
-        let mut regions = [shelf_bounds; COUNT + 1];
+        let mut regions = [shelf_bounds; COUNT + 2];
+        let mut region_count = count + 1;
         let mut targets = div().absolute().inset_0();
         let mut displacement = -extra.iter().sum::<f32>() * 0.5;
         let mut hover_center = 0.;
-        for (i, (code, _)) in PINS.into_iter().enumerate() {
-            let active = desk.opened.contains(code);
+        for i in 0..count {
+            let code = PINS.get(i).map_or('A', |p| p.0);
+            let external = i
+                .checked_sub(PINS.len())
+                .and_then(|idx| desk.running.items.get(idx));
+            let active = external.map_or_else(|| desk.opened.contains(code), |e| e.open);
+            let pinnable = external.is_some_and(|e| e.entry.is_some());
             let center = 10. + n * 0.5 + i as f32 * (n + 12.) + displacement + extra[i] * 0.5;
             if self.hover == Some(i) {
                 hover_center = center;
@@ -381,11 +422,11 @@ impl Render for Dock {
                 (along, cross)
             };
             stage = stage.child(
-                div()
-                    .absolute()
-                    .left(px(x + dx))
-                    .top(px(y + dy))
-                    .child(icon_for(code, size)),
+                div().absolute().left(px(x + dx)).top(px(y + dy)).child(
+                    external
+                        .and_then(|item| item.entry.as_ref())
+                        .map_or_else(|| icon_for(code, size), |e| e.face(size)),
+                ),
             );
             if active && desk.prefs.indicators {
                 let edge_pos = if edge == Edge::Left { 5.5 } else { n + 14.5 };
@@ -430,7 +471,7 @@ impl Render for Dock {
                         let pos = w.mouse_position();
                         let axis = f32::from(if vertical { pos.y } else { pos.x });
                         let pointer = ((axis - PAD as f32 - 10. - n * 0.5) / (n + 12.))
-                            .clamp(0., (COUNT - 1) as f32);
+                            .clamp(0., (count - 1) as f32);
                         if w.is_window_hovered()
                             && (s.pointer != Some(pointer) || s.hover != Some(i))
                         {
@@ -439,9 +480,27 @@ impl Render for Dock {
                             cx.notify()
                         }
                     }))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |s, _, _, cx| {
+                            s.context = (pinnable && s.context != Some(i)).then_some(i);
+                            s.hover = Some(i);
+                            cx.notify();
+                        }),
+                    )
                     .on_click(cx.listener(move |s, _, _, cx| {
+                        s.context = None;
                         if !active && bounce {
                             s.launch = Some((i, Instant::now()))
+                        }
+                        if code == 'A' {
+                            s.desk.update(cx, |d, cx| {
+                                if let Some(item) = d.running.items.get(i - PINS.len()) {
+                                    item.select(cx);
+                                }
+                            });
+                            cx.notify();
+                            return;
                         }
                         let action = match code {
                             'L' => Action::Applications,
@@ -456,11 +515,65 @@ impl Render for Dock {
                     })),
             );
         }
-        if self.hit_regions != Some(regions) {
-            window.set_input_region(Some(&regions));
-            self.hit_regions = Some(regions);
-        }
-        if let Some(i) = self.hover {
+        if let Some(i) = self.context {
+            if let Some(item) = i
+                .checked_sub(PINS.len())
+                .and_then(|j| desk.running.items.get(j))
+            {
+                let id = item.id.clone();
+                let along = PAD as f32 + 10. + n * 0.5 + i as f32 * (n + 12.);
+                let (mx, my) = match edge {
+                    Edge::Bottom => ((along - 88.).clamp(0., w as f32 - 176.), 20.),
+                    Edge::Left => (n + 34., along - 20.),
+                    Edge::Right => (w as f32 - n - 210., along - 20.),
+                };
+                // Include the gap to the shelf while the menu is open.
+                regions[region_count] = if vertical {
+                    Bounds::new(
+                        point(px(mx - if edge == Edge::Left { 8. } else { 0. }), px(my)),
+                        size(px(184.), px(40.)),
+                    )
+                } else {
+                    Bounds::new(
+                        point(px(mx), px(my)),
+                        size(px(176.), px(HEADROOM as f32 - my + 1.)),
+                    )
+                };
+                region_count += 1;
+                let entity = self.desk.clone();
+                targets = targets.child(
+                    row()
+                        .id("pin-toggle")
+                        .absolute()
+                        .left(px(mx))
+                        .top(px(my))
+                        .w(px(176.))
+                        .h(px(40.))
+                        .justify_center()
+                        .occlude()
+                        .rounded(px(12.))
+                        .bg(rgba(0xfafafffa))
+                        .text_size(px(13.))
+                        .shadow_lg()
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgb(0x1379ec)).text_color(white()))
+                        .child(if item.pinned {
+                            ui().remove_dock.as_str()
+                        } else {
+                            ui().keep_dock.as_str()
+                        })
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.context = None;
+                            entity.update(cx, |d, cx| {
+                                if let Err(e) = d.running.toggle(&id, cx) {
+                                    eprintln!("Luma: {e}")
+                                }
+                            });
+                            cx.notify();
+                        })),
+                );
+            }
+        } else if let Some(i) = self.hover {
             let along = PAD as f32 + hover_center;
             let extent = n + extra[i] + lift[i] + 24.;
             let label = div()
@@ -470,7 +583,13 @@ impl Render for Dock {
                 .rounded(px(8.))
                 .bg(rgba(0xfffcfff2))
                 .shadow_sm()
-                .child(label(PINS[i].0));
+                .max_w(px(160.))
+                .truncate()
+                .child(if let Some(pin) = PINS.get(i) {
+                    label(pin.0).to_owned()
+                } else {
+                    desk.running.items[i - PINS.len()].label().to_owned()
+                });
             let slot = row().absolute();
             let slot = match edge {
                 Edge::Bottom => slot
@@ -482,6 +601,10 @@ impl Render for Dock {
                 Edge::Right => slot.right(px(extent + GUTTER as f32)).top(px(along - 14.)),
             };
             stage = stage.child(slot.child(label))
+        }
+        if self.hit_regions != Some((regions, region_count)) {
+            window.set_input_region(Some(&regions[..region_count]));
+            self.hit_regions = Some((regions, region_count));
         }
         stage.child(targets)
     }
