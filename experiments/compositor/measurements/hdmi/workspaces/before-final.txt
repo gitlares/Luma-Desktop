@@ -1,0 +1,12 @@
+luma-compositor 82800 CPU 0.0 PSS 29.76 VRAM 69.34
+luma-gpui 82850 CPU 0.033 PSS 50.35 VRAM 45.48
+seconds 60.0071461309999
+flips 2
+luma-compositor 82800 CPU 0.0 PSS 29.77 VRAM 69.34
+luma-gpui 82850 CPU 0.0 PSS 51.6 VRAM 45.49
+seconds 60.0071114329985
+flips 2
+luma-compositor 82800 CPU 0.0 PSS 29.77 VRAM 69.34
+luma-gpui 82850 CPU 0.033 PSS 52.87 VRAM 45.5
+seconds 60.00726089499949
+flips 2

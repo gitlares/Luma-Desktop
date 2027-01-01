@@ -31,3 +31,5 @@ The GPUI process currently contains Notes, the panel and the Dock. The physical 
 | Games, VMs and remote desktops | Preserve captured input and provide a deliberate escape path | Verify grabs and inhibition before enabling remapping. |
 
 A universal third-party menu cannot be assumed. Keep local menus accessible when an application exposes no equivalent actions. Review the [original menu research](es/investigacion/01-menu-global.md), [keyboard matrix](es/investigacion/05-sesion-y-teclado.md) and [workflow roadmap](roadmap.md).
+
+See the [GTK and KDE menu integration review](gtk-bridge.md) for proposed discovery, fallback and licensing checks.

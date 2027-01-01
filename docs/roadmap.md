@@ -1,6 +1,6 @@
 # Luma desktop workflows
 
-These are product requirements and proposed milestones. The current demo has one desktop, a Notes menu, two Dock buttons and basic keyboard switching. None of the overview, search, hot corner or workspace actions below are available yet. Apple product names describe the reference interactions.
+These are product requirements and proposed milestones. The current lab starts with two desktops, Control + Left / Right switching, a Command + Tab application cycle, a separate Notes process and bounded panel recovery. Mission Control, App Exposé, global search and hot corners remain targets. Keep desktop thumbnails inside the future overview rather than adding permanent workspace numbers to the menu bar. Apple product names describe the reference interactions.
 
 ## What the user should be able to do
 

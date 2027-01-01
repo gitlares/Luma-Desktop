@@ -24,12 +24,14 @@ Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Mission Control
 
 | Area | Demonstrated | Still needed |
 |---|---|---|
-| Compositor | Rust and Smithay, HDMI at 1080p and 75 Hz, keyboard and mouse | Popup grabs, multiple desktops, more displays and recovery |
-| Shell | GPUI menu bar, Dock and Notes with English and Spanish catalogs | Third-party menus, application discovery and independent application lifetimes |
+| Compositor | Rust and Smithay, HDMI at 1080p and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, multiple displays and seat recovery |
+| Shell | GPUI panel, Dock, separate Notes process, initial System Settings and English/Spanish catalogs | Third-party menus, application discovery and document recovery |
 | Applications | GNOME Calculator opens from the Dock | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly clock and reading time examples | Broader extension points, stronger isolation and resource limits |
 
 Ubuntu LTS is the first platform. We aim to remain independent of any specific init system. [Architecture and compatibility](docs/architecture.md) explains the tradeoffs. Our [measurements](docs/development-log.md) distinguish physical sessions from virtual tests and report graphics memory alongside CPU and PSS.
+
+See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [menu protocol review](docs/gtk-bridge.md) for the next integration tests.
 
 ## Try it and contribute
 

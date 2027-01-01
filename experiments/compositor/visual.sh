@@ -42,10 +42,11 @@ for setting in 1280x800-1 1920x1080-1 1920x1080-1.25 1920x1080-1.5; do
             trap "kill $c 2>/dev/null || true; wait || true" EXIT
             for n in {1..100}; do [ -S "$XDG_RUNTIME_DIR/preview.sock" ] && break; sleep .05; done
             kill -0 "$c"
-            ../gpui/target/release/luma-gpui & s=$!
-            trap "kill $s $c 2>/dev/null || true; wait || true" EXIT
+            ../gpui/target/release/luma-gpui --panel & s=$!
+            ../gpui/target/release/luma-gpui --notes & notes=$!
+            trap "kill $notes $s $c 2>/dev/null || true; wait || true" EXIT
             sleep 1.7
-            kill -0 "$s"
+            kill -0 "$s" "$notes"
             python3 probe.py --capture > "$XDG_RUNTIME_DIR/frame.rgba"
             magick -size "$LUMA_MODE" -depth 8 "rgba:$XDG_RUNTIME_DIR/frame.rgba" -strip "$2"
         ' _ "$path" "$out/$setting-$path.png" >"$tmp/$setting-$path.log" 2>&1 || {
