@@ -18,3 +18,11 @@ debug = 0
 
 [features]
 x11 = ["gpui_platform/x11"]
+
+# Size experiment. Keep the regular release profile available as a control.
+[profile.compact]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 8
+strip = "symbols"

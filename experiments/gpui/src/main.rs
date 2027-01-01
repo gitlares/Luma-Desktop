@@ -40,6 +40,28 @@ fn layer(name: &str, anchor: Anchor, w: f32, h: f32) -> WindowOptions {
     }
 }
 
+// The first windows initialize font and shader caches. Return unused startup
+// pages once, off the UI thread. No per-frame or periodic allocator work.
+fn finish_startup(_cx: &App) {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        let executor = _cx.background_executor();
+        let delay = executor.timer(Duration::from_secs(2));
+        executor
+            .spawn(async move {
+                delay.await;
+                unsafe extern "C" {
+                    fn malloc_trim(pad: usize) -> std::ffi::c_int;
+                }
+                // SAFETY: glibc accepts zero padding and no application pointers.
+                unsafe {
+                    malloc_trim(0);
+                }
+            })
+            .detach();
+    }
+}
+
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     if args.get(1).is_some_and(|s| s == "--worker") {
@@ -61,6 +83,7 @@ fn main() {
         _ => Role::Combined,
     };
     gpui_platform::application().run(move |cx: &mut App| {
+        finish_startup(cx);
         let desk = cx.new(|cx| Desk::new(role, cx));
         if role == Role::Notes {
             // Closing a document window must not discard the session's notes.

@@ -76,6 +76,7 @@ pub(super) struct Settings {
 }
 pub fn run(network: bool) {
     gpui_platform::application().run(move |cx: &mut App| {
+        finish_startup(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             WindowOptions {
