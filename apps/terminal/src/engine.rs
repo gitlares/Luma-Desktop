@@ -1,31 +1,14 @@
 //! Own one PTY for each terminal. Never run commands through an intermediary shell.
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::{io::Read, sync::Arc};
-use wezterm_term::{
-    KeyCode, KeyModifiers, Terminal, TerminalConfiguration, TerminalSize,
-    color::{ColorPalette, SrgbaTuple},
-};
+use wezterm_term::{KeyCode, KeyModifiers, Terminal, TerminalSize};
 
 pub const CELL: f32 = 9.;
 pub const LINE: f32 = 19.;
 pub const PAD: f32 = 12.;
 pub const TOP: f32 = 52.;
 
-#[derive(Debug)]
-struct Profile;
-impl TerminalConfiguration for Profile {
-    fn color_palette(&self) -> ColorPalette {
-        ColorPalette {
-            foreground: SrgbaTuple(0.92, 0.93, 0.96, 1.),
-            background: SrgbaTuple(0.09, 0.10, 0.13, 1.),
-            ..Default::default()
-        }
-    }
-    fn scrollback_size(&self) -> usize {
-        2000
-    }
-}
-
+use crate::profiles::Profile;
 pub fn geometry(width: f32, height: f32) -> TerminalSize {
     let cols = ((width - 2. * PAD) / CELL).clamp(2., 512.) as usize;
     let rows = ((height - TOP - 2. * PAD) / LINE).clamp(1., 256.) as usize;
@@ -48,7 +31,7 @@ fn dimensions(s: TerminalSize) -> PtySize {
 fn model(size: TerminalSize, writer: Box<dyn std::io::Write + Send>) -> Terminal {
     Terminal::new(
         size,
-        Arc::new(Profile),
+        Arc::new(Profile::default()),
         "Luma Terminal",
         env!("CARGO_PKG_VERSION"),
         writer,
@@ -82,6 +65,15 @@ impl Session {
             },
             reader,
         ))
+    }
+    pub fn busy(&self) -> bool {
+        #[cfg(unix)]
+        if let (Some(group), Some(pid)) =
+            (self.master.process_group_leader(), self.child.process_id())
+        {
+            return group as u32 != pid;
+        }
+        true
     }
     pub fn resize(&mut self, s: TerminalSize) {
         let old = self.term.get_size();
@@ -131,6 +123,13 @@ pub fn key(k: &gpui::Keystroke) -> Option<(KeyCode, KeyModifiers)> {
         "pageup" => PageUp,
         "pagedown" => PageDown,
         "insert" => Insert,
+        name if name.starts_with('f') && name.len() > 1 => {
+            let n = name[1..].parse::<u8>().ok()?;
+            if !(1..=24).contains(&n) {
+                return None;
+            }
+            Function(n)
+        }
         _ => {
             let text = if m.control {
                 &k.key
@@ -197,5 +196,35 @@ mod tests {
                 .as_str()
                 .starts_with("Español")
         );
+    }
+
+    #[test]
+    fn wrapped_history_and_alternate_screen() {
+        let mut t = model(geometry(744., 532.), Box::new(std::io::sink()));
+        let mut grid = crate::grid::Grid::default();
+        for i in 0..2100 {
+            t.advance_bytes(format!("line {i}\r\n").as_bytes());
+        }
+        for query in ["line 2099", "line 500"] {
+            assert!(grid.find(&t, query, false));
+            assert_eq!(grid.selected(&t).as_deref(), Some(query));
+        }
+        t.advance_bytes(b"\x1b[?1049h\x1b[H");
+        for _ in 0..73 {
+            t.advance_bytes(b"alternate\r\n");
+        }
+        assert!(grid.find(&t, "alternate", false));
+        assert!(grid.find(&t, "alternate", true));
+        assert_eq!(grid.selected(&t).as_deref(), Some("alternate"));
+        t.advance_bytes(b"\x1b[?1049l");
+        assert!(grid.find(&t, "line 2099", false));
+    }
+    #[test]
+    fn function_keys() {
+        for i in 1..=12 {
+            let mut k = gpui::Keystroke::parse("f1").unwrap();
+            k.key = format!("f{i}");
+            assert_eq!(key(&k), Some((KeyCode::Function(i), KeyModifiers::empty())));
+        }
     }
 }

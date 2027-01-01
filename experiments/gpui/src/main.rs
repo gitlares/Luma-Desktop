@@ -426,12 +426,16 @@ impl Desk {
             .detach();
     }
     fn launch_terminal(cx: &mut Context<Self>) {
-        if std::env::var_os("LUMA_NATIVE_TERMINAL").as_deref() == Some(std::ffi::OsStr::new("1"))
-            && let Ok(mut path) = std::env::current_exe()
-        {
-            path.set_file_name("luma-terminal");
-            if path.is_file() {
-                Self::launch_external(path, cx);
+        if std::env::var_os("LUMA_NATIVE_TERMINAL").as_deref() == Some(std::ffi::OsStr::new("1")) {
+            if let Ok(mut path) = std::env::current_exe() {
+                path.set_file_name("luma-terminal");
+                if path.is_file() {
+                    Self::launch_external(path, cx);
+                    return;
+                }
+            }
+            if applications::executable("luma-terminal") {
+                Self::launch_external("luma-terminal", cx);
                 return;
             }
         }
