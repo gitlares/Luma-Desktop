@@ -262,3 +262,12 @@ Magnolia has 66 accessibility bus daemons left by earlier lab sessions, and D-Bu
 A compositor asleep with a page flip in flight could wait forever for its confirmation. The [wake timer](../experiments/compositor/src/wake.rs) uses `timerfd` with `TFD_TIMER_CANCEL_ON_SET`, which the kernel also cancels on resume. Listening to logind over D-Bus was the alternative. It needs a bus client in the compositor and ties it to one service, and it will still be needed in some form to lock the screen before sleeping. That belongs to the lock work.
 
 Unit tests cover the clock comparison and a silent timer. An idle virtual compositor made no context switches in ten seconds with the timer armed. All earlier probes pass. The kernel event itself, the mode set after waking, USB input and network return need a real suspend on Magnolia, which interrupts every session on it and has not been run.
+
+## January 1, 2027 · Terminal icon, and two findings from a MacBook
+
+The experimental terminal identifies itself as `org.luma.Terminal`. The compositor treated it as an unknown app, so it got a second Dock icon and the Terminal icon started another copy. Both names now share the Terminal icon. The [terminal probe](../experiments/compositor/probe-terminal.py) fails three of its eight checks on the previous build and passes on this one. It uses a test client, not the terminal itself. The panel still decides which program to start.
+
+The live image was tried on a MacBook with an HDMI monitor attached. The keyboard layout did not match and the monitor stayed dark. Reading the code gives a likely cause for each, neither reproduced yet.
+
+- The session never reads the system keyboard layout. Without `XKB_DEFAULT_LAYOUT` in the environment, libxkbcommon uses US.
+- The compositor drives one output and prefers the built-in panel. The HDMI monitor stays unused until multiple outputs are supported.
