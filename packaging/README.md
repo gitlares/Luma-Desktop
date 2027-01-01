@@ -27,7 +27,7 @@ UEFI only. Choose `EFI Boot` on a Mac. The menu waits five seconds and offers:
 | Automatic check | Identifies the hardware, samples the internal disks without writing to them, saves a report in `luma-reports` on the drive and turns the machine off. |
 | Console and disk tools | Text console with large type. |
 
-The report leaves out serial numbers and MAC addresses. `luma-rewrite-disk` erases and verifies one disk to recover bad sectors. It runs only from a boot entry that names the computer model, the disk model and the exact size, so the image does not include one.
+The report leaves out serial numbers and MAC addresses. `luma-rescue-disk` erases one failing disk and looks for a healthy part. It runs only from a boot entry that names the computer model, the disk model and the exact size, so the image does not include one.
 
 ## Move a new build to an installed system
 

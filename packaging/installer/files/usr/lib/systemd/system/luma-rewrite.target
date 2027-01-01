@@ -1,5 +1,0 @@
-[Unit]
-Description=Rewrite and verify the disk named in the boot entry
-Requires=basic.target luma-rewrite.service
-After=basic.target
-AllowIsolate=yes

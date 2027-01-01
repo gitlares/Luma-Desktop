@@ -1,9 +1,11 @@
 #!/bin/bash
 # Erase one USB drive on macOS and copy the image contents to it. No administrator
 # password needed, because UEFI starts directly from a FAT32 volume.
-# Usage: write-usb-macos.sh diskN "exact media name" size-in-bytes image.iso
+# Usage: write-usb-macos.sh diskN "exact media name" size-in-bytes image.iso [PRODUCT:DISK_MODEL:BYTES]
+# The last argument adds a first start that ERASES that internal disk while trying to
+# recover it. See luma-rescue-disk.
 set -euo pipefail
-disk=${1:?} name=${2:?} bytes=${3:?} image=${4:?}
+disk=${1:?} name=${2:?} bytes=${3:?} image=${4:?} rescue=${5:-}
 [[ $disk =~ ^disk[0-9]+$ ]] || { echo "Expected a whole disk such as disk4" >&2; exit 1; }
 info=$(diskutil info -plist "$disk")
 field() { plutil -extract "$1" raw -o - - <<<"$info"; }
@@ -26,5 +28,16 @@ diskutil unmount "${disk}s2"
 diskutil mount "${disk}s2"
 echo "Comparing with the image"
 (cd "$target" && md5sum -c --quiet md5sum.txt) || { echo "Verification failed" >&2; exit 1; }
+if [ -n "$rescue" ]; then
+    [[ $rescue =~ ^[A-Za-z0-9,]+:[A-Za-z0-9_-]+:[0-9]+$ ]]
+    cat >> "$target/boot/grub/grub.cfg" <<EOF
+menuentry "Erase and recover the internal disk" --id rescue {
+    linux /casper/vmlinuz boot=casper ignore_uuid toram nopersistent noprompt quiet fsck.mode=skip systemd.unit=luma-rescue.target systemd.gpt_auto=0 systemd.swap=0 libata.force=noncq,3.0Gbps luma.rescue=$rescue ---
+    initrd /casper/initrd
+}
+if [ ! -f /luma-reports/rescue-done ]; then set default=rescue; fi
+EOF
+    sync
+fi
 diskutil eject "$disk"
 echo "Ready"

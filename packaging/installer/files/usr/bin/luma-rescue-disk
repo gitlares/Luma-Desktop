@@ -1,0 +1,339 @@
+#!/usr/bin/python3
+"""DESTROYS one internal disk while trying to make it accept writes again.
+
+Started only by its own boot entry, which names the computer model, the disk model and
+the exact size: luma.rescue=PRODUCT:DISK_MODEL:BYTES, with _ for spaces. Nothing is
+written unless exactly one internal disk matches all three.
+
+1. Reconnect the controller without message interrupts, which some Apple drives mishandle.
+2. Let an idle drive repair its own tables (luma.rest=MINUTES, 30 by default).
+3. ATA secure erase, which rebuilds them. It waits for the charger.
+4. Write and read back the whole disk to find the healthy part.
+
+Yellow: about to start or waiting for the charger. Blue: working. Green: the whole disk
+works. Cyan: part of it works. Magenta: it still refuses. Red: nothing was done, or the
+report was not saved.
+"""
+import glob
+import mmap
+import os
+import re
+import subprocess
+import sys
+import time
+
+USB = "/cdrom"
+MARK = f"{USB}/luma-reports/rescue-"
+LOG = "/tmp/luma-rescue.txt"
+CHUNK = 4 << 20
+SPOTS = 256
+PASSWORD = "luma"
+RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN = range(41, 47)
+
+
+def log(*words):
+    with open(LOG, "a") as out:
+        print(time.strftime("%H:%M:%S"), *words, file=out)
+
+
+def run(*command, **options):
+    done = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
+    hidden = re.sub(r"(?im)^(.*(serial|wwn|unique id|logical unit).*?:).*$", r"\1 (removed)", done.stdout)
+    log("$", *command, "->", done.returncode, "\n" + hidden.rstrip())
+    return done
+
+
+def option(name):
+    found = re.search(rf"(?:^| )luma\.{name}=(\S+)", open("/proc/cmdline").read())
+    return found[1] if found else ""
+
+
+def find():
+    """The one disk named in the boot entry. Names change when it reconnects."""
+    try:
+        product, model, size = option("rescue").replace("_", " ").split(":")
+    except ValueError:
+        return None
+    if not (product and model and size) or open("/sys/class/dmi/id/product_name").read().strip() != product:
+        return None
+    subprocess.run(["udevadm", "settle"])
+    found = []
+    for name in subprocess.run(["lsblk", "-dnro", "NAME"], text=True, stdout=subprocess.PIPE).stdout.split():
+        def ask(*what):
+            return subprocess.run(what, text=True, stdout=subprocess.PIPE).stdout.strip()
+        disk = "/dev/" + name
+        if (ask("lsblk", "-dnro", "TYPE,TRAN", disk) == "disk sata" and ask("lsblk", "-dnbo", "SIZE", disk) == size
+                and ask("udevadm", "info", "-q", "property", "--property=ID_MODEL", "--value", disk).replace("_", " ") == model
+                and not ask("lsblk", "-nro", "MOUNTPOINTS", disk).strip()):
+            found.append(disk)
+    return found[0] if len(found) == 1 else None
+
+
+class Screen:
+    """Color for someone who cannot read the left of the screen. Text stays on the right."""
+
+    def color(self, number):
+        size = os.get_terminal_size(1)
+        self.rows, self.columns, self.filled, self.shown = size.lines, size.columns, 0, None
+        print(f"\033[{number}m\033[2J\033[H", end="", flush=True)
+
+    def text(self, words):
+        print(f"\033[30;47m\033[2;{self.columns // 2}H {words[:self.columns // 2 - 2]} \033[K", end="", flush=True)
+
+    def progress(self, step, done):
+        height = int(self.rows * done)
+        if (step, int(done * 100)) == self.shown:
+            return
+        self.shown = (step, int(done * 100))
+        for row in range(self.filled, height):
+            print(f"\033[46m\033[{self.rows - row};1H\033[K", end="")
+        self.filled = max(self.filled, height)
+        self.text(f"Step {step} of 4: {done:4.0%}")
+
+
+screen = Screen()
+
+
+class Disk:
+    def __init__(self, path):
+        self.path = path
+        try:
+            with open(f"/sys/block/{path[5:]}/device/timeout", "w") as out:
+                out.write("10")
+        except OSError as error:
+            log(error)
+        self.fd = os.open(path, os.O_RDWR | os.O_DIRECT | os.O_DSYNC)
+        self.size = os.lseek(self.fd, 0, os.SEEK_END)
+        self.pattern = os.urandom(CHUNK + 65536)
+        self.errors = {}
+
+    def close(self):
+        os.close(self.fd)
+
+    def data(self, at, length):
+        start = at // 4096 % 4096 * 16
+        return at.to_bytes(8, "little") + self.pattern[start + 8:start + length]
+
+    def attempt(self, writing, at, length):
+        """Direct transfers need aligned memory, which mmap provides."""
+        with mmap.mmap(-1, length) as memory:
+            try:
+                if writing:
+                    memory[:] = self.data(at, length)
+                    return os.pwritev(self.fd, [memory], at) == length
+                good = os.preadv(self.fd, [memory], at) == length and memory[:] == self.data(at, length)
+                if not good:
+                    self.errors["different data"] = self.errors.get("different data", 0) + 1
+                return good
+            except OSError as error:
+                key = ("write " if writing else "read ") + os.strerror(error.errno)
+                self.errors[key] = self.errors.get(key, 0) + 1
+                return False
+
+    def probe(self, step):
+        """Small writes spread over the disk. Returns how many survive reading back."""
+        self.errors, good = {}, []
+        for i in range(SPOTS):
+            at = self.size // SPOTS * i // 4096 * 4096
+            if self.attempt(True, at, 4096) and self.attempt(False, at, 4096):
+                good.append(i)
+            screen.progress(step, (i + 1) / SPOTS)
+        log(f"Probe: {len(good)} of {SPOTS} places work. Errors: {self.errors}. Working: {good}")
+        return len(good)
+
+    def test_all(self, step, limit):
+        """Write everything, then read everything. Returns the working chunks.
+
+        Each failure takes seconds, so a long run of them skips ahead. The limit, in
+        seconds, applies to each half."""
+        self.errors, count = {}, self.size // CHUNK
+        works = [True] * count
+        for writing in (True, False):
+            i, failures, end = 0, 0, time.monotonic() + limit
+            while i < count:
+                if time.monotonic() > end:
+                    log("Time limit reached at", "write" if writing else "read", i)
+                    works[i:] = [False] * (count - i)
+                    break
+                if works[i]:
+                    works[i] = self.attempt(writing, i * CHUNK, CHUNK)
+                    failures = 0 if works[i] else failures + 1
+                i += 1
+                if failures == 8:
+                    skip = min(64, count - i)
+                    works[i:i + skip] = [False] * skip
+                    i, failures = i + skip, 0
+                screen.progress(step, (i / count + (not writing)) / 2)
+        return works
+
+
+def longest(works):
+    best, start = (0, 0), 0
+    for i, good in enumerate([*works, False]):
+        if not good:
+            best = max(best, (i - start, start))
+            start = i + 1
+    return best
+
+
+def without_msi(disk):
+    """Some Samsung drives in Macs hang with queued commands and message interrupts."""
+    device = os.path.realpath(f"/sys/block/{disk[5:]}/device")
+    pci = [p for p in device.split("/") if re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", p)][-1]
+    try:
+        for path, value in (("drivers/ahci/unbind", pci), (f"devices/{pci}/msi_bus", "0"), ("drivers/ahci/bind", pci)):
+            with open("/sys/bus/pci/" + path, "w") as out:
+                out.write(value)
+            time.sleep(2)
+    except OSError as error:
+        log("Could not reconnect", pci, error)
+    time.sleep(8)
+    log("Reconnected", pci, "message interrupts:", os.listdir(f"/sys/bus/pci/devices/{pci}/msi_irqs")
+        if os.path.isdir(f"/sys/bus/pci/devices/{pci}/msi_irqs") else "none")
+
+
+def security(disk):
+    words = " ".join(run("hdparm", "-I", disk).stdout.split())
+    section = words.partition("Security: ")[2]
+    return {name: bool(re.search(rf"(?<!not ){name}", section)) for name in ("supported", "enabled", "locked", "frozen")}
+
+
+def charger():
+    mains = [p for p in glob.glob("/sys/class/power_supply/*/type") if open(p).read().strip() == "Mains"]
+    return not mains or any(open(p[:-4] + "online").read().strip() == "1" for p in mains)
+
+
+def mark(name, text=""):
+    """Kept on the drive so an interrupted step never repeats."""
+    subprocess.run(["mount", "-o", "remount,rw", USB])
+    try:
+        os.makedirs(os.path.dirname(MARK), exist_ok=True)
+        with open(MARK + name, "w") as out:
+            out.write(text + "\n")
+            out.flush()
+            os.fsync(out.fileno())
+        return True
+    except OSError as error:
+        log(error)
+        return False
+    finally:
+        subprocess.run(["mount", "-o", "remount,ro", USB])
+
+
+def unlock(disk):
+    for action in ("--security-unlock", "--security-disable"):
+        run("hdparm", "--user-master", "u", action, PASSWORD, disk)
+
+
+def erase(disk):
+    state = security(disk)
+    log("Security", state)
+    if state["frozen"]:
+        # The firmware freezes these commands at power on. Waking from sleep clears that.
+        screen.text("The screen turns off for a few seconds")
+        time.sleep(5)
+        run("rtcwake", "-m", "mem", "-s", "15")
+        time.sleep(10)
+        disk = find()
+        if not disk:
+            return
+        state = security(disk)
+        log("Security after sleep", state)
+    if not state["supported"] or state["frozen"] or state["locked"]:
+        log("Secure erase is not available")
+        return
+    if run("hdparm", "--user-master", "u", "--security-set-pass", PASSWORD, disk).returncode:
+        return
+    run("hdparm", "--user-master", "u", "--security-erase", PASSWORD, disk)
+    if security(disk)["enabled"]:
+        unlock(disk)
+
+
+def finish(color, words, seconds=120):
+    screen.color(color)
+    screen.text(words)
+    time.sleep(seconds)
+    subprocess.run(["systemctl", "poweroff"])
+    sys.exit()
+
+
+def rescue(disk):
+    screen.color(BLUE)
+    run("smartctl", "-i", "-H", disk)
+    if security(disk)["enabled"]:
+        unlock(disk)
+    without_msi(disk)
+
+    def probe(step):
+        path = find()
+        if not path:
+            log("The disk disappeared")
+            return 0
+        current = Disk(path)
+        good = current.probe(step)
+        current.close()
+        return good
+
+    good = probe(1)
+    if good == 0:
+        screen.color(BLUE)
+        minutes = float(option("rest") or 30)
+        for second in range(int(minutes * 60)):
+            time.sleep(1)
+            screen.progress(2, (second + 1) / (minutes * 60))
+        good = probe(2)
+    if good < SPOTS and not os.path.exists(MARK + "erase") and (disk := find()):
+        screen.color(YELLOW)
+        screen.text("Connect the charger")
+        while not charger():
+            time.sleep(1)
+        screen.color(BLUE)
+        screen.text("Step 3 of 4: factory erase. Keep the charger connected")
+        if mark("erase", "started"):
+            erase(disk)
+        good = probe(3)
+    if good == 0 or not (disk := find()):
+        return MAGENTA, "The disk still refuses to save"
+    screen.color(BLUE)
+    current = Disk(disk)
+    works = current.test_all(4, 3600)
+    current.close()
+    length, start = longest(works)
+    log(f"Full test: {sum(works)} of {len(works)} chunks of 4 MiB work. Errors: {current.errors}")
+    log(f"Longest healthy part: {length * CHUNK} bytes from {start * CHUNK}")
+    log("Failed chunks:", [i for i, good in enumerate(works) if not good][:2000])
+    if all(works):
+        return GREEN, "The whole disk works"
+    if length:
+        return CYAN, f"{length * CHUNK / 1e9:.0f} GB in one piece work"
+    return MAGENTA, "No part of the disk works"
+
+
+def main():
+    subprocess.run(["dmesg", "-n", "1"])
+    subprocess.run(["setterm", "--blank", "0", "--cursor", "off"])
+    # With the system in memory, the original drive goes back to its usual place for reports.
+    if not os.path.ismount(USB) or subprocess.run(["findmnt", "-rnt", "vfat", USB], stdout=subprocess.DEVNULL).returncode:
+        subprocess.run(["umount", "-l", USB])
+        subprocess.run(["mount", "-o", "ro", "-L", "LUMA", USB])
+    disk = None if os.path.exists(MARK + "done") else find()
+    if not disk or not mark("started"):
+        finish(RED, "Nothing was done", 30)
+    screen.color(YELLOW)
+    screen.text("Turn off now to cancel. Keep the charger connected")
+    time.sleep(60)
+    try:
+        color, words = rescue(disk)
+    except Exception as error:  # The report matters most on an unexpected failure.
+        log("Stopped:", repr(error))
+        color, words = RED, "Stopped by an error"
+    log(words)
+    environment = {**os.environ, "LUMA_QUICK": "1", "LUMA_EXTRA": LOG}
+    saved = subprocess.run(["bash", "-c", ". /usr/bin/luma-console library; save"], env=environment).returncode == 0
+    if not (mark("done", words) and saved):
+        color, words = RED, "The report was not saved"
+    finish(color, words)
+
+
+if __name__ == "__main__":
+    main()

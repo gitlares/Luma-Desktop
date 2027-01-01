@@ -1,0 +1,5 @@
+[Unit]
+Description=Try to recover the disk named in the boot entry
+Requires=basic.target luma-rescue.service
+After=basic.target
+AllowIsolate=yes
