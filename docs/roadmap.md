@@ -2,6 +2,10 @@
 
 These are product requirements and proposed milestones. The current lab starts with two desktops, Control + Left / Right switching, a Command + Tab application cycle, a separate Notes process and bounded panel and compositor recovery. Mission Control, App Exposé, global search and hot corners remain targets. Keep desktop thumbnails inside the future overview rather than adding permanent workspace numbers to the menu bar. Apple product names describe the reference interactions.
 
+## Who Luma is for
+
+Luma is an experiment in bringing macOS habits to Linux. It also has a practical purpose: give Macs that Apple no longer supports a second life on Linux, and let their owners feel at home. Both goals guide the workflows below. See [older Macs](#older-macs) for the current state.
+
 ## What the user should be able to do
 
 | Workflow | Entry point | Result to verify |
@@ -34,6 +38,19 @@ Keep shadow falloff and volume on the visual review list. Prioritize integration
 4. **App discovery.** Exercise search and the grid against the same installed applications. Check localized names, duplicates, hidden entries, keyboard navigation, unavailable executables and activation on other spaces. Never pass desktop entry text to a shell. Defer file indexing and third-party search providers.
 5. **Full-screen spaces, Split View, gestures and multiple displays.** Test fractional scaling, monitor removal, independent focus, saved positions, gesture cancellation and pointer-only equivalents. Verify with real hardware.
 6. **Daily work trial.** Before handling private data, require a secure lock, session recovery and tested storage. Run a full working day with browser, editor, terminal and database client. Record failures, workarounds, lost state and each return to GNOME. A target of eight hours is an experiment, not a release date.
+
+## Older Macs
+
+The first real case is a 13-inch MacBook Pro from 2015 (`MacBookPro12,1`, Intel Iris Graphics 6100). Luma has started on it from a USB drive. The [first trial](development-log.md#january-1-2027--terminal-icon-and-two-findings-from-a-macbook) found a mismatched keyboard layout and an external monitor that stayed dark. Magnolia remains the minimum reference hardware and the place for performance comparisons.
+
+Before listing a Mac model as supported, check these on that model and record the results:
+
+- Built-in display at its native resolution and scale, brightness, and an external monitor.
+- Built-in keyboard with its layout and function keys, trackpad and gestures.
+- Wi-Fi, Bluetooth, sound and camera under the chosen Linux release.
+- Closing the lid, sleep, wake, battery life and temperature.
+- Idle and active memory, CPU and graphics work with the same method used on Magnolia.
+- A tested installation and a documented way back to macOS.
 
 ## Proposed implementation boundaries
 
