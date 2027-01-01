@@ -165,7 +165,29 @@ pub struct Dock {
     step: f32,
     hit_regions: Option<([Bounds<Pixels>; COUNT + 2], usize)>,
 }
-// The pointer moves over a stable pitch, while the visual tiles spread out.
+// The wave is symmetric in the interior. At either end the missing neighbor
+// shifts the outer center and the first midpoint. Interpolate between those
+// settled positions, never feeding last frame's moving bounds back into focus.
+fn focus(axis: f32, pitch: f32, gain: f32, count: usize) -> f32 {
+    let last = (count - 1) as f32;
+    let distance = axis.min(last * pitch - axis);
+    if distance >= pitch || gain == 0. || count < 4 {
+        return (axis / pitch).clamp(0., last);
+    }
+    let tip = -0.5 * (gain * weight(1, Some(0.))).round();
+    let split = 0.5 * (pitch - (gain * weight(2, Some(0.5))).round());
+    let index = if distance < split {
+        0.5 * ((distance - tip) / (split - tip)).max(0.)
+    } else {
+        0.5 + 0.5 * (distance - split) / (pitch - split)
+    };
+    if axis == distance {
+        index
+    } else {
+        last - index
+    }
+}
+
 fn weight(i: usize, pointer: Option<f32>) -> f32 {
     let Some(x) = pointer else {
         return 0.;
@@ -282,10 +304,16 @@ impl Dock {
             .clamp(0.001, 0.032);
         self.last = now;
         self.step = 1. - (-dt * 20.).exp();
+        // Track lateral motion more closely than entry and exit. The current
+        // levels survive a reversal, even halfway through a transition.
+        let tracking =
+            self.pointer.is_some() && self.levels[..self.layout.3].iter().any(|v| *v > 0.7);
+        let rate = if tracking { 65. } else { 23. };
+        let blend = 1. - (-dt * rate).exp();
         let mut moving = false;
         for (i, level) in self.levels[..self.layout.3].iter_mut().enumerate() {
             let target = weight(i, self.pointer);
-            *level += (target - *level) * (1. - (-dt * 23.).exp());
+            *level += (target - *level) * blend;
             if (target - *level).abs() < 0.01 {
                 *level = target;
             } else {
@@ -334,6 +362,10 @@ impl Render for Dock {
         } else {
             n
         };
+        if peak == n || reduced {
+            self.pointer = None;
+            self.levels.fill(0.);
+        }
         if !window.is_window_hovered() || !visible {
             self.context = None;
             self.pointer = None;
@@ -395,7 +427,10 @@ impl Render for Dock {
         let mut region_count = count + 1;
         let mut targets = div().absolute().inset_0();
         let mut displacement = -extra.iter().sum::<f32>() * 0.5;
-        let mut hover_center = 0.;
+        // A tile can move under a stationary pointer. Resolve the label from
+        // this frame's exact click regions, not the previous mouse event.
+        let mouse = window.mouse_position();
+        let mut hovered = None;
         for i in 0..count {
             let code = PINS.get(i).map_or('A', |p| p.0);
             let external = i
@@ -404,9 +439,6 @@ impl Render for Dock {
             let active = external.map_or_else(|| desk.opened.contains(code), |e| e.open);
             let pinnable = external.is_some_and(|e| e.entry.is_some());
             let center = 10. + n * 0.5 + i as f32 * (n + 12.) + displacement + extra[i] * 0.5;
-            if self.hover == Some(i) {
-                hover_center = center;
-            }
             displacement += extra[i];
             let size = n + extra[i];
             let offset = lift[i] + (self.levels[i] * 3.).round();
@@ -457,6 +489,9 @@ impl Render for Dock {
                     gpui::size(px(size + 12.), px((n + 20.).max(size + 10. + offset))),
                 )
             };
+            if self.hover.is_some() && bounds.contains(&mouse) {
+                hovered = Some((i, center));
+            }
             regions[i + 1] = bounds;
             targets = targets.child(
                 div()
@@ -470,12 +505,11 @@ impl Render for Dock {
                     .on_mouse_move(cx.listener(move |s, _, w, cx| {
                         let pos = w.mouse_position();
                         let axis = f32::from(if vertical { pos.y } else { pos.x });
-                        let pointer = ((axis - PAD as f32 - 10. - n * 0.5) / (n + 12.))
-                            .clamp(0., (count - 1) as f32);
-                        if w.is_window_hovered()
-                            && (s.pointer != Some(pointer) || s.hover != Some(i))
-                        {
-                            s.pointer = Some(pointer);
+                        let pointer = (gain > 0. && !reduced).then(|| {
+                            focus(axis - PAD as f32 - 10. - n * 0.5, n + 12., gain, count)
+                        });
+                        if w.is_window_hovered() && (s.pointer != pointer || s.hover != Some(i)) {
+                            s.pointer = pointer;
                             s.hover = Some(i);
                             cx.notify()
                         }
@@ -573,7 +607,7 @@ impl Render for Dock {
                         })),
                 );
             }
-        } else if let Some(i) = self.hover {
+        } else if let Some((i, hover_center)) = hovered {
             let along = PAD as f32 + hover_center;
             let extent = n + extra[i] + lift[i] + 24.;
             let label = div()
@@ -626,4 +660,35 @@ fn magnification_falls_off_symmetrically() {
     assert!(weight(1, Some(2.)) < weight(2, Some(2.)));
     assert_eq!(weight(1, Some(1.5)), weight(2, Some(1.5)));
     assert_eq!(weight(0, None), 0.);
+}
+
+#[::core::prelude::v1::test]
+fn wave_matches_visible_midpoints() {
+    for (n, peak) in [(20., 86.), (35., 80.), (54., 96.), (72., 72.)] {
+        let pitch = n + 12.;
+        let gain = peak - n;
+        for count in [6, 12, COUNT] {
+            for i in 0..count - 1 {
+                let index = i as f32 + 0.5;
+                let growth = |j| (gain * weight(j, Some(index))).round();
+                let left: f32 = (0..=i).map(growth).sum();
+                let right: f32 = (i + 1..count).map(growth).sum();
+                let axis = index * pitch + (left - right) * 0.5;
+                assert!((focus(axis, pitch, gain, count) - index).abs() < 0.001);
+            }
+        }
+    }
+}
+
+#[::core::prelude::v1::test]
+fn focus_is_continuous_and_reversible() {
+    let mut previous = 0.;
+    for x in -200..1200 {
+        let axis = x as f32 * 0.25;
+        let current = focus(axis, 47., 45., 6);
+        assert!((0.0..0.01).contains(&(current - previous)));
+        assert!((current + focus(235. - axis, 47., 45., 6) - 5.).abs() < 0.001);
+        previous = current;
+    }
+    assert_eq!(previous, 5.);
 }

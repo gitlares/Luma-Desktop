@@ -46,3 +46,25 @@ Use matched Mac and Luma crops for idle, first, center, between tiles and end. K
 - [Panel state changes](src/session.rs)
 - [Shared geometry](../dock_layout.rs)
 - [Physical client observations](../../docs/external-windows.md)
+
+## Magnification trial · 1 January 2027
+
+The first comparison reproduced a stale tooltip after a quick pointer move. At x=840 the old layer showed Applications over Finder. At 937 it showed Applications over Notes, and at 1080 it showed Calculator over Settings. The candidate resolved all three using the displayed click bounds. Clicking at (1080, 1008) above the shelf opened Settings, which closed with Command+W. The first midpoint shifts by 3.5 logical units at size 35 and peak 80. Position tests exercise both ends and all midpoints with 6, 12 and 32 items. The motion response remains an approximation. The reference has denser spacing and a smaller icon face relative to the nominal tile.
+
+Both builds used the same compositor (SHA-256 prefix `705d9686`), physical 1920 × 1080 HDMI output at 74.973 Hz, scale 1, auto-hide, six tiles and a private wallpaper. The old compact panel was `f4518d97`, the candidate `c5064fe4`. Capture and remote viewing were off during samples. A local input driver moved the pointer along x=960+125 sin(4.5t), y=1052, at 150 updates/s. Each build ran three idle and three motion samples of six seconds each. The pointer rested on the magnified Dock for idle. Captures followed the measurements. Private originals are archived outside Git.
+
+| Median of three trials | Previous | Candidate |
+|---|---:|---:|
+| Idle CPU, percent of one core | 0 | 0 |
+| New idle KMS flips | 0 | 0 |
+| Panel CPU in motion, percent | 3.829 | 3.995 |
+| Compositor CPU in motion, percent | 2.330 | 2.164 |
+| Combined CPU in motion, percent, median of sums | 5.993 | 6.492 |
+| Combined idle PSS, MiB | 91.71 | 81.33 |
+| Combined motion PSS, MiB | 91.71 | 78.72 |
+| Combined reported VRAM, MiB | 86.20 | 86.20 |
+| KMS interval p50 / p95 / p99, ms | 13.338 / 13.339 / 13.339 | 13.338 / 13.339 / 13.339 |
+| Motion intervals above 20 ms, all runs | 0 | 0 |
+| Compact executable bytes | 27,197,984 | 27,196,064 |
+
+Combined CPU percentages per motion run were 7.490, 5.993, 5.992 before and 6.492, 6.658, 5.993 after. Medians of separate processes need not sum to the median of paired totals. PSS fluctuated with shared pages. These short sequential trials cannot establish a memory saving or a sustained CPU regression. KMS measures display cadence, not input latency or unique panel frames. Repeat with interleaved builds before integration. Check additional scales and edges separately.
