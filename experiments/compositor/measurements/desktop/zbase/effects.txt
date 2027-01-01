@@ -1,0 +1,29 @@
+off flips 600 interval ms p50/p95 13.34 26.68
+luma-gpui 541646 CPU 0.0 PSS 33.27 VRAM 18.18 gfx_ms 0.0
+luma-gpui 541648 CPU 0.0 PSS 31.37 VRAM 21.14 gfx_ms 0.0
+luma-compositor 541632 CPU 1.499 PSS 33.66 VRAM 76.86 gfx_ms 198.93
+seconds 10.008946476998972
+
+shadows flips 600 interval ms p50/p95 13.34 26.68
+luma-gpui 541646 CPU 0.0 PSS 33.27 VRAM 18.18 gfx_ms 0.0
+luma-gpui 541648 CPU 0.0 PSS 31.37 VRAM 21.14 gfx_ms 0.0
+luma-compositor 541632 CPU 1.499 PSS 33.66 VRAM 76.86 gfx_ms 250.95
+seconds 10.008995201002108
+
+glass flips 602 interval ms p50/p95 13.34 26.68
+luma-gpui 541646 CPU 0.0 PSS 33.27 VRAM 18.18 gfx_ms 0.39
+luma-gpui 541648 CPU 0.0 PSS 31.37 VRAM 21.14 gfx_ms 0.0
+luma-compositor 541632 CPU 2.198 PSS 33.66 VRAM 76.86 gfx_ms 241.84
+seconds 10.008937642007368
+
+both flips 554 interval ms p50/p95 13.34 26.68
+luma-gpui 541646 CPU 0.0 PSS 33.27 VRAM 18.18 gfx_ms 0.0
+luma-gpui 541648 CPU 0.0 PSS 31.37 VRAM 21.14 gfx_ms 0.0
+luma-compositor 541632 CPU 2.198 PSS 33.66 VRAM 76.86 gfx_ms 271.92
+seconds 10.009011074987939
+
+dock flips 554 interval ms p50/p95 13.34 70.69
+luma-gpui 541646 CPU 2.797 PSS 33.5 VRAM 18.18 gfx_ms 153.13
+luma-gpui 541648 CPU 0.0 PSS 31.37 VRAM 21.14 gfx_ms 0.0
+luma-compositor 541632 CPU 1.599 PSS 33.66 VRAM 76.86 gfx_ms 81.03
+seconds 10.009059496005648

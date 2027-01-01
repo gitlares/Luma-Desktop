@@ -17,4 +17,5 @@ export WGPU_BACKEND=vulkan
 . ./wallpaper.sh
 luma_prepare_wallpaper "$run" "${LUMA_MODE:-1280x800}"
 echo "Runtime $run"
+export LUMA_PRIVATE_BUS=1
 exec dbus-run-session -- bash ./session.sh "$@"

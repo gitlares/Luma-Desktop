@@ -13,10 +13,13 @@ wasmi = "0.46"
 toml = "1"
 serde = { version = "1", features = ["derive"] }
 
+zbus = { version = "=6.12.0", default-features = false, features = ["service", "default-rt"], optional = true }
+
 [profile.dev]
 debug = 0
 
 [features]
+notifications = ["dep:zbus"]
 x11 = ["gpui_platform/x11"]
 
 # Size experiment. Keep the regular release profile available as a control.

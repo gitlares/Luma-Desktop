@@ -105,3 +105,15 @@ On the same physical HDMI output, run `python3 experiments/compositor/measure-ef
 The faster animation uses more CPU and GPU while moving. It presents 2.32 times as many frames in this trace. The p95 still includes pauses between animations. KMS intervals include any idle time and cannot establish a sustained frame rate or input latency. Once the pointer left the Dock, the pace1 presentation counter remained at 1,751 for six seconds. The empty capture matched exactly outside the clock. One pixel changed by a single channel level in the hover capture.
 
 The [pace1 session](../experiments/compositor/measurements/desktop/paceready/) ran the Dock sweep after the empty-desktop measurement and before the Notes and sidebar samples. The control had already completed the full effects sweep when we repeated its Dock test. This order can affect warm caches and PSS. The empty core used 77.89 MiB and the private session used 98.75 MiB. With Notes the core and client used 67.53 + 31.16 MiB, and the private session used 119.33 MiB. Both idle scenes recorded median core and session CPU of zero at the sampler's resolution. During sidebar changes core CPU was 0.200%, session CPU 0.599%, core graphics time 12.88 ms and session graphics time 58.47 ms per ten seconds. Reported session VRAM was 86.19 MiB empty and 116.17 MiB with Notes. The [Notes capture](screenshots/2027-01-01-cadence/ab-paceready-notes.png) matched the control outside the clock.
+
+## External notifications
+
+On January 1, 2027, we repeated the HDMI protocol above with the original sky, the same compositor and compact Vulkan clients. Compare [before](../experiments/compositor/measurements/desktop/zbase) (b396189) with [receiver enabled](../experiments/compositor/measurements/desktop/zbus1). Each row uses three samples. The idle receiver had no incoming traffic during the samples.
+
+| Scene | Core PSS MiB before → after | Session PSS MiB before → after | Session CPU % before → after |
+| --- | --- | --- | --- |
+| Empty | 77.06 → 76.04 | 98.00 → 96.97 | 0.000 → 0.000 |
+| Notes | 66.89 → 66.57 | 118.89 → 119.42 | 0.000 → 0.067 |
+| Sidebar toggles | 66.92 → 66.60 | 119.02 → 119.55 | 0.599 → 0.499 |
+
+The GPUI executable grew from 26,789,904 to 26,921,744 bytes. Empty graphics memory was 86.19 MiB with the receiver. Dock motion p50/p95 flip intervals changed from 13.34/70.69 to 13.34/79.36 ms, including pauses. One boot per build cannot establish a speedup. A separate physical notify-send check returned ID 1. Replacement, close signals and timeout tests used the private virtual preview.

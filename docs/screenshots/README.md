@@ -100,3 +100,7 @@ The [clock extension failure](2027-01-01-center/clock-notice.png) shows a real l
 ## Dock cadence · pace1
 
 Magnolia, 1 January 2027, Radeon RX 6500 XT. Physical HDMI captures at 1920 × 1080, 75 Hz and 1× with the compact font experiment. Compare [empty desktop](2027-01-01-cadence/ab-paceready-empty.png), [Notes](2027-01-01-cadence/ab-paceready-notes.png) and [Terminal hover](2027-01-01-cadence/paceready-hover.png) against alerts1. See the [frame intervals](../physical-desktops.md#dock-frame-pacing) for the cost of the animation.
+
+## 2027-01-01 · Private-bus receiver
+
+[Original KMS captures](2027-01-01-appearance) on Magnolia HDMI at 1920 × 1080, 75 Hz, scale 1. zbase is b396189 with the desktop, Notes and Settings. zbus1 repeats the first two scenes with the optional notification service and unchanged compositor.

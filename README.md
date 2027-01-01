@@ -25,7 +25,7 @@ Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Mission Control
 | Area | Demonstrated | Still needed |
 |---|---|---|
 | Compositor | Rust and Smithay, automatic single-output selection, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, multiple displays and seat recovery |
-| Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus and notifications, global search and document recovery |
+| Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus and notification actions, global search and document recovery |
 | Applications | Finder with a read-only file browser, text previews and an Applications grid, Notes, Terminal via Ptyxis, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly clock and reading time examples | Broader extension points, stronger isolation and resource limits |
 
@@ -38,7 +38,7 @@ See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [me
 - Open **Finder → Applications** or press **⌘⇧A** in Finder. Browse installed launchers, move with the arrow keys and press Return to open one. Finder reads desktop entries on demand and uses local icons when available.
 - In **System Settings → Desktop & Dock**, choose the left, bottom or right edge. Adjust the icon size and magnification, or have the Dock hide until the pointer reaches its edge.
 - Open **Notes** to try the revised Inter typography. The editor uses 17 px text with 25 px line spacing at 1×. The menu bar and Dock use a translucent material with highlights along the edges.
-- Click the **date and time** for [Notification Center](docs/screenshots/2027-01-01-center/center-en.png). It shows the current month and local Luma alerts. The example uses simulated network results. Receiving notifications from other Linux applications remains open.
+- Click the **date and time** for [Notification Center](docs/screenshots/2027-01-01-center/center-en.png). It shows the current month and local Luma alerts. The example uses simulated network results. The [optional D-Bus receiver](experiments/compositor/README.md#external-notifications) accepts plain text from Linux apps in the private Luma session. [Physical measurements](docs/physical-desktops.md#external-notifications) include both builds.
 
 The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The shell uses Calculator's installed icon and original Luma marks for Finder and the Terminal launcher. The network icon opens status and Settings for Wi-Fi and Ethernet. Changing networks on hardware still needs validation.
 

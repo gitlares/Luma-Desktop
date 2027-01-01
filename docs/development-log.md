@@ -178,3 +178,7 @@ The compact GPUI experiment reduced private session PSS with Notes by 10.13 MiB 
 ### Dock frame pacing · 1 January 2027
 
 A GPUI layer without keyboard focus was subject to the inactive-window frame limit. Removing that limit for the Dock alone reduced the median interval between presentations during repeated hover transitions from 40.02 ms to 13.34 ms. This costs more CPU and graphics work while moving. No new timer drives the Dock. Keep testing on lower-power hardware and with real pointer trajectories. [Raw observations and method](physical-desktops.md#dock-frame-pacing).
+
+## January 1, 2027 · External notifications
+
+Added a feature-gated zbus 6.12.0 receiver to the panel. Verified the owner and a post in a physical session and tested replacement, expiry and dismissal on a disposable private bus. [Measurements](physical-desktops.md#external-notifications) separate the desktop core from the whole session. The [dependency review](../THIRD_PARTY.md) explains why 5.x is still needed.

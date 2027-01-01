@@ -65,6 +65,27 @@ if sys.argv[1:] == ["--clock-alert"]:
     s.close()
     sys.exit(0)
 
+if sys.argv[1:] == ["--external"]:
+    import subprocess
+    assert (w,h)==(1920,1080)
+    def center(name):
+        move(400,500)
+        return screen(name)[w*40*4:w*590*4]
+    click(w-48,18)
+    empty=center("initial")
+    def send(*args):
+        return subprocess.check_output(["notify-send","-p","-a","Calendar",*args],timeout=4)
+    first=send("-t","1600","Team review","Today at 10")
+    assert center("posted")!=empty
+    assert send("-t","0","-r",first.strip(),"Team review","Today at 11") == first
+    time.sleep(1.5)
+    assert center("replaced")!=empty
+    click(w-66,80)
+    assert center("cleared")==empty
+    print("External notice survived the replaced timeout and was cleared")
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--notifications"]:
     # Simulated connection outcomes exercise the panel only. No network changes.
     assert (w,h)==(1920,1080)

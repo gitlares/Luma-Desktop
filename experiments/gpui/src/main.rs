@@ -319,6 +319,8 @@ impl Desk {
         }
         if role == Role::Panel {
             Self::refresh_network(cx);
+            #[cfg(feature = "notifications")]
+            notifications::bus::start(cx);
         }
         d.time(false, cx);
         cx.spawn(async move |desk, cx| {

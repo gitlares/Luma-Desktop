@@ -92,7 +92,8 @@ def build(root):
     added = packages(root / "Cargo.lock") - locked
     if added != {(name, version, None)}:
         raise ValueError(f"Unexpected packages in trial: {added}")
-    subprocess.run(["cargo", "build", "--profile", "compact", "--offline", "--locked",
+    features = ["--features", "notifications"] if os.environ.get("LUMA_NOTIFICATIONS") == "1" else []
+    subprocess.run(["cargo", "build", *features, "--profile", "compact", "--offline", "--locked",
                     "-j4", "--target-dir", str(target)], cwd=root, check=True)
     shutil.copy2(target / "compact/luma-gpui", target / "luma-gpui-vulkan")
 

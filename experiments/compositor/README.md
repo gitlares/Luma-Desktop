@@ -90,3 +90,9 @@ For a disposable physical benchmark only, start the launcher with `LUMA_EFFECTS_
 For Dock regression checks use a fresh virtual lab at scale 1 and 1920 × 1080 with the private preview enabled. Use the printed runtime directory to run `python3 probe.py --dock` and `python3 probe.py --workspaces` on separate fresh sessions. The first checks magnification and exact restoration of the lower 180 pixels after exit. The second moves a note between desktops and launches Calculator.
 
 The GPUI build selects Wayland by default. Its optional `--features x11` flag restores the old client backend. It does not add XWayland support to the compositor. Run `python3 tools/measure_build.py` at the repository root after building both Linux binaries. Use the release output sizes together with the per-process measurements.
+
+## External notifications
+
+Build the GPUI client with `--features notifications`, or set `LUMA_NOTIFICATIONS=1` for the compact build tool. The panel registers `org.freedesktop.Notifications` only when the launcher marks a private bus. It leaves an existing owner alone. Run `notify-send -a Calendar -t 5000 "Appointment" "In five minutes"` inside that session and open the clock. The [protocol](https://specifications.freedesktop.org/notification/latest/protocol.html) subset covers plain text, replacement by ID, dismissal and expiration. Zero and server-default timeouts stay in memory until removed or evicted. The 24-entry limit applies to local and external notices together. Restarting the panel clears them.
+
+In a disposable 1920 × 1080 preview at 1×, run `bash test-notifications.sh` and `python3 probe.py --external` with the preview runtime directory and its private session bus. These tests use notify-send and GDBus. They do not change system notification settings.

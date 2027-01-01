@@ -49,7 +49,7 @@ Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los se
 - Abre **Finder → Aplicaciones** o pulsa **⌘⇧A** en Finder. Usa las flechas y pulsa Intro para abrir una aplicación. Finder consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
 - En **Ajustes del Sistema → Escritorio y Dock** puedes colocar el Dock a la izquierda, abajo o a la derecha. Ajusta el tamaño de los iconos y su ampliación o activa la ocultación automática.
 - Abre **Notas** para probar la nueva tipografía. El editor utiliza Inter de 17 px con un interlineado de 25 px a escala 1×.
-- Haz clic en la **fecha y la hora** para abrir el [centro de notificaciones](docs/screenshots/2027-01-01-center/center-es.png). Muestra el mes y los avisos de Luma. La captura usa resultados de red simulados. Falta recibir avisos de otras aplicaciones Linux.
+- Haz clic en la **fecha y la hora** para abrir el [centro de notificaciones](docs/screenshots/2027-01-01-center/center-es.png). Muestra el mes y los avisos de Luma. La captura usa resultados de red simulados. El [receptor opcional de D-Bus](experiments/compositor/README.md#external-notifications) recibe avisos de texto de otras aplicaciones en la sesión privada de Luma. [Medimos las dos versiones en Magnolia](docs/physical-desktops.md#external-notifications).
 
 ## Vidrio y rendimiento
 

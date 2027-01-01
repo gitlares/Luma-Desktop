@@ -1,4 +1,6 @@
 //! Notification history belongs to the panel and lives only for this session.
+#[cfg(feature = "notifications")]
+pub mod bus;
 use super::*;
 use chrono::NaiveDate;
 use std::collections::VecDeque;
@@ -18,24 +20,56 @@ struct Notice {
     app: String,
     title: String,
     time: String,
+    body: String,
+    #[cfg(feature = "notifications")]
+    origin: Option<bus::Origin>,
 }
-
-impl Center {
-    pub fn post(&mut self, app: &str, title: &str, open: bool) {
-        self.next = self.next.wrapping_add(1).max(1);
-        if self.entries.len() == LIMIT {
-            self.entries.pop_back();
-        }
-        self.entries.push_front(Notice {
-            id: self.next,
-            app: app.into(),
-            title: title.into(),
+impl Notice {
+    fn new(id: u32, app: String, title: String) -> Self {
+        Self {
+            id,
+            app,
+            title,
+            body: String::new(),
             time: Local::now().format("%H:%M").to_string(),
-        });
+            #[cfg(feature = "notifications")]
+            origin: None,
+        }
+    }
+    fn close(self, _reason: u32) {
+        #[cfg(feature = "notifications")]
+        if let Some(origin) = self.origin {
+            origin.closed(self.id, _reason);
+        }
+    }
+}
+impl Center {
+    fn allocate(&mut self) -> u32 {
+        loop {
+            self.next = self.next.wrapping_add(1).max(1);
+            if !self.entries.iter().any(|n| n.id == self.next) {
+                return self.next;
+            }
+        }
+    }
+    pub fn post(&mut self, app: &str, title: &str, open: bool) {
+        let id = self.allocate();
+        self.insert(Notice::new(id, app.into(), title.into()), open);
+    }
+    fn insert(&mut self, n: Notice, open: bool) {
+        if self.entries.len() == LIMIT {
+            self.entries.pop_back().unwrap().close(4);
+        }
+        self.entries.push_front(n);
         self.unread = !open;
     }
-    fn dismiss(&mut self, id: u32) {
-        self.entries.retain(|entry| entry.id != id);
+    fn close(&mut self, id: u32, reason: u32) {
+        if let Some(index) = self.entries.iter().position(|n| n.id == id) {
+            self.entries.remove(index).unwrap().close(reason);
+            if self.entries.is_empty() {
+                self.unread = false;
+            }
+        }
     }
 }
 
@@ -121,7 +155,10 @@ pub fn view(desk: &Entity<Desk>, center: &Center, height: f32) -> Div {
                 .child(ui().clear_all.as_str())
                 .on_click(move |_, _, cx| {
                     owner.update(cx, |d, cx| {
-                        d.center.entries.clear();
+                        for n in d.center.entries.drain(..) {
+                            n.close(2);
+                        }
+                        d.center.unread = false;
                         cx.notify()
                     })
                 }),
@@ -151,7 +188,7 @@ pub fn view(desk: &Entity<Desk>, center: &Center, height: f32) -> Div {
             .child("×")
             .on_click(move |_, _, cx| {
                 owner.update(cx, |d, cx| {
-                    d.center.dismiss(id);
+                    d.center.close(id, 2);
                     cx.notify()
                 })
             });
@@ -180,7 +217,17 @@ pub fn view(desk: &Entity<Desk>, center: &Center, height: f32) -> Div {
                                         .child(notice.time.clone()),
                                 ),
                         )
-                        .child(div().text_size(px(14.)).child(notice.title.clone())),
+                        .child(div().text_size(px(14.)).child(notice.title.clone()))
+                        .when(!notice.body.is_empty(), |b| {
+                            b.child(
+                                div()
+                                    .text_size(px(13.))
+                                    .line_height(px(18.))
+                                    .max_h(px(90.))
+                                    .overflow_hidden()
+                                    .child(notice.body.clone()),
+                            )
+                        }),
                 )
                 .child(close),
         );
@@ -215,7 +262,7 @@ mod tests {
         assert_eq!(center.entries.len(), LIMIT);
         assert_eq!(center.entries[0].title, "30");
         assert!(center.unread);
-        center.dismiss(30);
+        center.close(30, 2);
         assert_eq!(center.entries[0].title, "29");
         center.post("App", "Open", true);
         assert!(!center.unread);
