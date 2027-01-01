@@ -1,0 +1,17 @@
+#!/bin/bash
+# Start Claude Code. The image does not include it, so the first start downloads it from
+# its publisher into the user's home, which the live drive keeps.
+case ${LANG:-} in
+es*) ask='Se descargará Claude Code de claude.ai. Presiona Intro para seguir o cierra la ventana.'
+     fail='No se pudo instalar. Revisa la conexión Wi-Fi.' end='Presiona Intro para cerrar.' ;;
+*)   ask='Claude Code will be downloaded from claude.ai. Press Enter to continue or close the window.'
+     fail='The installation failed. Check the Wi-Fi connection.' end='Press Enter to close.' ;;
+esac
+export PATH="$HOME/.local/bin:$PATH"
+cd "$HOME" || exit
+if ! command -v claude >/dev/null; then
+    read -rp "$ask" || exit
+    installer=$(curl -fsSL https://claude.ai/install.sh) && bash -c "$installer"
+fi
+if command -v claude >/dev/null; then claude "$@"; else echo "$fail"; fi
+read -rp "$end"

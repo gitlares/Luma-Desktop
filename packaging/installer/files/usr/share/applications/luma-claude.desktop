@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Code
+Comment=Download and start Claude Code in a terminal
+Comment[es]=Descarga e inicia Claude Code en una terminal
+Exec=ptyxis --standalone --title "Claude Code" -- /usr/bin/luma-claude
+Icon=utilities-terminal
+Categories=Development;
+Keywords=claude;ai;help;
