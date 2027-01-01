@@ -20,7 +20,7 @@ lib=$root/usr/lib/luma
 install -Dm755 experiments/compositor/target/release/luma-compositor -t "$lib/experiments/compositor/target/release"
 install -Dm755 experiments/gpui/target/luma-gpui-vulkan "$lib/experiments/gpui/target/release/luma-gpui"
 strip "$lib/experiments/compositor/target/release/luma-compositor" "$lib/experiments/gpui/target/release/luma-gpui"
-install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh \
+install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh experiments/compositor/keyboard.sh \
     experiments/compositor/wallpaper.sh "$lib/experiments/compositor"
 install -Dm644 experiments/extensions/wallpaper.svg -t "$lib/experiments/extensions"
 install -Dm755 "$deb/luma-session" -t "$root/usr/bin"

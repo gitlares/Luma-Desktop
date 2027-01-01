@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Wi-Fi
+Comment=Connect to a wireless network
+Comment[es]=Conectarse a una red inalámbrica
+Exec=ptyxis --standalone --title Wi-Fi -- nmtui-connect
+Icon=network-wireless
+Categories=Settings;Network;
+Keywords=wifi;wireless;internet;red;

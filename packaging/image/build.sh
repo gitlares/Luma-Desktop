@@ -48,9 +48,12 @@ echo 'export FLAVOUR="Luma"' >> "$root/etc/casper.conf"
 rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
 chr apt-get update -qq
 chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
-    tmux smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb && rm /tmp/*.deb'
+    rsync tmux smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb && rm /tmp/*.deb'
 sed -i "s/^# *\(${locale} \)/\1/; s/^# *\(en_US.UTF-8 \)/\1/" "$root/etc/locale.gen"
 chr locale-gen; chr update-locale LANG="$locale"
+sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"${LUMA_KEYBOARD_LAYOUT:-us}\"/" "$root/etc/default/keyboard"
+# Luma Installer runs the same program with the session environment it needs.
+rm -f "$root/usr/share/applications/calamares.desktop"
 echo luma > "$root/etc/hostname"
 mkdir -p "$root/etc/netplan"
 printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > "$root/etc/netplan/01-network-manager.yaml"
@@ -77,16 +80,16 @@ cat > "$iso/boot/grub/grub.cfg" <<EOF
 set timeout=5
 set default=0
 insmod all_video
+menuentry "Luma" {
+    linux /casper/vmlinuz boot=casper ignore_uuid quiet fsck.mode=skip ${LUMA_CMDLINE:-} ---
+    initrd /casper/initrd
+}
 menuentry "Automatic check" {
-    linux /casper/vmlinuz boot=casper ignore_uuid quiet systemd.unit=luma-check.target systemd.gpt_auto=0 systemd.swap=0 ---
+    linux /casper/vmlinuz boot=casper ignore_uuid quiet fsck.mode=skip systemd.unit=luma-check.target systemd.gpt_auto=0 systemd.swap=0 ---
     initrd /casper/initrd
 }
 menuentry "Console and disk tools" {
-    linux /casper/vmlinuz boot=casper ignore_uuid systemd.unit=multi-user.target systemd.gpt_auto=0 systemd.swap=0 ${LUMA_CMDLINE:-} ---
-    initrd /casper/initrd
-}
-menuentry "Luma" {
-    linux /casper/vmlinuz boot=casper ignore_uuid quiet ${LUMA_CMDLINE:-} ---
+    linux /casper/vmlinuz boot=casper ignore_uuid fsck.mode=skip systemd.unit=multi-user.target systemd.gpt_auto=0 systemd.swap=0 ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
 EOF

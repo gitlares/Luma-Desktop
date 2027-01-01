@@ -3,7 +3,7 @@
 
 Steps, separated by spaces: a number waits that many seconds, shot=NAME saves the
 screen, key=ctrl-alt-f2 presses keys together, type=TEXT types (use _ for space),
-click=X,Y uses image coordinates.
+move=X,Y moves a relative mouse in small steps and click= presses its button.
 --debug adds kernel messages and a root shell on the serial port, then run=COMMAND
 executes there. The output is in serial.log. --keep runs steps added later, one per
 line, to steps.txt in the output folder until it receives quit.
@@ -45,7 +45,7 @@ if not variables.exists():
     shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", variables)
 command = ["qemu-system-x86_64", "-machine", "q35", "-accel", "tcg,thread=multi", "-cpu", "max", "-smp", "4",
            "-m", args.memory, "-display", "none", "-vga", "none",
-           "-device", f"virtio-vga,xres={width},yres={height}", "-device", "virtio-tablet-pci",
+           "-device", f"virtio-vga,xres={width},yres={height}", "-device", "virtio-mouse-pci",
            "-device", "virtio-keyboard-pci", "-nic", "user,model=virtio-net-pci",
            "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
            "-drive", f"if=pflash,format=raw,file={variables}",
@@ -59,7 +59,7 @@ if args.debug:
     subprocess.run(["xorriso", "-osirrox", "on", "-indev", args.kernel_from or args.iso, "-extract", "/casper/vmlinuz", "/tmp/vmlinuz",
                     "-extract", "/casper/initrd", "/tmp/initrd"], check=True, stderr=subprocess.DEVNULL)
     command += ["-kernel", "/tmp/vmlinuz", "-initrd", "/tmp/initrd", "-append",
-                "boot=casper ignore_uuid console=tty0 console=ttyS0 systemd.debug_shell=ttyS0"]
+                "boot=casper ignore_uuid console=tty0 console=ttyS0 systemd.debug_shell=ttyS0 systemd.mask=serial-getty@ttyS0.service"]
 if args.disk:
     command += ["-drive", f"if=virtio,format=qcow2,file={args.disk}"]
 vm = subprocess.Popen(command + args.qemu.split())
@@ -111,8 +111,8 @@ def steps():
 
 
 for step in steps():
-    action, _, value = step.partition("=")
-    if not value:
+    action, given, value = step.partition("=")
+    if not given:
         time.sleep(float(action))
     elif action == "shot":
         raw = out / f"{value}.ppm"
@@ -132,14 +132,19 @@ for step in steps():
                 press("shift", char.lower())
             else:
                 press(NAMES.get(char, char))
-    elif action == "click":
+    elif action == "move":
+        # The compositor ignores absolute devices, and small steps avoid acceleration.
         x, y = map(int, value.split(","))
-        position = [{"type": "abs", "data": {"axis": axis, "value": v * 32767 // limit}}
-                    for axis, v, limit in (("x", x, width), ("y", y, height))]
-        call("input-send-event", events=position)
+        count = max(abs(x), abs(y)) // 2 or 1
+        for i in range(count):
+            call("input-send-event", events=[
+                {"type": "rel", "data": {"axis": axis, "value": v * (i + 1) // count - v * i // count}}
+                for axis, v in (("x", x), ("y", y))])
+            time.sleep(0.008)
+    elif action == "click":
         for down in (True, False):
             time.sleep(0.1)
-            call("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
+            call("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": value}}])
 if vm.poll() is None:
     call("quit")
 vm.wait()
