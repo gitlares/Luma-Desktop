@@ -21,7 +21,7 @@ stop_children() {
 cleanup() {
     trap - EXIT INT TERM HUP
     stop_children
-    rm -f "$rt"/{wall.png,wall.rgba,"$display","$display.lock",luma-control,lab-input,luma-panel,luma-notes,luma-settings,start-notes,open-apps,notes-text,notes-text.tmp}
+    rm -f "$rt"/{wall.png,wall.rgba,"$display","$display.lock",luma-control,lab-input,luma-panel,luma-notes,luma-settings,start-notes,open-apps,wall-top.raw,join-network,notes-text,notes-text.tmp}
     rm -f "$rt"/{wall-active,wall-active.tmp,wall-reply,preview-*.png,next-*.rgba}
     if [[ -n "${LUMA_SOCKET:-}" ]]; then
         # Another compositor may already have taken over the released name.

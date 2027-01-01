@@ -17,6 +17,6 @@ LUMA_LANGUAGE=en ./lab.sh
 
 Use the printed runtime directory and only its Wayland and IPC sockets for inspection or shutdown. The default GPU is /dev/dri/renderD128 unless WLR_RENDER_DRM_DEVICE is set.
 
-Open Calculator from the Dock, return to Notes and drag its title bar. Try the left window buttons, Escape, and the Dock. Use demo content because notes are temporary. Choose Simulate Clock Failure from Luma, then Reading Time from View and restart the clock.
+Open Calculator from the Dock, return to Notes and drag its title bar. Try the left window buttons, Escape, and the Dock. Use demo content because notes are temporary. Choose Reading Time from View.
 
 The shell uses [English and Spanish catalogs](locales/) selected at startup. The Rust host uses Wasmi with a short-lived process, no imports, a fuel limit, bounded linear memory and a timeout. Only the two bundled examples are allowed. Whole-process limits, saturation handling and operating-system isolation remain open. See [earlier evaluation in Spanish](../../docs/es/investigacion/03-gpui.md).
