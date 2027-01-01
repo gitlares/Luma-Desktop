@@ -1,0 +1,28 @@
+# License review
+
+The [MIT license](LICENSE) covers original Luma code, examples and documentation. Keep the copyright and permission notice when redistributing the software. Dependencies and adapted code retain their terms. The code license does not grant trademark rights or establish redistribution rights for separately supplied artwork, fonts, screenshots or sounds.
+
+## Source inventory
+
+Run `python3 tools/check_licenses.py` after fetching both locked Cargo graphs for Linux x86-64. It uses Cargo metadata offline with all features, including the physical backend. It compares package names, versions and declared licenses against [the inventory](docs/licenses/linux.tsv). It checks that both Luma crates declare MIT. A mismatch requires review. Inspect the diff with `python3 tools/check_licenses.py --print` before updating the inventory.
+
+This is a metadata check. It cannot verify authorship, inspect bundled files, identify every linked native library, or generate complete notices. It includes build and development dependencies. Check each shipping target and actual binary separately.
+
+| Component | Terms and follow-up |
+|---|---|
+| Smithay 0.7.1 | MIT. Keep the [upstream notice](experiments/compositor/LICENSE-Smithay) with the adapted sample code. |
+| GPUI 0.3.0 | Apache-2.0. Include the license and applicable upstream notices. Identify modified upstream files if any. |
+| Wasmi 0.46 | Choose MIT under the dual license. The bundled Rust/Wasm examples are Luma code. |
+| option-ext 0.2.0 | MPL-2.0, an unmodified transitive dependency. For binary distribution, retain notices and tell recipients how to get the [corresponding source](https://crates.io/crates/option-ext/0.2.0), including any future modifications to covered files. |
+| self_cell 1.3.0 | Choose the Apache-2.0 alternative. |
+| Other Rust dependencies | Retain applicable MIT, BSD, ISC, Unicode, Zlib and other notices. Satisfy every part of an AND expression and record the selected option for alternatives. Check older slash expressions against the upstream files. |
+| Native stack | Check the exact packages for Wayland, Mesa, DRM, GBM, libseat, libinput, udev, libxkbcommon and font libraries. Rust binding licenses do not cover native libraries. |
+| Older GTK example | Review system GTK and PyGObject under their own LGPL terms. Review the pinned Python Wasmtime distribution separately, including its Apache license with LLVM exception. |
+| Inter | Installed separately. Include the SIL Open Font License and copyright if bundling [Inter](https://rsms.me/inter/). |
+| Visual assets | Keep provenance with each asset. Check redistribution and modification rights before adding artwork to a package. The three private wallpaper samples are excluded. |
+
+## Before distribution
+
+Review the source, license files, exceptions and notices for every dependency change. Include required texts, attribution, source access and relinking arrangements where applicable in the actual package. Check binary contents and system libraries, document unresolved items and withhold any asset or package whose distribution rights remain uncertain. No binary release has been cleared by this inventory.
+
+References include the [MIT text](https://opensource.org/license/mit), [Apache 2.0 terms](https://www.apache.org/licenses/LICENSE-2.0) and [Mozilla MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
