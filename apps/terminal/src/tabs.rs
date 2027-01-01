@@ -69,6 +69,13 @@ impl Tab {
         tx: Output,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let (mut session, mut reader) = Session::open(size)?;
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        let watch = session
+            .exit_watch()
+            .map_err(|e| {
+                eprintln!("Terminal: shell exit notification unavailable, using PTY EOF ({e})");
+            })
+            .ok();
         session.term.set_config(std::sync::Arc::new(profile));
         // Blocking PTY reads must not occupy a GPUI worker per background tab.
         thread::Builder::new()
@@ -76,6 +83,11 @@ impl Tab {
             .spawn(move || {
                 let mut bytes = [0; 16384];
                 loop {
+                    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+                    if watch.as_ref().is_some_and(|w| !w.readable()) {
+                        tx.send((id, Vec::new()));
+                        break;
+                    }
                     let n = match reader.read(&mut bytes) {
                         Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                         Ok(n) => n,
@@ -129,8 +141,7 @@ impl View {
                             return;
                         }
                         let tab = &mut v.tabs[i];
-                        tab.session.term.advance_bytes(&bytes);
-                        tab.grid.output();
+                        tab.grid.advance(&mut tab.session.term, &bytes);
                         if v.active == i {
                             cx.notify();
                         }

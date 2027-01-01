@@ -13,11 +13,48 @@ use wezterm_term::{
 
 #[derive(Default)]
 pub struct Grid {
+    plain: PlainRows,
     offset: usize,
     hit: Option<(usize, usize)>,
     selection: Option<(usize, usize)>,
+    drag: Option<usize>,
     pictures: HashMap<[u8; 32], Arc<Image>>,
 }
+// A screen's worth of text, never a second scrollback. Stable row numbers
+// survive ordinary scrolling. The engine reserves revision zero for dirty lines.
+#[derive(Default)]
+struct PlainRows {
+    cols: usize,
+    slots: Vec<Option<(isize, usize, SharedString)>>,
+}
+impl PlainRows {
+    fn prepare(&mut self, cols: usize, rows: usize) {
+        if self.cols != cols || self.slots.len() != rows {
+            self.cols = cols;
+            self.slots = vec![None; rows];
+        }
+    }
+
+    fn text(
+        &mut self,
+        row: isize,
+        revision: usize,
+        read: impl FnOnce() -> Option<SharedString>,
+    ) -> Option<SharedString> {
+        let index = row.rem_euclid(self.slots.len() as isize) as usize;
+        let slot = &mut self.slots[index];
+        if revision != 0
+            && let Some((id, version, text)) = slot
+            && (*id, *version) == (row, revision)
+        {
+            return Some(text.clone());
+        }
+        let text = read();
+        *slot = text.as_ref().map(|s| (row, revision, s.clone()));
+        text
+    }
+}
+
 fn color(SrgbaTuple(r, g, b, a): SrgbaTuple) -> Hsla {
     Rgba { r, g, b, a }.into()
 }
@@ -48,12 +85,32 @@ fn index(p: Point<Pixels>, cols: usize, rows: usize) -> usize {
     y.min(rows - 1) * cols + x.min(cols - 1)
 }
 impl Grid {
-    pub fn output(&mut self) {
+    pub fn advance(&mut self, t: &mut Terminal, bytes: &[u8]) {
+        let pinned = self.offset > 0 || self.selection.is_some() || self.drag.is_some();
+        let top = pinned.then(|| t.screen().phys_to_stable_row_index(self.visible(t).start));
+        let alt = t.is_alt_screen_active();
+        t.advance_bytes(bytes);
+        self.hit = None;
+        if alt != t.is_alt_screen_active() {
+            self.reset();
+            self.plain = PlainRows::default();
+        } else if let Some(top) = top {
+            let screen = t.screen();
+            let row = screen.stable_row_to_phys(top);
+            self.offset = screen.phys_row(0).saturating_sub(row.unwrap_or(0));
+            if row.is_none() {
+                self.clear_selection();
+            }
+        }
+    }
+    fn clear_selection(&mut self) {
+        self.drag = None;
         self.selection = None;
         self.hit = None;
     }
     pub fn reset(&mut self) -> bool {
         let changed = self.selection.take().is_some() || self.offset > 0;
+        self.drag = None;
         self.offset = 0;
         changed
     }
@@ -73,6 +130,7 @@ impl Grid {
             return None;
         }
         let mut text = String::new();
+        let mut wrapped = false;
         let cols = t.screen().physical_cols;
         let visible = self.visible(t);
         t.screen().for_each_phys_line(|row, line| {
@@ -84,7 +142,7 @@ impl Grid {
             if !(range.start / cols..=(range.end - 1) / cols).contains(&y) {
                 return;
             }
-            if y > range.start / cols {
+            if y > range.start / cols && !wrapped {
                 text.push('\n');
             }
             for cell in line.visible_cells() {
@@ -92,9 +150,32 @@ impl Grid {
                     text.push_str(cell.str());
                 }
             }
-            text.truncate(text.trim_end_matches(' ').len());
+            wrapped = line.last_cell_was_wrapped();
+            if !wrapped {
+                text.truncate(text.trim_end_matches(' ').len());
+            }
         });
         Some(text)
+    }
+    fn word(&mut self, t: &Terminal, i: usize) {
+        use wezterm_term::DoubleClickRange::{Range, RangeWithWrap};
+        let cols = t.screen().physical_cols;
+        let row = self.visible(t).start + i / cols;
+        self.selection = None;
+        t.screen().for_each_phys_line(|r, line| {
+            if r == row {
+                let (Range(span) | RangeWithWrap(span)) =
+                    line.compute_double_click_range(i % cols, |s| {
+                        s.chars()
+                            .next()
+                            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                    });
+                if !span.is_empty() {
+                    let base = i / cols * cols;
+                    self.selection = Some((base + span.start, base + span.end - 1));
+                }
+            }
+        });
     }
     pub fn find(&mut self, t: &Terminal, q: &str, again: bool) -> bool {
         let screen = t.screen();
@@ -161,6 +242,8 @@ impl Grid {
         let mut plain_rows = Vec::with_capacity(rows);
         let mut overlays = Vec::new();
         let plain = wezterm_term::CellAttributes::default();
+        let cacheable = !t.is_alt_screen_active();
+        self.plain.prepare(cols, if cacheable { rows } else { 0 });
         let batch = w.scale_factor().fract() == 0.;
         // with_phys_lines uses absolute offsets for the second slice of a
         // wrapped deque in the pinned engine. Visit rows without cloning them.
@@ -171,19 +254,35 @@ impl Grid {
             }
             let y = row - visible.start;
 
-            if range.is_empty() && line.visible_cells().all(|c| c.attrs() == &plain) {
-                let text = line.as_str();
-                let text = text.trim_end_matches(' ');
+            let read = || {
+                if !line.visible_cells().all(|c| c.attrs() == &plain) {
+                    return None;
+                }
+                let mut text = line.as_str().into_owned();
+                text.truncate(text.trim_end_matches(' ').len());
+                Some(SharedString::from(text))
+            };
+            if range.is_empty()
+                && let Some(text) = if cacheable {
+                    self.plain.text(
+                        screen.phys_to_stable_row_index(row),
+                        line.current_seqno(),
+                        read,
+                    )
+                } else {
+                    read()
+                }
+            {
                 if !text.is_empty() {
                     if batch {
-                        plain_rows.push((y, SharedString::from(text.to_owned())));
+                        plain_rows.push((y, text));
                     } else {
                         // Retain GPUI's layout snapping for fractional grid positions.
                         elements.push(
                             div()
                                 .absolute()
                                 .top(px(y as f32 * LINE))
-                                .child(text.to_owned())
+                                .child(text)
                                 .into_any_element(),
                         );
                     }
@@ -206,17 +305,30 @@ impl Grid {
                     bg = rgb(0x285993).into();
                     fg = rgb(0xffffff).into();
                 }
-                let style = (fg, bg);
+                use wezterm_term::{Intensity, Underline};
+                let style = HighlightStyle {
+                    color: Some(if a.invisible() { bg } else { fg }),
+                    background_color: Some(bg),
+                    font_weight: (a.intensity() == Intensity::Bold).then_some(FontWeight::BOLD),
+                    font_style: a.italic().then_some(gpui::FontStyle::Italic),
+                    fade_out: (a.intensity() == Intensity::Half && !a.invisible()).then_some(0.5),
+                    underline: (a.underline() != Underline::None && !a.invisible()).then_some(
+                        gpui::UnderlineStyle {
+                            thickness: px(1.),
+                            color: None,
+                            wavy: a.underline() == Underline::Curly,
+                        },
+                    ),
+                    strikethrough: (a.strikethrough() && !a.invisible()).then_some(
+                        gpui::StrikethroughStyle {
+                            thickness: px(1.),
+                            color: None,
+                        },
+                    ),
+                };
                 if last != Some(style) {
-                    if let Some((f, b)) = last {
-                        highlights.push((
-                            start..text.len(),
-                            HighlightStyle {
-                                color: Some(f),
-                                background_color: Some(b),
-                                ..Default::default()
-                            },
-                        ));
+                    if let Some(previous) = last {
+                        highlights.push((start..text.len(), previous));
                     }
                     last = Some(style);
                     start = text.len();
@@ -256,15 +368,8 @@ impl Grid {
                     }
                 }
             }
-            if let Some((f, b)) = last {
-                highlights.push((
-                    start..text.len(),
-                    HighlightStyle {
-                        color: Some(f),
-                        background_color: Some(b),
-                        ..Default::default()
-                    },
-                ));
+            if let Some(style) = last {
+                highlights.push((start..text.len(), style));
             }
             if !text.is_empty() {
                 elements.push(
@@ -333,7 +438,12 @@ impl Grid {
                     let i = position(e.position, cols, rows, multiple);
                     let tab = v.tab();
                     if !report(tab, i, Kind::Press, Button::Left, e.modifiers) {
-                        tab.grid.selection = Some((i, i));
+                        tab.grid.clear_selection();
+                        if e.click_count == 2 {
+                            tab.grid.word(&tab.session.term, i);
+                        } else {
+                            tab.grid.drag = Some(i);
+                        }
                         cx.notify();
                     }
                 }),
@@ -341,6 +451,7 @@ impl Grid {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(move |v, e: &gpui::MouseUpEvent, _, _| {
+                    v.tab().grid.drag = None;
                     report(
                         v.tab(),
                         position(e.position, cols, rows, multiple),
@@ -367,10 +478,11 @@ impl Grid {
                     return;
                 }
                 if e.dragging()
-                    && let Some((_, end)) = &mut tab.grid.selection
-                    && *end != i
+                    && let Some(start) = tab.grid.drag
+                    && tab.grid.selection != Some((start, i))
+                    && (start != i || tab.grid.selection.is_some())
                 {
-                    *end = i;
+                    tab.grid.selection = Some((start, i));
                     cx.notify();
                 }
             }))
@@ -411,7 +523,7 @@ impl Grid {
                 let offset = tab.grid.offset.saturating_add_signed(delta).min(max);
                 if offset != tab.grid.offset {
                     tab.grid.offset = offset;
-                    tab.grid.output();
+                    tab.grid.clear_selection();
                     cx.notify();
                 }
             }))
@@ -459,4 +571,50 @@ fn report(tab: &mut Tab, i: usize, kind: Kind, button: Button, m: gpui::Modifier
         y_pixel_offset: 0,
     });
     true
+}
+
+#[test]
+fn plain_rows_follow_scroll_and_invalidate_on_edits() {
+    let mut cache = PlainRows::default();
+    cache.prepare(80, 2);
+    let first = || Some(SharedString::from("first"));
+    cache.text(4, 1, first);
+    cache.text(5, 1, first);
+    cache.text(6, 1, || Some("last".into()));
+    assert_eq!(
+        cache.text(5, 1, || panic!("unchanged")).as_deref(),
+        Some("first")
+    );
+    assert_eq!(cache.text(4, 1, first).as_deref(), Some("first"));
+    assert!(cache.text(4, 2, || None).is_none());
+    cache.text(5, 0, first);
+    assert!(cache.text(5, 0, || None).is_none());
+    cache.text(5, 3, first);
+    cache.prepare(40, 2);
+    assert!(cache.text(5, 3, || None).is_none());
+}
+
+#[test]
+fn copy_wrapped_word_and_pin_history() {
+    let mut t = Terminal::new(
+        geometry(96., 152.),
+        Arc::new(Profile::default()),
+        "test",
+        "1",
+        Box::new(std::io::sink()),
+    );
+    let mut g = Grid::default();
+    g.advance(&mut t, b"abcdefghij\r\nnext\r\n");
+    g.selection = Some((0, 19));
+    assert_eq!(g.selected(&t).as_deref(), Some("abcdefghij\nnext"));
+    g.word(&t, 17);
+    assert_eq!(g.selected(&t).as_deref(), Some("next"));
+    g.advance(&mut t, b"more\r\nmore\r\n");
+    assert_eq!(g.selected(&t).as_deref(), Some("next"));
+    assert_eq!(g.offset, 2);
+    g.clear_selection();
+    g.advance(&mut t, b"another\r\n");
+    assert_eq!(g.offset, 3);
+    g.advance(&mut t, b"\x1b[?1049h");
+    assert_eq!(g.offset, 0);
 }

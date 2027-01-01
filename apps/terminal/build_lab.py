@@ -13,10 +13,10 @@ sys.path.insert(0, str(project.parents[1] / "tools"))
 import build_gpui_lab as lab
 
 
-def unpack(root, locked, name):
+def unpack(root, locked, name, expected="0.3.0"):
     (_, version, checksum), = [p for p in locked if p[0] == name]
-    if version != "0.3.0":
-        raise ValueError("Review the renderer trial for this GPUI version")
+    if version != expected:
+        raise ValueError(f"Review the Vulkan trial for {name} {version}")
     package = f"{name}-{version}"
     archive = next(p for p in lab.cache.glob(f"*/{package}.crate")
                    if hashlib.sha256(p.read_bytes()).hexdigest() == checksum)
@@ -54,9 +54,19 @@ def build(root, target):
                "let initial_capacity = (256 * 1024)", 2)
     lab.change(src / "wgpu_atlas.rs", "DevicePixels(1024)", "DevicePixels(512)", 2)
     lab.lazy_faces(src / "cosmic_text_system.rs")
-    # Change allocation granularity only. Larger textures still get dedicated blocks.
+    # The stock allocator rounds hints up to 4 MiB per memory type. Start
+    # with 1 MiB for uploads and 2 MiB for device-only data. Subsequent
+    # blocks use normal sizing, with dedicated storage for large resources.
+    allocator, allocator_key = unpack(root, locked, "gpu-allocator", "0.28.0")
+    block = "allocation_sizes.get_memblock_size(is_host, self.active_general_blocks)"
+    lab.change(allocator / "src/vulkan/mod.rs", f"let memblock_size = {block};",
+               f"""let memblock_size = if self.active_general_blocks == 0 {{
+            if is_host {{ 1 << 20 }} else {{ 2 << 20 }}
+        }} else {{
+            {block}
+        }};""")
     lab.change(src / "wgpu_context.rs", "wgpu::MemoryHints::MemoryUsage",
-               "wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: (4 << 20)..(8 << 20) }")
+               "wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: (4 << 20)..(4 << 20) }")
 
     app = root / "apps" / "terminal"
     app.mkdir(parents=True)
@@ -65,9 +75,10 @@ def build(root, target):
     shutil.copy(project / "Cargo.lock", app)
     (app / "Cargo.toml").write_text((project / "Cargo.toml").read_text()
         + f'\n[patch.crates-io]\n{lab.name} = {{ path = "../../{renderer.name}" }}\n'
+        + f'gpu-allocator = {{ path = "../../{allocator.name}" }}\n'
         + f'gpui_platform_linux = {{ path = "../../{platform.name}" }}\n')
     subprocess.run(["cargo", "tree", "--offline"], cwd=app, check=True, stdout=subprocess.DEVNULL)
-    if lab.packages(app / "Cargo.lock") - locked != {renderer_key, platform_key}:
+    if lab.packages(app / "Cargo.lock") - locked != {renderer_key, platform_key, allocator_key}:
         raise ValueError("Unexpected dependency change")
     for command in ("test", "build"):
         subprocess.run(["cargo", command, "--offline", "--locked", "-j4",
