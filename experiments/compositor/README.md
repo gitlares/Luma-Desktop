@@ -2,7 +2,7 @@
 
 Luma owns the Wayland server. Smithay handles protocol infrastructure and Luma implements window placement, focus, stacking, movement and desktop shortcuts. The compositor uses EGL/GLES and the GPUI client uses Vulkan on Magnolia. Neither Sway nor a host GNOME compositor is needed here.
 
-**Use a trusted test environment and demo data.** There is no secure lock, crash recovery, complete popup handling or isolation from hostile clients. Notes disappear on exit. See [known limitations](../../docs/architecture.md) and [measurements](../../docs/development-log.md).
+**Use a trusted test environment and demo data.** There is no secure lock, complete popup handling or isolation from hostile clients. Notes disappear on exit. See [known limitations](../../docs/architecture.md) and [measurements](../../docs/development-log.md).
 
 The [renderer comparison](../../docs/renderer-lab.md) requires a disposable physical lab. The experimental feature flags replace the ordinary renderer for that build and support only two benchmark scenes. Keep the normal monitor build available separately.
 
@@ -42,6 +42,20 @@ F12 ends the experiment. The temporary Magnolia setup separately handled returni
 ### Keyboard focus
 
 `python3 probe-focus.py` checks that typing always reaches the window in front while windows start, withdraw, minimize, enter full screen, change desktops and crash. It needs only the release binary and uses a private virtual session.
+
+`python3 probe-dialogs.py` checks that dialogs stay above their parent, and that the group minimizes, changes desktop and enters full screen as one. A modal dialog keeps the keyboard when its parent is clicked. `python3 probe-autohide.py` compares how far the pointer can climb a raised Dock icon with and without automatic hiding. The second one also needs the GPUI binary from the same tree.
+
+### Recovery after a compositor failure
+
+If the compositor stops with an error, `session.sh` starts it again with the panel, then reopens Notes, Finder and Settings if they were open. Other applications lose their display connection and close with any unsaved work. A clean exit or a termination signal ends the session as before. Four failures in a row also end it. Sixty seconds without one reset the count. A failure within ten seconds of starting does not reopen the apps, in case one of them is the cause. If another console is active, the new compositor waits for the return.
+
+The compositor writes the codes of the open pinned apps to `open-apps` in the private runtime directory when that set changes. Window positions, desktops and Finder's location are not restored. Notes may keep its text in `notes-text`, mode 0600, in the same directory. The launcher leaves that file alone during a restart and deletes it at the end. The Notes side is pending, so its text is still lost.
+
+`python3 probe-recovery.py` kills the compositor in private virtual sessions and checks the restart, the reopened apps, the limit and the cleanup. It needs both release binaries and says when the Notes build does not keep its text. A hung compositor that never exits is not detected.
+
+### Display name
+
+A physical session listens on the first free `wayland-N` in the user's runtime directory, with a link inside the private one. The AppArmor profile of Snap applications allows only that location. Virtual labs keep `wayland-luma` in their own directory, so confined applications cannot open there.
 
 ### Console switching
 
@@ -83,7 +97,7 @@ The protocol delegation code adapts Smithay’s minimal example. See [its MIT no
 
 ## Two-desktop session
 
-The physical and virtual launchers use the same lab session script. It needs Bash with wait -n -p support. The panel and Dock share one process. Notes keeps its in-memory document in another. An exited panel is restarted up to three times per lab session. A compositor failure ends the session. Notes does not persist across its own process failure. The older combined GPUI mode remains for direct comparisons.
+The physical and virtual launchers use the same lab session script. It needs Bash with wait -n -p support. The panel and Dock share one process. Notes keeps its in-memory document in another. An exited panel is restarted up to three times per lab session. A compositor failure [restarts the session](#recovery-after-a-compositor-failure). Notes does not persist across its own process failure. The older combined GPUI mode remains for direct comparisons.
 
 - Control + Left / Right switches workspaces without wrapping. Control + Shift + Left / Right moves the front window and follows it as a lab convenience. The desktop list is managed internally. The visual overview is pending.
 - Hold Command and press Tab repeatedly. The candidate list stays in its original order until release. Shift reverses direction. Escape cancels. The prototype cycles through apps on the current desktop, including minimized windows. Identity uses the Wayland client and app ID.

@@ -14,8 +14,22 @@ test -x target/release/luma-compositor
 test -x ../gpui/target/release/luma-gpui
 unset LUMA_PREVIEW SWAYSOCK
 umask 077
-rt=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/luma.XXXXXXXX")
-export XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY=wayland-luma LUMA_CONTROL="$rt/luma-control"
+base=${XDG_RUNTIME_DIR:-}
+rt=$(mktemp -d "${base:-/tmp}/luma.XXXXXXXX")
+WAYLAND_DISPLAY=wayland-luma
+# AppArmor lets confined apps such as Firefox connect only to wayland-N in the
+# user's runtime directory. Take the first number that no live compositor holds.
+if [ -n "$base" ]; then
+    for ((n=1; n<=32; n++)); do
+        if flock -n "$base/wayland-$n.lock" true; then
+            WAYLAND_DISPLAY=wayland-$n
+            export LUMA_SOCKET="$base/$WAYLAND_DISPLAY"
+            ln -s "$LUMA_SOCKET" "$rt/$WAYLAND_DISPLAY"
+            break
+        fi
+    done
+fi
+export XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY LUMA_CONTROL="$rt/luma-control"
 export LUMA_DIRECT=1 LUMA_SCALE="${LUMA_SCALE:-auto}" LUMA_KEYBOARD="${LUMA_KEYBOARD:-pc}"
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Luma WGPU_BACKEND=vulkan
 # Only pass the display to D-Bus services in a dedicated lab bus.

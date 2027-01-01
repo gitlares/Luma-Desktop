@@ -8,6 +8,7 @@ pub(super) struct Workspace {
     pub space: Space<Window>,
     pub hidden: Vec<(Window, Pt)>,
     pub full: Option<(Window, Pt, smithay::utils::Size<i32, Logical>)>,
+    pub active: Option<Window>,
 }
 impl Workspace {
     fn has(&self, id: &str) -> bool {
@@ -20,6 +21,9 @@ impl Workspace {
             self.space.unmap_elem(&w);
         }
         self.hidden.retain(|(w, _)| top(w) != s);
+        if self.active.as_ref().is_some_and(|w| top(w) == s) {
+            self.active = None;
+        }
         if self.full.as_ref().is_some_and(|f| top(&f.0) == s) {
             self.full = None;
         }
@@ -33,6 +37,8 @@ pub(super) struct Desktops {
     pub last_press: Option<Serial>,
     pub panel_menu: bool,
     pub dock_visible: bool,
+    /// Pinned apps last written for the launcher to reopen after a failure.
+    saved: Option<String>,
 }
 impl Default for Desktops {
     fn default() -> Self {
@@ -43,7 +49,20 @@ impl Default for Desktops {
             last_press: None,
             panel_menu: false,
             dock_visible: false,
+            saved: None,
         }
+    }
+}
+impl Desktops {
+    /// Takes a dialog whose parent is on a desktop out of view.
+    pub fn adopt(&mut self, w: &Window) -> bool {
+        let mut slots = self.slots.iter_mut();
+        let owner = slots.find(|ws| ws.space.elements().any(|o| dialogs::belongs(w, o)));
+        if let Some(ws) = owner {
+            ws.space.map_element(w.clone(), (42, 70), false);
+            return true;
+        }
+        false
     }
 }
 fn neighbor(index: usize, total: usize, delta: isize) -> Option<usize> {
@@ -74,6 +93,11 @@ impl App {
             if self.current.has(id) || self.desktops.slots.iter().any(|s| s.has(id)) {
                 opened.push(code);
             }
+        }
+        if self.desktops.saved.as_ref() != Some(&opened)
+            && std::fs::write(self.runtime.join("open-apps"), &opened).is_ok()
+        {
+            self.desktops.saved = Some(opened.clone());
         }
         let mut others = Vec::new();
         for ws in std::iter::once(&self.current).chain(&self.desktops.slots) {
@@ -149,14 +173,15 @@ impl App {
         };
         if carry {
             let Some(w) = self.front() else { return };
-            if self.current.full.is_some() {
-                self.fullscreen(w.clone(), false)
+            if let Some((full, _, _)) = self.current.full.clone() {
+                self.fullscreen(full, false)
             }
-            let Some(pos) = self.current.space.element_location(&w) else {
-                return;
-            };
-            self.current.space.unmap_elem(&w);
-            self.desktops.slots[index].space.map_element(w, pos, true);
+            for o in self.current.group(&w) {
+                let pos = self.current.space.element_location(&o).unwrap();
+                self.current.space.unmap_elem(&o);
+                self.desktops.slots[index].space.map_element(o, pos, false);
+            }
+            self.desktops.slots[index].active = Some(w);
         }
         self.switch_to(index);
     }
@@ -190,13 +215,17 @@ impl App {
         self.focus(self.front());
         self.refresh_pointer();
     }
-    pub(super) fn inactive_commit(&self, s: &WlSurface) -> bool {
-        for ws in &self.desktops.slots {
-            if let Some(w) = ws.space.elements().find(|w| top(w).wl_surface() == s) {
+    pub(super) fn inactive_commit(&mut self, s: &WlSurface) -> bool {
+        let area = self.extent();
+        for ws in &mut self.desktops.slots {
+            let w = ws.space.elements().find(|w| top(w).wl_surface() == s);
+            if let Some(w) = w.cloned() {
                 w.on_commit();
-                refresh_shown(w);
-                if !top(w).is_initial_configure_sent() {
-                    top(w).send_configure();
+                if refresh_shown(&w) && shown(&w) {
+                    ws.place(&w, area);
+                }
+                if !top(&w).is_initial_configure_sent() {
+                    top(&w).send_configure();
                 }
                 return true;
             }
@@ -255,7 +284,7 @@ impl App {
                 match op {
                     "minimize" => self.hide(w),
                     "close" => top(&w).send_close(),
-                    "fullscreen" => self.fullscreen(w, self.current.full.is_none()),
+                    "fullscreen" => self.toggle_fullscreen(w),
                     _ => (),
                 }
             }

@@ -120,3 +120,7 @@ Magnolia HDMI, 1920 × 1080, 75 Hz at 1×. The [startup](2027-01-01-appearance/a
 ## 2027-01-01 · Console switching
 
 Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes after 20 console round trips](2027-01-01-console/notes-after-20-switches.png), identical to the capture taken before them. See the [physical check](../development-log.md#january-1-2027--surviving-a-console-switch).
+
+## 2027-01-01 · Recovery
+
+Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes reopened after a forced compositor failure](2027-01-01-recovery/notes-after-compositor-failure.png), with one character typed afterwards. The Firefox captures show account paths and web suggestions, so they remain private. No capture was taken of the dialog tests, which use plain test surfaces.

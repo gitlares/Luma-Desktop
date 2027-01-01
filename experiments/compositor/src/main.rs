@@ -76,6 +76,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod delegates;
+mod dialogs;
 mod input;
 #[cfg(feature = "menu-lab")]
 mod menu;
@@ -184,30 +185,28 @@ impl App {
             .cloned()
     }
     fn front(&self) -> Option<Window> {
-        self.current
-            .space
-            .elements()
-            .rev()
-            .find(|w| shown(w))
-            .cloned()
+        self.current.front()
     }
     fn focus(&mut self, window: Option<Window>) {
         // A starting window takes focus by itself once it has something to show.
         if window.as_ref().is_some_and(|w| !shown(w)) {
             return;
         }
+        let window = window.map(|w| self.current.target(&w));
         self.cancel_cycle();
         if window != self.front() || window.is_none() {
             self.dismiss_popups();
         }
         if let Some((full, _, _)) = self.current.full.clone() {
-            if window.as_ref() != Some(&full) {
+            let over = |w: &Window| *w == full || dialogs::belongs(w, &full);
+            if !window.as_ref().is_some_and(over) {
                 self.fullscreen(full, false)
             }
         }
         if let Some(w) = &window {
-            self.current.space.raise_element(w, true)
+            self.current.raise(w)
         }
+        self.current.active = window.clone();
         for w in self.current.space.elements() {
             top(w).send_pending_configure();
         }
@@ -232,6 +231,7 @@ impl App {
             }
             if refresh_shown(&w) {
                 if shown(&w) {
+                    self.current.place(&w, self.extent());
                     self.focus(Some(w))
                 } else {
                     w.set_activated(false);
@@ -294,6 +294,7 @@ impl App {
                 s.states.set(xdg_toplevel::State::Fullscreen);
             });
             self.current.space.map_element(w.clone(), (0, 0), true);
+            self.current.raise(&w);
         } else if !on && self.current.full.as_ref().is_some_and(|a| a.0 == w) {
             let (_, loc, size) = self.current.full.take().unwrap();
             top(&w).with_pending_state(|s| {
@@ -301,26 +302,55 @@ impl App {
                 s.states.unset(xdg_toplevel::State::Fullscreen);
             });
             self.current.space.map_element(w.clone(), loc, true);
+            self.current.raise(&w);
         }
         top(&w).send_configure();
         self.dirty = true;
     }
+    fn toggle_fullscreen(&mut self, w: Window) {
+        let next = match self.current.full.clone() {
+            Some((full, _, _)) => {
+                let front = self.front();
+                self.fullscreen(full, false);
+                front
+            }
+            None => {
+                self.fullscreen(self.current.owner(&w), true);
+                Some(w)
+            }
+        };
+        self.focus(next);
+    }
     fn hide(&mut self, w: Window) {
-        if self.current.full.is_some() {
-            self.fullscreen(w.clone(), false)
+        if let Some((full, _, _)) = self.current.full.clone() {
+            self.fullscreen(full, false)
         }
-        if let Some(p) = self.current.space.element_location(&w) {
-            self.current.space.unmap_elem(&w);
+        let group = self.current.group(&w);
+        for w in &group {
+            let Some(p) = self.current.space.element_location(w) else {
+                continue;
+            };
+            self.current.space.unmap_elem(w);
             w.set_activated(false);
-            top(&w).send_pending_configure();
-            self.current.hidden.push((w, p));
+            top(w).send_pending_configure();
+            self.current.hidden.push((w.clone(), p));
+        }
+        if !group.is_empty() {
             self.focus(self.front());
         }
     }
     fn restore(&mut self, index: usize) {
-        let (w, p) = self.current.hidden.remove(index);
-        self.current.space.map_element(w.clone(), p, true);
-        self.focus(Some(w));
+        let w = self.current.hidden[index].0.clone();
+        let (group, rest) = std::mem::take(&mut self.current.hidden)
+            .into_iter()
+            .partition(|(o, _)| dialogs::same_group(o, &w));
+        self.current.hidden = rest;
+        let mut last = w;
+        for (w, p) in group {
+            self.current.space.map_element(w.clone(), p, false);
+            last = w;
+        }
+        self.focus(Some(last));
     }
     fn control(&mut self, verb: &str) {
         if self.desktop_command(verb) {
@@ -335,7 +365,7 @@ impl App {
         if let Some(w) = target {
             match verb {
                 "hide" => self.hide(w),
-                "full" => self.fullscreen(w, self.current.full.is_none()),
+                "full" => self.toggle_fullscreen(w),
                 "close" => top(&w).send_close(),
                 _ => (),
             }
@@ -379,6 +409,9 @@ impl XdgShellHandler for App {
                 self.publish();
             }
         }
+    }
+    fn parent_changed(&mut self, s: ToplevelSurface) {
+        self.adopt(&s);
     }
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.forget_inactive(&surface);
@@ -540,7 +573,11 @@ fn main() -> Result<()> {
     #[cfg(feature = "menu-lab")]
     menu::register(&dh);
     let runtime = PathBuf::from(std::env::var("XDG_RUNTIME_DIR")?);
-    let listen = ListeningSocket::bind("wayland-luma")?;
+    // Confined apps may only reach wayland-N directly in the user's runtime directory.
+    let listen = match std::env::var_os("LUMA_SOCKET") {
+        Some(path) => ListeningSocket::bind_absolute(path.into())?,
+        None => ListeningSocket::bind("wayland-luma")?,
+    };
     let control = UnixDatagram::bind(runtime.join("luma-control"))?;
     control.set_nonblocking(true)?;
     let direct = std::env::var_os("LUMA_DIRECT").is_some();
@@ -595,6 +632,7 @@ fn main() -> Result<()> {
     let _outputs = OutputManagerState::new_with_xdg_output::<App>(&dh);
     let _fractional = FractionalScaleManagerState::new::<App>(&dh);
     let _viewport = ViewporterState::new::<App>(&dh);
+    let _dialogs = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<App>(&dh);
     #[cfg(not(feature = "monitor"))]
     if direct {
         return Err("Rebuild with --features monitor".into());
@@ -917,17 +955,22 @@ fn main() -> Result<()> {
                     );
                 }
                 if let Some((win, _, _)) = &state.current.full {
-                    use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
-                    let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-                        render_elements_from_surface_tree(
-                            &mut state.renderer,
-                            top(win).wl_surface(),
-                            (0, 0),
-                            state.scale,
-                            1.,
-                            Kind::Unspecified,
-                        );
-                    extra.extend(elements.into_iter().map(Draw::from));
+                    use smithay::backend::renderer::element::AsRenderElements;
+                    let space = &state.current.space;
+                    for w in space.elements().rev() {
+                        if w != win && !dialogs::belongs(w, win) {
+                            continue;
+                        }
+                        let at = space.element_location(w).unwrap() - w.geometry().loc;
+                        let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = w
+                            .render_elements(
+                                &mut state.renderer,
+                                at.to_physical_precise_round(state.scale),
+                                state.scale.into(),
+                                1.,
+                            );
+                        extra.extend(elements.into_iter().map(Draw::from));
+                    }
                 } else {
                     let scene = space_render_elements(
                         &mut state.renderer,

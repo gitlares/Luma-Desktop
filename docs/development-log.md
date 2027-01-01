@@ -241,4 +241,18 @@ Stripping symbols would reduce the file to 3,440,320 bytes without changing resi
 
 A window now owns the keyboard only while it has content. It takes focus when it first appears and gives it back when it withdraws. A full screen request focuses its window first. All twelve steps pass, along with the seat probe.
 
-An app that starts slowly still takes focus when it appears, which differs from macOS if the user has moved on. Dialogs are not yet kept above their parent. Both remain open, as does the reason Firefox showed no window.
+An app that starts slowly still takes focus when it appears, which differs from macOS if the user has moved on. Dialogs and Firefox are covered in the next entry.
+
+## January 1, 2027 · Compositor recovery, dialogs and confined apps
+
+Killing the compositor used to end the whole session. The launcher now restarts it with a limit and reopens Luma's own apps. See [the policy and its limits](../experiments/compositor/README.md#recovery-after-a-compositor-failure). Keeping other applications alive would need a display proxy between them and the compositor, which adds a resident process and a copy of protocol state. It was not pursued. No dependency or process was added.
+
+In a private virtual session the panel answered 0.61 s after the kill. On HDMI, with logind, the first confirmed frame came 1.22 s after it, including the wallpaper. A second failure while tty1 was active waited there and drew again on return to tty9. Compositor PSS after the restart was 34.9 MiB. These are single runs. An artificial SIGSEGV does not stop the process once, because the Rust runtime handler returns expecting the fault to repeat, so the tests use SIGKILL.
+
+Dialogs now stay above their parent, open centered over it, and minimize, change desktop and enter full screen with it. The keyboard owner is tracked per desktop, since a parent can be in use under its own dialog. `xdg-dialog` is announced so modal dialogs keep the keyboard. All 35 checks of [probe-dialogs.py](../experiments/compositor/probe-dialogs.py) pass with test surfaces. Real toolkits remain to be tested. Full-screen windows now also draw their popups, which were missing. That path has no dedicated test yet.
+
+Firefox showed no window because its AppArmor profile only permits `/run/user/UID/wayland-N`, while the lab listened in a private subdirectory. The kernel log records the denied connection. Physical sessions now use a standard name. Firefox opened with its confinement intact, accepted typing and exited with status 0 on Command + Q. One capture taken while it was starting shows horizontal seams. The capture tool reads the buffer while the next frame may be drawn into it, so this needs a check by eye.
+
+The Dock hid when the pointer climbed more than 16 px above the shelf, although magnified icons rise further. It now stays anywhere in the input region it declares. With 54 px icons the pointer leaves 27 px above the shelf both with and without automatic hiding. The previous build fails that comparison.
+
+Magnolia has 66 accessibility bus daemons left by earlier lab sessions, and D-Bus reported that no inotify instance was available. An orderly exit does not leave one. Sessions stopped by force are the suspected source, not a confirmed one.
