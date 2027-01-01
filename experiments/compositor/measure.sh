@@ -1,7 +1,7 @@
 #!/bin/sh
 # Already inside an isolated virtual session. Pass the PID(s) of the shell and compositor.
 set -eu
-[ "$#" -gt 0 ] || { echo "Se necesitan los PID del escritorio" >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "Provide the desktop process IDs" >&2; exit 2; }
 : "${XDG_RUNTIME_DIR:?}"
 : "${WAYLAND_DISPLAY:?}"
 base=$(cd "$(dirname "$0")" && pwd)

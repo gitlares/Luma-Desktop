@@ -27,18 +27,18 @@ def load(key, root=ROOT / "plugins"):
     path = root / key
     manifest = (path / "plugin.toml").read_bytes()
     if len(manifest) > 2048:
-        raise ValueError("Manifiesto demasiado grande")
+        raise ValueError("Manifest too large")
     spec = tomllib.loads(manifest.decode())
     if (set(spec) != {"id", "api", "name", "input", "surfaces"}
             or spec["id"] != key or type(spec["api"]) is not int or spec["api"] != 1
             or spec["input"] != source or not isinstance(spec["surfaces"], list)
             or not spec["surfaces"] or not set(spec["surfaces"]) <= allowed
-            or not re.fullmatch(r"[\w áéíóú]{1,32}", spec["name"])):
-        raise ValueError("API o permiso no admitido")
+            or not re.fullmatch(r"[\w ]{1,32}", spec["name"])):
+        raise ValueError("Unsupported API or permission")
     with (path / "plugin.wasm").open("rb") as file:
         module = file.read(65537)
     if len(module) > 65536 or not module.startswith(b"\0asm"):
-        raise ValueError("Módulo inválido")
+        raise ValueError("Invalid module")
     return Extension(key, spec["name"], source, frozenset(spec["surfaces"]), module)
 
 
@@ -50,5 +50,5 @@ def run(module, value):
     )
     text = result.stdout.decode()
     if not 1 <= len(text) <= 32 or not text.isprintable():
-        raise ValueError("Respuesta de extensión inválida")
+        raise ValueError("Invalid extension response")
     return text

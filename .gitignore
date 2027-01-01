@@ -12,5 +12,8 @@ __pycache__/
 
 /experiments/compositor/target/
 
-# Fuente original privada del icono. Se distribuyen las variantes de Luma.
+# Private icon source. The repository contains the Luma variants.
 /assets/brand/luma-original.png
+
+# Local wallpapers for evaluation
+/assets/wallpapers/*.png

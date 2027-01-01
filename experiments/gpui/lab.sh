@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 base=$PWD
 for program in sway swaymsg swaybg rsvg-convert dbus-run-session; do
-    command -v "$program" >/dev/null || { echo "Falta $program" >&2; exit 1; }
+    command -v "$program" >/dev/null || { echo "Missing $program" >&2; exit 1; }
 done
 test -x target/debug/luma-gpui || { echo "Compila luma-gpui primero" >&2; exit 1; }
 lab=$(mktemp -d)
@@ -17,7 +17,7 @@ cleanup() {
         fi
         sleep 1
     done
-    printf 'Directorio temporal aún montado: %s\n' "$lab" >&2
+    printf 'Temporary directory still mounted: %s\n' "$lab" >&2
 }
 trap cleanup EXIT
 rsvg-convert -w 1728 -h 1080 ../extensions/wallpaper.svg -o "$lab/wall.png"

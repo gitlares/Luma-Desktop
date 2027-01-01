@@ -1,3 +1,5 @@
+mod locale;
+use locale::ui;
 mod plugins;
 use chrono::{Datelike, Local, Timelike};
 use gpui::{
@@ -95,7 +97,7 @@ fn open_notes(desk: Entity<Desk>, cx: &mut App) {
             ..Default::default()
         },
         move |window, cx| {
-            window.set_window_title("Notas de Luma");
+            window.set_window_title(ui().title.as_str());
             cx.new(|cx| {
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
@@ -196,12 +198,35 @@ struct Desk {
 
 impl Desk {
     fn new(cx: &mut Context<Self>) -> Self {
-        let mut d=Self{
-            notes:vec![
-                Note{title:"Hola, Magnolia".into(),body:"Esta ventana, la barra de menús y el Dock están hechos en Rust con GPUI.\n\nPrueba a mover esta ventana desde la barra de título. Después abre la calculadora desde el Dock y vuelve a Notas.\n\nPuedes escribir aquí mismo.".into()},
-                Note{title:"Atajos de teclado".into(),body:"Command (⌘) está junto a la barra espaciadora.\n\n⌘ + N    Nueva nota\n⌘ + M    Minimizar\n⌘ + W    Cerrar ventana\nControl + ⌘ + F    Pantalla completa\n\nEl navegador puede reservar algunos atajos.".into()},
-                Note{title:"Dos extensiones".into(),body:"Abre Luma y elige Simular fallo del reloj. La hora desaparece, pero las notas siguen aquí.\n\nPulsa Tiempo de lectura. El plugin recibe el número de palabras, sin acceder al texto de la nota.".into()}
-            ],selected:false,history:vec![],redo:vec![],index:0,sidebar:true,menu:None,active:false,open:false,hidden:false,clock:String::new(),clock_fault:false,clock_generation:0,review:None,revision:0
+        let mut d = Self {
+            notes: vec![
+                Note {
+                    title: ui().welcome.as_str().into(),
+                    body: ui().intro.clone(),
+                },
+                Note {
+                    title: ui().keys.as_str().into(),
+                    body: ui().tips.as_str().into(),
+                },
+                Note {
+                    title: ui().plugins.as_str().into(),
+                    body: ui().about.as_str().into(),
+                },
+            ],
+            selected: false,
+            history: vec![],
+            redo: vec![],
+            index: 0,
+            sidebar: true,
+            menu: None,
+            active: false,
+            open: false,
+            hidden: false,
+            clock: String::new(),
+            clock_fault: false,
+            clock_generation: 0,
+            review: None,
+            revision: 0,
         };
         d.time(false, cx);
         cx.spawn(async move |desk, cx| {
@@ -241,7 +266,7 @@ impl Desk {
             let _ = desk.update(cx, |d, cx| {
                 if d.clock_generation == generation {
                     d.clock_fault = result.is_none();
-                    d.clock = result.unwrap_or_else(|| "Reloj inactivo".into());
+                    d.clock = result.unwrap_or_else(|| ui().clock_off.as_str().into());
                     cx.notify();
                 }
             });
@@ -299,7 +324,7 @@ impl Desk {
                 self.notes.insert(
                     0,
                     Note {
-                        title: format!("Nota {}", self.notes.len() + 1),
+                        title: format!("{} {}", ui().note, self.notes.len() + 1),
                         body: String::new(),
                     },
                 );
@@ -317,8 +342,14 @@ impl Desk {
                     let _ = desk.update(cx, |d, cx| {
                         if revision == d.revision {
                             d.review = Some(
-                                time.map(|t| format!("{count} palabras   ·   {t} de lectura"))
-                                    .unwrap_or_else(|| "Extensión inactiva".into()),
+                                time.map(|t| {
+                                    format!(
+                                        "{count} {}   ·   {t} {}",
+                                        if count == 1 { &ui().word } else { &ui().words },
+                                        ui().duration
+                                    )
+                                })
+                                .unwrap_or_else(|| ui().plugin_off.as_str().into()),
                             );
                             cx.notify()
                         }
@@ -390,7 +421,13 @@ impl Render for Surface {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let d = self.desk.read(cx);
         let menus = if d.active {
-            vec!["Luma", "Notas", "Archivo", "Visualización", "Ventana"]
+            vec![
+                "Luma",
+                ui().notes.as_str(),
+                ui().file.as_str(),
+                ui().view.as_str(),
+                ui().window.as_str(),
+            ]
         } else {
             vec!["Luma"]
         };
@@ -428,14 +465,13 @@ impl Render for Surface {
             );
         }
         let now = Local::now();
-        let day = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
-            [now.weekday().num_days_from_monday() as usize];
+        let day = &ui().days[now.weekday().num_days_from_monday() as usize];
         bar = bar
             .child(div().flex_1())
             .child(
                 div()
                     .mr(px(12.))
-                    .child(format!("{} {}", day, now.format("%d/%m"))),
+                    .child(format!("{} {}", day, now.format(&ui().date_format))),
             )
             .child(strong().child(d.clock.clone()));
         let mut root = base().child(bar);
@@ -443,21 +479,24 @@ impl Render for Surface {
             use crate::Action::*;
             let items = match i {
                 0 => vec![
-                    ("Abrir Notas", Show),
-                    ("Abrir Calculadora", Calculator),
-                    ("Simular fallo del reloj", Fault),
-                    ("Reactivar reloj", Restart),
+                    (ui().show_notes.as_str(), Show),
+                    (ui().show_calculator.as_str(), Calculator),
+                    (ui().fault.as_str(), Fault),
+                    (ui().restart.as_str(), Restart),
                 ],
-                1 => vec![("Nueva nota", New), ("Tiempo de lectura", Read)],
+                1 => vec![(ui().new_note.as_str(), New), (ui().reading.as_str(), Read)],
                 2 => vec![
-                    ("Nueva nota        ⌘ N", New),
-                    ("Cerrar ventana   ⌘ W", Close),
+                    (ui().new_note.as_str(), New),
+                    (ui().close_window.as_str(), Close),
                 ],
                 3 => vec![
-                    ("Tiempo de lectura", Read),
-                    ("Alternar barra lateral", Sidebar),
+                    (ui().reading.as_str(), Read),
+                    (ui().sidebar.as_str(), Sidebar),
                 ],
-                _ => vec![("Minimizar        ⌘ M", Hide), ("Pantalla completa", Full)],
+                _ => vec![
+                    (ui().minimize.as_str(), Hide),
+                    (ui().fullscreen.as_str(), Full),
+                ],
             };
             let desk = self.desk.clone();
             let mut menu = div()
@@ -471,7 +510,21 @@ impl Render for Surface {
                 .bg(rgba(0xfcfbffff))
                 .shadow_lg();
             for (name, act) in items {
-                menu = menu.child(self.button(name, act).w_full().h(px(35.)).child(name))
+                let shortcut = match act {
+                    New => "⌘ N",
+                    Close => "⌘ W",
+                    Hide => "⌘ M",
+                    Full => "⌃ ⌘ F",
+                    _ => "",
+                };
+                menu = menu.child(
+                    self.button(name, act)
+                        .w_full()
+                        .h(px(35.))
+                        .justify_between()
+                        .child(name)
+                        .child(div().text_color(rgb(MUTED)).child(shortcut)),
+                )
             }
             root = root
                 .child(
@@ -503,8 +556,8 @@ impl Render for Dock {
             .border_color(rgba(0xffffffcb))
             .rounded(px(25.));
         for (id, act, asset, color) in [
-            ("Notas", Action::Show, PEN, 0x744bea),
-            ("Calculadora", Action::Calculator, CALC, 0x29283c),
+            (ui().notes.as_str(), Action::Show, PEN, 0x744bea),
+            (ui().calculator.as_str(), Action::Calculator, CALC, 0x29283c),
         ] {
             dock = dock.child(
                 self.0
@@ -643,9 +696,9 @@ impl Render for Notes {
         let note = &d.notes[d.index];
         let mut lights = row().gap(px(8.)).ml(px(19.));
         for (name, color, act) in [
-            ("Cerrar", 0xff605c, Action::Close),
-            ("Minimizar", 0xffbd44, Action::Hide),
-            ("Ampliar", 0x2ac953, Action::Full),
+            (ui().close.as_str(), 0xff605c, Action::Close),
+            (ui().minimize.as_str(), 0xffbd44, Action::Hide),
+            (ui().zoom.as_str(), 0x2ac953, Action::Full),
         ] {
             lights = lights.child(
                 s.control(name, act)
@@ -670,18 +723,18 @@ impl Render for Notes {
                     .h_full()
                     .justify_center()
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
-                    .child(strong().ml(px(103.)).child("Notas")),
+                    .child(strong().ml(px(103.)).child(ui().notes.as_str())),
             )
             .child(
-                s.button("Tiempo de lectura", Action::Read)
+                s.button(ui().reading.as_str(), Action::Read)
                     .gap(px(7.))
                     .text_color(rgb(MUTED))
                     .text_size(px(15.))
                     .child(icon(CLOCK, 17.))
-                    .child("Tiempo de lectura"),
+                    .child(ui().reading.as_str()),
             )
             .child(
-                s.button("Nueva nota", Action::New)
+                s.button(ui().new_note.as_str(), Action::New)
                     .mr(px(10.))
                     .text_color(rgb(PURPLE))
                     .child(icon(PEN, 20.)),
@@ -698,7 +751,7 @@ impl Render for Notes {
                     .text_color(rgb(MUTED))
                     .mx(px(10.))
                     .my(px(10.))
-                    .child("En esta sesión"),
+                    .child(ui().session.as_str()),
             );
         for (i, note) in d.notes.iter().enumerate() {
             let desk = s.desk.clone();
@@ -720,7 +773,13 @@ impl Render for Notes {
                             .truncate()
                             .text_size(px(14.))
                             .text_color(rgb(MUTED))
-                            .child(note.body.lines().next().unwrap_or("Sin texto").to_owned()),
+                            .child(
+                                note.body
+                                    .lines()
+                                    .next()
+                                    .unwrap_or(ui().no_text.as_str())
+                                    .to_owned(),
+                            ),
                     )
                     .on_click(move |_, _, cx| {
                         desk.update(cx, |d, cx| {
@@ -731,56 +790,57 @@ impl Render for Notes {
                     }),
             );
         }
-        let mut page =
-            div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .bg(rgb(0xfffeff))
-                .rounded_br(px(18.))
-                .when(!d.sidebar, |e| e.rounded_bl(px(18.)))
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .id("texto")
-                        .overflow_y_scroll()
-                        .flex_1()
-                        .px(px(40.))
-                        .py(px(33.))
-                        .child(
-                            strong()
-                                .text_size(px(30.))
-                                .mb(px(21.))
-                                .child(note.title.clone()),
-                        )
-                        .child(
-                            div()
-                                .when(d.selected, |el| el.bg(rgb(0xc9dcff)))
-                                .line_height(px(26.))
-                                .text_size(px(18.))
-                                .child(format!("{}{}", note.body, if d.active { "│" } else { "" })),
-                        ),
-                )
-                .child(
-                    row()
-                        .mx(px(36.))
-                        .h(px(48.))
-                        .text_size(px(14.))
-                        .text_color(rgb(MUTED))
-                        .border_t_1()
-                        .border_color(rgb(0xebe9f0))
-                        .child(d.review.clone().unwrap_or_else(|| {
-                            "Nota temporal  ·  Escribe al final del texto".into()
-                        })),
-                )
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(|view, _, _, cx| {
-                        view.context = true;
-                        cx.notify()
-                    }),
-                );
+        let mut page = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .bg(rgb(0xfffeff))
+            .rounded_br(px(18.))
+            .when(!d.sidebar, |e| e.rounded_bl(px(18.)))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .id("editor")
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .px(px(40.))
+                    .py(px(33.))
+                    .child(
+                        strong()
+                            .text_size(px(30.))
+                            .mb(px(21.))
+                            .child(note.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .when(d.selected, |el| el.bg(rgb(0xc9dcff)))
+                            .line_height(px(26.))
+                            .text_size(px(18.))
+                            .child(format!("{}{}", note.body, if d.active { "│" } else { "" })),
+                    ),
+            )
+            .child(
+                row()
+                    .mx(px(36.))
+                    .h(px(48.))
+                    .text_size(px(14.))
+                    .text_color(rgb(MUTED))
+                    .border_t_1()
+                    .border_color(rgb(0xebe9f0))
+                    .child(
+                        d.review
+                            .clone()
+                            .unwrap_or_else(|| ui().footer.as_str().into()),
+                    ),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|view, _, _, cx| {
+                    view.context = true;
+                    cx.notify()
+                }),
+            );
         if self.context {
             page = page.child(
                 div()
@@ -792,13 +852,13 @@ impl Render for Notes {
                     .p(px(6.))
                     .shadow_lg()
                     .child(
-                        s.button("Leer", Action::Read)
+                        s.button(ui().read.as_str(), Action::Read)
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(|view, _, _, cx| {
                                 view.context = false;
                                 cx.notify()
                             }))
-                            .child("Tiempo de lectura"),
+                            .child(ui().reading.as_str()),
                     ),
             );
         }
@@ -829,13 +889,7 @@ impl Render for Notes {
                     .flex_1()
                     .min_h_0()
                     .when(d.sidebar, |r| {
-                        r.child(
-                            div()
-                                .id("lista")
-                                .h_full()
-                                .overflow_y_scroll()
-                                .child(sidebar),
-                        )
+                        r.child(div().id("list").h_full().overflow_y_scroll().child(sidebar))
                     })
                     .child(page),
             )

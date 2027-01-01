@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 if [ "$(id -u)" = 0 ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    echo "Se necesita una consola local sin escritorio anfitrión y sin root." >&2
+    echo "Use a local console without a host desktop as a regular user." >&2
     exit 1
 fi
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
@@ -22,7 +22,6 @@ export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Luma WGPU_BACKEND=vulkan
 if [ "${LUMA_PRIVATE_BUS:-0}" = 1 ]; then
     dbus-update-activation-environment XDG_RUNTIME_DIR WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
 fi
-export LUMA_WALLPAPER="$rt/wall.png"
 cleanup() {
     trap - EXIT INT TERM HUP
     if [ -n "${shellpid:-}" ]; then kill "$shellpid" 2>/dev/null || :; fi
@@ -33,16 +32,8 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
-GIO_USE_VFS=local rsvg-convert -w 1920 -h 1080 ../extensions/wallpaper.svg -o "$LUMA_WALLPAPER"
-# Use the native texture when the local image converter is already available.
-# Keep the GPUI path for machines without this utility.
-unset LUMA_BACKGROUND_RGBA
-if [ "${LUMA_WALLPAPER_MODE:-auto}" != gpui ] && command -v magick >/dev/null &&
-   magick "$LUMA_WALLPAPER" -depth 8 "rgba:$rt/wall.rgba" &&
-   [ "$(wc -c <"$rt/wall.rgba")" -eq 8294400 ]; then
-    export LUMA_BACKGROUND_RGBA="$rt/wall.rgba"
-    unset LUMA_WALLPAPER
-fi
+. ./wallpaper.sh
+luma_prepare_wallpaper "$rt" "$LUMA_MODE"
 echo "Runtime $rt"
 target/release/luma-compositor & server=$!
 for ((i=0; i<200; i++)); do

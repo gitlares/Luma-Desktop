@@ -70,16 +70,16 @@ class Desktop:
         lights = box(gap=8)
         lights.set_valign(CENTER)
         for color, icon, tip, action in [
-            ("red", "×", "Cerrar ventana (⌘W)", self.close),
-            ("yellow", "−", "Minimizar (⌘M)", self.minimize),
-            ("green", "⤢", "Pantalla completa (⌃⌘F)", self.zoom),
+            ("red", "×", "Close Window (⌘W)", self.close),
+            ("yellow", "−", "Minimize (⌘M)", self.minimize),
+            ("green", "⤢", "Full Screen (⌃⌘F)", self.zoom),
         ]:
             light = button(icon, action, tip)
             light.add_css_class("light")
             light.add_css_class(color)
             lights.append(light)
         head.set_start_widget(lights)
-        head.set_center_widget(label("Mi primera nota", "title"))
+        head.set_center_widget(label("My First Note", "title"))
         self.tools = box()
         head.set_end_widget(self.tools)
         self.edit = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=44,
@@ -87,53 +87,53 @@ class Desktop:
                                  pixels_below_lines=7)
         self.buf = self.edit.get_buffer()
         self.buf.set_enable_undo(True)
-        hint = ("Abre Visualización o haz clic derecho para calcular el tiempo de lectura. "
-                "El reloj de la barra funciona por separado.") if not safe else (
-                "Modo seguro. Puedes editar la nota sin cargar las extensiones.")
-        self.buf.set_text("Un escritorio a tu manera\n\n"
-                          "Esta nota vive en la memoria de Luma. Puedes editarla y probar los atajos.\n\n"
+        hint = ("Open View or right-click to estimate reading time. "
+                "The menu bar clock runs independently.") if not safe else (
+                "Safe mode. You can edit this note without loading extensions.")
+        self.buf.set_text("A desktop of your own\n\n"
+                          "Luma keeps this note in memory. Try editing it with keyboard shortcuts.\n\n"
                           + hint)
         title = self.buf.create_tag("title", weight=Pango.Weight.BOLD, size_points=23)
-        self.buf.apply_tag(title, self.buf.get_start_iter(), self.buf.get_iter_at_offset(len("Un escritorio a tu manera")))
+        self.buf.apply_tag(title, self.buf.get_start_iter(), self.buf.get_iter_at_offset(len("A desktop of your own")))
         self.buf.place_cursor(self.buf.get_end_iter())
         scroll = Gtk.ScrolledWindow(vexpand=True, child=self.edit)
         self.frame.append(scroll)
-        self.status = label("Nota temporal · Se descarta al salir", "foot")
+        self.status = label("Temporary note · Discarded on exit", "foot")
         self.status.set_xalign(0)
         self.status.set_ellipsize(Pango.EllipsizeMode.END)
         self.frame.append(self.status)
-        self.buf.connect("changed", lambda *_: self.status.set_text("Nota temporal · Se descarta al salir"))
+        self.buf.connect("changed", lambda *_: self.status.set_text("Temporary note · Discarded on exit"))
         self.context = Gio.Menu()
         self.edit.set_extra_menu(self.context)
         self.dock = box("dock", gap=9)
         self.dock.set_halign(CENTER)
         layout.append(self.dock)
-        note = button("", self.restore, "Notas", "format-justify-left-symbolic")
+        note = button("", self.restore, "Notes", "format-justify-left-symbolic")
         note.add_css_class("note")
         self.dock.append(note)
         self.note_icon = note
         self.plugins = self.menu(bar, "Luma")
-        self.item(self.plugins, "Salir de la demo", app.quit, "⌘Q")
+        self.item(self.plugins, "Quit Demo", app.quit, "⌘Q")
         self.menus = box()
         bar.append(self.menus)
-        self.item(self.menu(self.menus, "Notas"), "Salir de Notas", app.quit, "⌘Q")
-        self.item(self.menu(self.menus, "Archivo"), "Cerrar ventana", self.close, "⌘W")
-        edit = self.menu(self.menus, "Edición")
+        self.item(self.menu(self.menus, "Notes"), "Quit Notes", app.quit, "⌘Q")
+        self.item(self.menu(self.menus, "File"), "Close Window", self.close, "⌘W")
+        edit = self.menu(self.menus, "Edit")
         self.edit_actions = {
-            "z": ("Deshacer", self.undo), "x": ("Cortar", lambda: self.edit.emit("cut-clipboard")),
-            "c": ("Copiar", lambda: self.edit.emit("copy-clipboard")),
-            "v": ("Pegar", lambda: self.edit.emit("paste-clipboard")),
-            "a": ("Seleccionar todo", lambda: self.buf.select_range(*self.buf.get_bounds())),
+            "z": ("Undo", self.undo), "x": ("Cut", lambda: self.edit.emit("cut-clipboard")),
+            "c": ("Copy", lambda: self.edit.emit("copy-clipboard")),
+            "v": ("Paste", lambda: self.edit.emit("paste-clipboard")),
+            "a": ("Select All", lambda: self.buf.select_range(*self.buf.get_bounds())),
         }
         for key, (name, fn) in self.edit_actions.items():
             self.item(edit, name, fn, "⌘" + key.upper())
-        self.view = self.menu(self.menus, "Visualización")
-        self.item(self.view, "Alternar pantalla completa", self.zoom, "⌃⌘F")
-        win = self.menu(self.menus, "Ventana")
-        self.item(win, "Minimizar", self.minimize, "⌘M")
-        self.help = self.menu(self.menus, "Ayuda")
-        self.help.append(label("  Alt izquierdo = ⌘ en esta prueba  "))
-        self.help.append(label("  Cierra la demo con Alt + Q  "))
+        self.view = self.menu(self.menus, "View")
+        self.item(self.view, "Toggle Full Screen", self.zoom, "⌃⌘F")
+        win = self.menu(self.menus, "Window")
+        self.item(win, "Minimize", self.minimize, "⌘M")
+        self.help = self.menu(self.menus, "Help")
+        self.help.append(label("  Left Alt = ⌘ in this demo  "))
+        self.help.append(label("  Quit the demo with Alt + Q  "))
         spacer = box()
         spacer.set_hexpand(True)
         bar.append(spacer)
@@ -144,17 +144,17 @@ class Desktop:
         self.clock = label("")
         bar.append(self.clock)
         self.plugins.append(Gtk.Separator())
-        self.plugins.append(label("Extensiones", "tag"))
+        self.plugins.append(label("Extensions", "tag"))
         if safe:
-            self.notice.set_text("Modo seguro")
-            self.plugins.append(label("Desactivadas en modo seguro"))
+            self.notice.set_text("Safe mode")
+            self.plugins.append(label("Disabled in safe mode"))
         else:
             for key in GRANTS:
                 self.enable(key)
                 if key in self.active:
                     self.plugins.append(label(self.active[key].name))
-            self.item(self.plugins, "Simular fallo del reloj", self.crash)
-            self.item(self.plugins, "Reactivar extensiones", self.retry)
+            self.item(self.plugins, "Simulate Clock Failure", self.crash)
+            self.item(self.plugins, "Restart Extensions", self.retry)
             self.tick()
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -170,7 +170,7 @@ class Desktop:
         popover.set_child(content)
         widget = Gtk.MenuButton(popover=popover)
         widget.set_child(label(name))
-        if name in ("Luma", "Notas"):
+        if name in ("Luma", "Notes"):
             widget.add_css_class("brand")
         parent.append(widget)
         return content
@@ -196,7 +196,7 @@ class Desktop:
         try:
             ext = load(key)
         except (ValueError, KeyError, TypeError, OSError):
-            self.notice.set_text(f"  {key} inactivo  ")
+            self.notice.set_text(f"  {key} unavailable  ")
             return
         self.active[key] = ext
         widgets = self.controls[key] = []
@@ -223,7 +223,7 @@ class Desktop:
             self.context.remove_all()
         if "status" in ext.surfaces:
             self.clock.set_text("")
-        self.notice.set_text(f"  {ext.name} inactivo  ")
+        self.notice.set_text(f"  {ext.name} unavailable  ")
 
     def retry(self):
         self.notice.set_text("")
@@ -261,7 +261,7 @@ class Desktop:
         elif "status" in self.active[key].surfaces:
             self.clock.set_text("  " + task.result())
         elif self.frame.get_visible() and value == len(self.buf.get_text(*self.buf.get_bounds(), True).split()):
-            self.status.set_text(f"{value} palabras  ·  Lectura estimada: {task.result()}")
+            self.status.set_text(f"{value} words  ·  Reading time: {task.result()}")
         return False
 
     def undo(self):
@@ -280,15 +280,15 @@ class Desktop:
     def minimize(self):
         self.full = False
         self.resize()
-        self.note_icon.set_tooltip_text("Restaurar nota minimizada")
+        self.note_icon.set_tooltip_text("Restore minimized note")
         self.frame.set_visible(False)
         self.menus.set_visible(False)
         self.dock.get_first_child().grab_focus()
 
     def close(self):
         self.minimize()
-        self.note_icon.set_tooltip_text("Reabrir nota")
-        self.message.set_text("Nota cerrada · Reabrir desde el Dock    ")
+        self.note_icon.set_tooltip_text("Reopen note")
+        self.message.set_text("Note closed · Reopen from the Dock    ")
 
     def restore(self):
         self.frame.set_visible(True)

@@ -13,9 +13,10 @@ mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
 if [ -n "${LUMA_FONT_DIR:-}" ]; then
     ln -s "$(realpath "$LUMA_FONT_DIR")" "$XDG_DATA_HOME/fonts"
 fi
-unset DISPLAY SWAYSOCK
-export LUMA_WALLPAPER="$run/wall.png" WGPU_BACKEND=vulkan
-rsvg-convert -w 1920 -h 1200 ../extensions/wallpaper.svg -o "$LUMA_WALLPAPER"
+unset DISPLAY SWAYSOCK LUMA_DIRECT WAYLAND_SOCKET
+export WGPU_BACKEND=vulkan
+. ./wallpaper.sh
+luma_prepare_wallpaper "$run" "${LUMA_MODE:-1280x800}"
 echo "Runtime $run"
 export COMP="$base/target/release/luma-compositor" SHELL_BIN="$base/../gpui/target/release/luma-gpui"
 exec dbus-run-session -- sh -eu -c '

@@ -1,7 +1,7 @@
 # Run only on the isolated lab socket. The motion test changes the Notes window position.
-import socket,struct,time,json,math,os
+import socket,struct,time,json,math,os,sys
 if not (os.environ.get('SWAYSOCK','').startswith('/tmp/tmp.') or '/.live/check/seat/' in os.environ.get('SWAYSOCK','')):
-    sys.exit('Usa el socket de la sesión de pruebas aislada')
+    sys.exit('Use the isolated lab session socket')
 s=socket.socket(socket.AF_UNIX)
 s.connect(os.environ['SWAYSOCK'])
 def command(cmd):

@@ -22,6 +22,11 @@ def screen(name):
         with open(name+'.rgba','xb') as f:
             f.write(pixels)
     return pixels
+if sys.argv[1:] == ["--capture"]:
+    sys.stdout.buffer.write(screen('capture'))
+    s.close()
+    sys.exit(0)
+
 def chord(*keys):
     for down in (1,0):
         for key in (keys if down else reversed(keys)):
