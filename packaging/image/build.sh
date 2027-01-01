@@ -54,6 +54,11 @@ chr locale-gen; chr update-locale LANG="$locale"
 sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"${LUMA_KEYBOARD_LAYOUT:-us}\"/" "$root/etc/default/keyboard"
 # Luma Installer runs the same program with the session environment it needs.
 rm -f "$root/usr/share/applications/calamares.desktop"
+# gio launch can quit before a slow machine starts a D-Bus service, which then opens no
+# window. Without this key it runs the command itself.
+mkdir -p "$root/usr/local/share/applications"
+sed '/^DBusActivatable=/d' "$root/usr/share/applications/org.gnome.Ptyxis.desktop" \
+    > "$root/usr/local/share/applications/org.gnome.Ptyxis.desktop"
 echo luma > "$root/etc/hostname"
 mkdir -p "$root/etc/netplan"
 printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > "$root/etc/netplan/01-network-manager.yaml"

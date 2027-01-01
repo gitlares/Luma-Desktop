@@ -32,6 +32,7 @@ parser.add_argument("--size", default="1280x800")
 parser.add_argument("--memory", default="3G")
 parser.add_argument("--out", default="/shots")
 parser.add_argument("--debug", action="store_true")
+parser.add_argument("--append", default="", help="extra kernel options for --debug")
 parser.add_argument("--writable", action="store_true", help="let the guest write to the image")
 parser.add_argument("--qemu", default="", help="extra QEMU arguments, separated by spaces")
 parser.add_argument("--keep", action="store_true")
@@ -59,7 +60,7 @@ if args.debug:
     subprocess.run(["xorriso", "-osirrox", "on", "-indev", args.kernel_from or args.iso, "-extract", "/casper/vmlinuz", "/tmp/vmlinuz",
                     "-extract", "/casper/initrd", "/tmp/initrd"], check=True, stderr=subprocess.DEVNULL)
     command += ["-kernel", "/tmp/vmlinuz", "-initrd", "/tmp/initrd", "-append",
-                "boot=casper ignore_uuid console=tty0 console=ttyS0 systemd.debug_shell=ttyS0 systemd.mask=serial-getty@ttyS0.service"]
+                "boot=casper ignore_uuid console=tty0 console=ttyS0 systemd.debug_shell=ttyS0 systemd.mask=serial-getty@ttyS0.service " + args.append]
 if args.disk:
     command += ["-drive", f"if=virtio,format=qcow2,file={args.disk}"]
 vm = subprocess.Popen(command + args.qemu.split())
