@@ -124,3 +124,7 @@ Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes after
 ## 2027-01-01 · Recovery
 
 Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes reopened after a forced compositor failure](2027-01-01-recovery/notes-after-compositor-failure.png), with one character typed afterwards. The Firefox captures show account paths and web suggestions, so they remain private. No capture was taken of the dialog tests, which use plain test surfaces.
+
+## 2027-01-01 · Menu bar and About
+
+Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note, English. [Before, a67cbea](2027-01-01-menubar/base1-desktop.png), [after](2027-01-01-menubar/new1-desktop.png), [Luma menu](2027-01-01-menubar/new1-menu.png) and [About](2027-01-01-menubar/new1-about.png). Comparisons that use Apple wallpapers stay private. See the [log entry](../development-log.md#january-1-2027--a-menu-bar-that-follows-macos-and-about).

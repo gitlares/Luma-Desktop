@@ -265,3 +265,31 @@ The live image was tried on a MacBook with an HDMI monitor attached. The keyboar
 
 - The session never read the system keyboard layout, so libxkbcommon used US. The [launcher](../experiments/compositor/keyboard.sh) now passes it on, and an unavailable layout no longer prevents the session from starting. The [keyboard probe](../experiments/compositor/probe-keyboard.py) reads the keymap that a client receives. Typing on a physical keyboard has not been tested.
 - The compositor drives one output and prefers the built-in panel. The HDMI monitor stays unused until multiple outputs are supported.
+
+## January 1, 2027 · A menu bar that follows macOS, and About
+
+The bar was measured against macOS 27.3.1 on a 3456 × 2234 notched display: 33 points high, 13-point titles, 24-point menu rows and 11-point separators. Luma now uses 32 logical pixels, the same row metrics and a transparent background. Its text turns dark or light from three sampled rows of the wallpaper. The dedicated glass layer behind the bar was removed, so the compositor draws one lens less. Menus open on press, switch while sliding and choose on release. Each app in front gets its own menus with working Hide, Quit, Close, Minimize and full-screen commands. Known gaps are arrow keys inside menus, a Control Center, translucent menus and menus exported by other toolkits.
+
+The first menu adds About, System Settings, Sleep, Restart, Shut Down and Log Out. [About](../experiments/compositor/README.md#interaction-and-settings) names Intel Macs from a table of 99 identifiers compiled from Apple's support pages. It was checked in a virtual session with the firmware fields of a MacBookPro12,1 mounted over the real ones, not on a Mac. Wi-Fi, sound and battery are read by the panel in Rust. The clock no longer goes through the WebAssembly example, which started a process every minute to format the time. The simulated clock failure and its menu entries were removed with it. The reading time extension is unchanged.
+
+The checks found four faults, now fixed.
+
+- Cut from the Edit menu removed the text without reaching the clipboard when Notes had not received a press yet, because a Wayland selection needs the serial of one. The compositor now types the real shortcut into the focused window.
+- The Sound item never appeared on the physical display. The private runtime directory hid the PipeWire socket. The launcher now points PipeWire and PulseAudio clients to the user's directory.
+- Alerts replaced the name of the app in front with their own.
+- Abbreviated months were capitalized in Spanish.
+
+The physical comparison ran on Magnolia's HDMI output at 1920 × 1080, 75 Hz and 1× with English labels. The baseline is main a67cbea. Both sides used monitor builds with `notifications`, alternated twice in fresh sessions. Each desktop and Notes sample lasted 10 seconds, the menu and About samples 5. PSS and graphics memory cover the compositor, the panel and, where open, Notes and About. They exclude helper processes.
+
+| Scene | PSS before, MiB | PSS after, MiB | Graphics memory before, MiB | After, MiB |
+|---|---:|---:|---:|---:|
+| Desktop | 137.7, 136.1 | 134.3, 136.5 | 107.2 | 105.2 |
+| Notes | 164.5, 164.5 | 164.7, 164.7 | 143.2 | 141.2 |
+| Notes with a menu open | | 165.2, 165.1 | | 156.2 |
+| Notes and About | | 185.0, 185.3 | | 163.6 |
+
+Resident memory is unchanged within the spread of the runs. Graphics memory drops by 2 MiB without the bar lens. Away from a minute change the compositor presented no frames and used no measurable CPU, and the panel used about 0.1 ms per second, the same before and after. An open menu adds about 15 MiB of graphics memory while it is visible because the panel surface grows. About returns its memory when closed. The unstripped panel binary grew from 49,356,456 to 50,465,992 bytes. No dependency was added. An earlier run compared the new panel with itself through a stale build and was discarded.
+
+Captures: [before](screenshots/2027-01-01-menubar/base1-desktop.png), [after](screenshots/2027-01-01-menubar/new1-desktop.png), [menu](screenshots/2027-01-01-menubar/new1-menu.png) and [About](screenshots/2027-01-01-menubar/new1-about.png).
+
+Joining a network, turning Wi-Fi off, sleep, restart and shutdown have not been exercised on hardware. Neither has the battery item, since Magnolia has no battery.
