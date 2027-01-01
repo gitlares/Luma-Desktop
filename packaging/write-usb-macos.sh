@@ -22,7 +22,9 @@ target=$(diskutil info -plist "${disk}s2" | plutil -extract MountPoint raw -o - 
 export COPYFILE_DISABLE=1
 mdutil -i off "$target" >/dev/null 2>&1 || :
 # macOS does not mount hybrid images, but its tar reads them.
-time tar -xf "$image" -C "$target" --no-same-owner --no-same-permissions
+tar -xf "$image" -C "$target" --exclude casper/filesystem.squashfs --no-same-owner --no-same-permissions
+# tar writes 10 KB at a time, which cheap drives slow down to under 1 MB/s.
+time tar -xOf "$image" casper/filesystem.squashfs | dd of="$target/casper/filesystem.squashfs" obs=4m
 sync
 diskutil unmount "${disk}s2"
 diskutil mount "${disk}s2"
