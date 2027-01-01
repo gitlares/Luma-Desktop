@@ -27,8 +27,16 @@ fn over(bg: vec3f, word: u32, pitch: i32, opaque: i32) -> vec3f {
     return select(c.rgb, c.bgr, pitch < 0) + (1.0 - c.a) * bg;
 }
 fn behind(p: vec2i) -> vec3f {
-    var bg = unpack4x8unorm(sky[p.y * scene.screen.x + p.x]).rgb;
     let r = scene.notes;
+    var word = 0u;
+    if (inside(p,r)) {
+        word = notes[index(p,r,scene.stride.z)];
+        // The wallpaper and shadow have zero weight below opaque pixels.
+        if ((word >> 24u) == 255u || (scene.screen.w & 16) != 0) {
+            return over(vec3f(0),word,scene.stride.z,16);
+        }
+    }
+    var bg = unpack4x8unorm(sky[p.y * scene.screen.x + p.x]).rgb;
     if (r.z == 0) { return bg; }
     if ((scene.screen.w & 2) != 0 && inside(p, r + vec4i(-40, -40, 80, 80))) {
         let halfsize = vec2f(r.zw) * 0.5;
@@ -43,7 +51,7 @@ fn behind(p: vec2i) -> vec3f {
         }
     }
     if (inside(p,r)) {
-        bg = over(bg,notes[index(p,r,scene.stride.z)],scene.stride.z,16);
+        bg = over(bg,word,scene.stride.z,16);
     }
     return bg;
 }

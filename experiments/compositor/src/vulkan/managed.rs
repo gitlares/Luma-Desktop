@@ -42,6 +42,8 @@ impl Engine {
         let adapter = complete(instance.request_adapter(&Default::default()))?;
         let (device, queue) = complete(adapter.request_device(&wgpu::DeviceDescriptor {
             required_features: wgpu::Features::IMMEDIATES,
+            // Match GPUI. A desktop does not need the default 128 MiB starting block.
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
             required_limits: wgpu::Limits {
                 max_immediate_size: BYTES,
                 ..Default::default()

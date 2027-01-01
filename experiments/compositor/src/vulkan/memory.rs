@@ -85,12 +85,21 @@ impl Allocation {
                 import = import.handle_type(kind).fd(raw);
                 alloc = alloc.push_next(&mut import);
             }
+            // Static sources are sampled repeatedly. Prefer CPU-visible VRAM
+            // over reading the wallpaper across PCIe on every damaged tile.
+            // Imported buffers must keep their advertised memory types.
             let index = (0..gpu.memory.memory_type_count)
-                .find(|&i| {
+                .filter(|&i| {
                     mask & (1 << i) != 0
                         && gpu.memory.memory_types[i as usize]
                             .property_flags
                             .contains(flags)
+                })
+                .min_by_key(|&i| {
+                    fd.is_none()
+                        && !gpu.memory.memory_types[i as usize]
+                            .property_flags
+                            .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
                 })
                 .ok_or("No compatible memory type")?;
             item.memory = d.allocate_memory(&alloc.memory_type_index(index), None)?;

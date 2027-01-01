@@ -31,19 +31,21 @@ pub fn nodes(direct: bool, path: Option<PathBuf>) -> Result<(PathBuf, Result<Pat
         .ok_or("missing DRM card")?;
     Ok((render, Ok(PathBuf::from("/dev/dri").join(card))))
 }
+const FORMATS: [Fourcc; 4] = [
+    Fourcc::Argb8888,
+    Fourcc::Abgr8888,
+    Fourcc::Xrgb8888,
+    Fourcc::Xbgr8888,
+];
+
 pub fn formats() -> FormatSet {
-    [
-        Fourcc::Argb8888,
-        Fourcc::Abgr8888,
-        Fourcc::Xrgb8888,
-        Fourcc::Xbgr8888,
-    ]
-    .into_iter()
-    .map(|code| Format {
-        code,
-        modifier: Modifier::Linear,
-    })
-    .collect()
+    FORMATS
+        .into_iter()
+        .map(|code| Format {
+            code,
+            modifier: Modifier::Linear,
+        })
+        .collect()
 }
 pub fn supported(buf: &Dmabuf) -> bool {
     buf.num_planes() == 1
@@ -57,7 +59,8 @@ pub fn supported(buf: &Dmabuf) -> bool {
             .strides()
             .next()
             .is_some_and(|n| n % 4 == 0 && n >= 4 * buf.width() && n <= 65536)
-        && formats().contains(&buf.format())
+        && buf.format().modifier == Modifier::Linear
+        && FORMATS.contains(&buf.format().code)
 }
 
 type Rect = [i32; 4];
