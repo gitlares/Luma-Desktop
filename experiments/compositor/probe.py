@@ -143,7 +143,7 @@ if sys.argv[1:] == ["--applications"]:
     assert first_row("first-app")==grid
     chord(0xff1b)
     assert first_row("back-home")==home
-    cmd={"mac":0xffeb,"pc":0xffe9}[os.environ.get("LUMA_KEYBOARD","mac")]
+    cmd=0xffeb
     chord(cmd,0xffe1,ord("a"))
     time.sleep(1)
     assert first_row("keyboard-apps")==grid
@@ -220,7 +220,7 @@ if sys.argv[1:] == ["--running"]:
     assert not pins.read_text()
     pin()
     assert pins.read_text() == "org.gnome.TextEditor"
-    chord(0xffe9,ord("w"))
+    chord(0xffeb,ord("w"))
     assert header("closed") == minimized
     print("External pin, focus, minimize, restore, unpin and close verified")
     s.close()
@@ -235,7 +235,7 @@ if sys.argv[1:] == ["--drag"]:
     move(950,620)
     original=sample("before-move",755,335)
     for down in (1,0):
-        for key in ((0xffe3,0xffe9) if down else (0xffe9,0xffe3)):
+        for key in ((0xffe3,0xffeb) if down else (0xffeb,0xffe3)):
             s.sendall(struct.pack("!BBHI",4,down,0,key))
         if down:
             for i in range(11):
@@ -271,7 +271,7 @@ if sys.argv[1:] == ["--launcher"]:
         for c in text:
             chord(ord(c))
 
-    cmd = {"mac": 0xffeb, "pc": 0xffe9}[os.environ.get("LUMA_KEYBOARD", "mac")]
+    cmd = 0xffeb
     initial = body("notes")
     click(861,1025)
     time.sleep(1.5)
@@ -353,7 +353,7 @@ if sys.argv[1:] == ["--window-controls"]:
     assert page("sidebar") == before
     click(588, 289)
     assert page("minimized") != before
-    cmd = {"mac": 0xffeb, "pc": 0xffe9}[os.environ.get("LUMA_KEYBOARD", "mac")]
+    cmd = 0xffeb
     chord(cmd, 0xff09)
     assert page("restored") == before
     click(611, 289)
@@ -503,7 +503,7 @@ if sys.argv[1:] == ["--workspaces"]:
     def center(name):
         return screen(name)[120*w*4:-120*w*4:16]
     ctrl,left,right,shift=0xffe3,0xff51,0xff53,0xffe1
-    chord(0xffe9,ord('n'))
+    chord(0xffeb,ord('n'))
     chord(ord('z'))
     original=center('edited')
     chord(ctrl,right)
@@ -525,7 +525,7 @@ if sys.argv[1:] == ["--workspaces"]:
     print("Desktop switching, movement and window contents verified")
     s.close()
     sys.exit(0)
-cmd={'mac':0xffeb,'pc':0xffe9}[sys.argv[1]]
+cmd=0xffeb
 start=screen('start')
 chord(cmd,ord('m'))
 hidden=screen('hidden')

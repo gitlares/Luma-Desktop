@@ -15,7 +15,7 @@ cleanup() {
     for p in "$panel" "$notes" "$server"; do
         if [[ -n "$p" ]]; then wait "$p" 2>/dev/null || :; fi
     done
-    rm -f "$rt"/{wall.png,wall.rgba,wayland-luma,wayland-luma.lock,luma-control,luma-panel,luma-notes,luma-settings,start-notes}
+    rm -f "$rt"/{wall.png,wall.rgba,wayland-luma,wayland-luma.lock,luma-control,lab-input,luma-panel,luma-notes,luma-settings,start-notes}
     rm -f "$rt"/{wall-active,wall-active.tmp,wall-reply,preview-*.png,next-*.rgba}
     rmdir "$rt" 2>/dev/null || :
 }

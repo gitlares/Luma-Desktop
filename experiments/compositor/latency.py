@@ -68,7 +68,7 @@ def measure(profile):
                                     dict(env, WAYLAND_DEBUG="client"), stderr=subprocess.PIPE))
         receive(client.stderr, lambda l: b"wl_keyboard" in l and b".enter(" in l)
         time.sleep(.2)
-        for scenario, modifier in (("plain", None), ("command", 64 if profile == "pc" else 133),
+        for scenario, modifier in (("plain", None), ("command", 133),
                                    ("control", 37)):
             def send(code, state):
                 packet = f"key {code} {state}".encode()

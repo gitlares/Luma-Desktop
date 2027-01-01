@@ -84,6 +84,7 @@ pub struct Monitor {
     submitted: Instant,
     pending: bool,
     point: (f64, f64),
+    remote: Option<super::remote::Controller>,
     #[cfg(not(feature = "vulkan-lab"))]
     pub cursor: MemoryRenderBuffer,
 }
@@ -328,20 +329,29 @@ impl Monitor {
             trace: std::env::var_os("LUMA_TIMING").is_some(),
             submitted: Instant::now(),
             pending: false,
+            remote: if std::env::var("LUMA_LAB_INPUT").as_deref() == Ok("1") {
+                let dir = std::path::PathBuf::from(
+                    std::env::var_os("XDG_RUNTIME_DIR").ok_or("Missing runtime")?,
+                );
+                Some(super::remote::Controller::listen(&dir)?)
+            } else {
+                None
+            },
             point: (size.0 as f64 / 2., size.1 as f64 / 2.),
             #[cfg(not(feature = "vulkan-lab"))]
             cursor: arrow(),
         })
     }
-    pub fn fds(&mut self) -> Result<[i32; 3]> {
+    pub fn fds(&mut self) -> Result<[i32; 4]> {
         Ok([
             self.seat.borrow_mut().get_fd()?.as_raw_fd(),
             self.input.as_fd().as_raw_fd(),
             self.card.as_fd().as_raw_fd(),
+            self.remote.as_ref().map_or(-1, |r| r.fd()),
         ])
     }
     pub fn dispatch(&mut self, poll: &[libc::pollfd], app: &mut App, time: u32) -> Result<bool> {
-        if poll
+        if poll[..3]
             .iter()
             .any(|p| p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0)
         {
@@ -352,6 +362,11 @@ impl Monitor {
         }
         if !self.enabled.get() {
             return Ok(false);
+        }
+        if poll[3].revents != 0
+            && let Some(r) = self.remote.as_mut()
+        {
+            r.dispatch(app, &mut self.point, self.mode.size(), time);
         }
         if poll[2].revents != 0 {
             for event in self.card.receive_events()? {

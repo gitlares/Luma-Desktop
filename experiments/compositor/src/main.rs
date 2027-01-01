@@ -91,6 +91,8 @@ mod mode;
 mod monitor;
 #[cfg(not(feature = "vulkan-lab"))]
 mod preview;
+#[cfg(feature = "monitor")]
+mod remote;
 #[path = "../../surfaces.rs"]
 mod surfaces;
 #[cfg(feature = "vulkan-lab")]
@@ -541,7 +543,7 @@ fn main() -> Result<()> {
     let mut seat_state = SeatState::new();
     let mut seat = seat_state.new_wl_seat(&dh, "Luma");
     let options = match std::env::var("LUMA_KEYBOARD").as_deref() {
-        Ok("pc") => Some("altwin:swap_lalt_lwin".to_string()),
+        Ok("pc") => None,
         Ok("mac") | Err(_) => None,
         _ => return Err("unknown keyboard profile".into()),
     };
@@ -694,7 +696,7 @@ fn main() -> Result<()> {
     #[cfg(not(feature = "vulkan-lab"))]
     let mut preview = preview::Preview::new(&runtime, width, height)?;
     loop {
-        let (devices, ready) = ([-1; 3], true);
+        let (devices, ready) = ([-1; 4], true);
         #[cfg(feature = "monitor")]
         let (devices, ready) = match monitor.as_mut() {
             Some(m) => (m.fds()?, m.ready()),
@@ -707,6 +709,7 @@ fn main() -> Result<()> {
             devices[0],
             devices[1],
             devices[2],
+            devices[3],
         ]
         .map(|fd| libc::pollfd {
             fd,
