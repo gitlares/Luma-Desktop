@@ -7,4 +7,9 @@ unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 if [ -z "${LUMA_KEYBOARD:-}" ] && grep -qs '^Apple' /sys/class/dmi/id/sys_vendor; then
     export LUMA_KEYBOARD=mac
 fi
+# Keep the last two logs, for failures that leave only a black screen behind.
+log=${XDG_STATE_HOME:-$HOME/.local/state}/luma
+mkdir -p "$log"
+if [ -f "$log/session.log" ]; then mv -f "$log/session.log" "$log/session.old.log"; fi
+exec >"$log/session.log" 2>&1
 exec /usr/lib/luma/experiments/compositor/standalone.sh "$@"

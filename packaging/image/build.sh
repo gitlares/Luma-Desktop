@@ -80,8 +80,8 @@ menuentry "Luma" {
     linux /casper/vmlinuz boot=casper ignore_uuid quiet ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
-menuentry "Luma (basic graphics)" {
-    linux /casper/vmlinuz boot=casper ignore_uuid nomodeset ---
+menuentry "Terminal only" {
+    linux /casper/vmlinuz boot=casper ignore_uuid systemd.unit=multi-user.target ---
     initrd /casper/initrd
 }
 EOF

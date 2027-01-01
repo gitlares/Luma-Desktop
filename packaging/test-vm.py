@@ -5,7 +5,8 @@ Steps, separated by spaces: a number waits that many seconds, shot=NAME saves th
 screen, key=ctrl-alt-f2 presses keys together, type=TEXT types (use _ for space),
 click=X,Y uses image coordinates.
 --debug adds kernel messages and a root shell on the serial port, then run=COMMAND
-executes there. The output is in serial.log.
+executes there. The output is in serial.log. --keep runs steps added later, one per
+line, to steps.txt in the output folder until it receives quit.
 """
 import argparse
 import json
@@ -30,6 +31,7 @@ parser.add_argument("--size", default="1280x800")
 parser.add_argument("--memory", default="3G")
 parser.add_argument("--out", default="/shots")
 parser.add_argument("--debug", action="store_true")
+parser.add_argument("--keep", action="store_true")
 parser.add_argument("steps", nargs="*")
 args = parser.parse_args()
 width, height = map(int, args.size.split("x"))
@@ -88,7 +90,24 @@ serial.connect("/tmp/serial")
 threading.Thread(target=lambda: [None for _ in iter(lambda: serial.recv(4096), b"")], daemon=True).start()
 call("qmp_capabilities")
 start = time.monotonic()
-for step in args.steps:
+
+
+def steps():
+    yield from args.steps
+    if args.keep:
+        (out / "steps.txt").touch()
+        with (out / "steps.txt").open() as queue:
+            while vm.poll() is None:
+                line = queue.readline().rstrip("\n")
+                if line == "quit":
+                    return
+                if line:
+                    yield line
+                else:
+                    time.sleep(0.3)
+
+
+for step in steps():
     action, _, value = step.partition("=")
     if not value:
         time.sleep(float(action))
