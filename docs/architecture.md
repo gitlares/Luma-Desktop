@@ -2,7 +2,7 @@
 
 The [Rust compositor](../experiments/compositor/src/main.rs) uses Smithay 0.7.1, EGL and OpenGL ES. The [GPUI shell](../experiments/gpui/src/main.rs) uses wgpu with Vulkan/RADV on Magnolia. Wayland connects clients to the compositor. On the physical backend DRM/KMS and GBM drive the output. Mixing APIs does not establish how many buffers are copied. Trace imports, synchronization and memory before proposing a renderer change.
 
-The GPUI process currently contains Notes, the panel and the Dock. The physical launcher exits when either the shell or the compositor exits. A failed clock extension and a failed shell are distinct cases. Only the first has an isolated demonstration. XDG popup grab handling is incomplete. Test nested submenus, outside clicks, client exit and Escape before relying on external menus.
+The [physical launcher](../experiments/compositor/session.sh) supervises the compositor, the panel with its Dock and a separate Notes owner. A one-shot reader can defer Notes until the first launch. Settings runs in its own GPUI process. A bounded panel restart keeps client windows alive. Compositor loss still ends the session. XDG popup grab handling is incomplete. Test nested submenus, outside clicks, client exit and Escape before relying on external menus.
 
 ## Decision records
 
@@ -17,6 +17,16 @@ The GPUI process currently contains Notes, the panel and the Dock. The physical 
 ### ADR 003 · Contextual translation
 
 **Proposed.** Preserve client input by default. A global modifier swap breaks terminal control sequences and a late modifier substitution can leave mismatched press and release events. Consider a narrow app profile only where focus, inhibition and event ordering are reliable. Never infer context by inspecting typed content. [Original proposal](es/adr/003-compatibilidad-contextual.md).
+
+### ADR 004 · Evaluate Vulkan composition on Magnolia
+
+**Proposed experiment.** Keep the existing GLES compositor as the control. The [hardware capability check](development-log.md#vulkan-capability-check-on-magnolia) establishes that a Vulkan trial is worth testing. It does not prove lower memory or complete DMA-BUF interoperability.
+
+1. Identify the actual client and scanout formats, modifiers, strides and synchronization requirements. Trace imports, copies and GPU allocations through the existing path.
+2. In an isolated trial with the same Wayland clients, import a real panel buffer, composite over the same wallpaper and present into the existing two GBM scanout buffers. Verify opaque alpha for XRGB, color fidelity, synchronization and safe buffer reuse. Retain damage tracking and the idle path. Do not insert CPU readback into normal rendering.
+3. Before switching defaults, repeat the physical comparison with feature parity, including client compatibility, shadows, glass and cursor. Alternate builds, isolate earlier labs, and measure at least three idle and motion intervals per scene. Include the panel, compositor and on-demand helper in the empty scene. Separately report the same client workload, VRAM, GPU time, CPU, PSS, frame intervals and visual regressions.
+
+The alternatives are to keep GLES and address panel residency first, or to trial a Vulkan renderer and pay the cost of implementing imports, fences, rendering and effects. Favor the latter only if repeated gains justify its maintenance cost. Any new dependency needs review before implementation. One API across processes does not imply a single device context or shared allocations.
 
 ## Compatibility targets
 
