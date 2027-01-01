@@ -87,6 +87,10 @@ pub fn resolve_icon(roots: &[PathBuf], key: &str) -> Option<PathBuf> {
 }
 
 pub fn icon_for(code: char, n: f32) -> Div {
+    app_tile(code, n, false)
+}
+
+fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
     static CALCULATOR: OnceLock<Option<PathBuf>> = OnceLock::new();
     let tile = row().size(px(n)).justify_center();
     let cache = match code {
@@ -98,6 +102,16 @@ pub fn icon_for(code: char, n: f32) -> Div {
     {
         return tile.child(img(path.clone()).size_full().object_fit(ObjectFit::Contain));
     }
+    // Keep installed artwork's own silhouette. Only Luma tiles get a shadow.
+    let tile = if in_dock {
+        let depth = (n / 35.).clamp(1., 2.);
+        tile.rounded(px(n * 0.23)).shadow(vec![
+            BoxShadow::new(px(0.), px(1.2 * depth), rgba(0x12183046).into())
+                .blur_radius(px(3.4 * depth)),
+        ])
+    } else {
+        tile.rounded(px(n * 0.26)).shadow_sm()
+    };
     if code == 'F' || code == 'T' {
         let finder = code == 'F';
         let (top, bottom) = if finder {
@@ -106,10 +120,8 @@ pub fn icon_for(code: char, n: f32) -> Div {
             (0x3d445a, 0x10131f)
         };
         let face = tile
-            .rounded(px(n * 0.26))
             .border_1()
             .border_color(rgba(0xffffff77))
-            .shadow_sm()
             .bg(linear_gradient(
                 153.,
                 linear_color_stop(rgb(top), 0.),
@@ -136,16 +148,14 @@ pub fn icon_for(code: char, n: f32) -> Div {
         'C' => (CALC, 0x494d6c, 0x202038),
         _ => (LOGO, 0x7680a4, 0x393b66),
     };
-    tile.rounded(px(n * 0.26))
-        .bg(linear_gradient(
-            155.,
-            linear_color_stop(rgb(top), 0.),
-            linear_color_stop(rgb(bottom), 1.),
-        ))
-        .border_1()
-        .border_color(rgba(0xffffff64))
-        .shadow_sm()
-        .child(mark(glyph, n * 0.61))
+    tile.bg(linear_gradient(
+        155.,
+        linear_color_stop(rgb(top), 0.),
+        linear_color_stop(rgb(bottom), 1.),
+    ))
+    .border_1()
+    .border_color(rgba(0xffffff64))
+    .child(mark(glyph, n * 0.61))
 }
 
 #[path = "running.rs"]
@@ -165,12 +175,37 @@ pub struct Dock {
     step: f32,
     hit_regions: Option<([Bounds<Pixels>; COUNT + 2], usize)>,
 }
-// The pointer moves over a stable pitch, while the visual tiles spread out.
+// The wave is symmetric in the interior. At either end the missing neighbor
+// shifts the outer center and the first midpoint. Interpolate between those
+// settled positions, never feeding last frame's moving bounds back into focus.
+fn focus(axis: f32, pitch: f32, gain: f32, count: usize) -> f32 {
+    let last = (count - 1) as f32;
+    let distance = axis.min(last * pitch - axis);
+    if distance >= pitch || gain == 0. || count < 4 {
+        return (axis / pitch).clamp(0., last);
+    }
+    let tip = -0.5 * (gain * weight(1, Some(0.))).round();
+    let split = 0.5 * (pitch - (gain * weight(2, Some(0.5))).round());
+    let index = if distance < split {
+        0.5 * ((distance - tip) / (split - tip)).max(0.)
+    } else {
+        0.5 + 0.5 * (distance - split) / (pitch - split)
+    };
+    if axis == distance {
+        index
+    } else {
+        last - index
+    }
+}
+
 fn weight(i: usize, pointer: Option<f32>) -> f32 {
     let Some(x) = pointer else {
         return 0.;
     };
-    let t = ((x - i as f32).abs() / 2.).min(1.);
+    let t = (x - i as f32).abs() / 2.;
+    if t >= 1. {
+        return 0.;
+    }
     (1. + (t * std::f32::consts::PI).cos()) * 0.5
 }
 
@@ -282,10 +317,16 @@ impl Dock {
             .clamp(0.001, 0.032);
         self.last = now;
         self.step = 1. - (-dt * 20.).exp();
+        // Track lateral motion more closely than entry and exit. The current
+        // levels survive a reversal, even halfway through a transition.
+        let tracking =
+            self.pointer.is_some() && self.levels[..self.layout.3].iter().any(|v| *v > 0.7);
+        let rate = if tracking { 65. } else { 23. };
+        let blend = 1. - (-dt * rate).exp();
         let mut moving = false;
         for (i, level) in self.levels[..self.layout.3].iter_mut().enumerate() {
             let target = weight(i, self.pointer);
-            *level += (target - *level) * (1. - (-dt * 23.).exp());
+            *level += (target - *level) * blend;
             if (target - *level).abs() < 0.01 {
                 *level = target;
             } else {
@@ -313,6 +354,16 @@ impl Dock {
     }
 }
 
+fn shelf_colors(dark: bool, glass: bool, tint: u8) -> (u32, u32) {
+    let tint = u32::from(tint.min(100));
+    match (dark, glass) {
+        (false, true) => (0xffffff00 | (24 + tint / 2), 0x8895b000 | (6 + tint / 2)),
+        (true, true) => (0x34384900 | (110 + tint), 0x11131c00 | (134 + tint)),
+        (false, false) => (0xf5f8ffc0, 0xc0c9dda8),
+        (true, false) => (0x444857da, 0x22232ce0),
+    }
+}
+
 impl Render for Dock {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use settings::Edge;
@@ -334,6 +385,10 @@ impl Render for Dock {
         } else {
             n
         };
+        if peak == n || reduced {
+            self.pointer = None;
+            self.levels.fill(0.);
+        }
         if !window.is_window_hovered() || !visible {
             self.context = None;
             self.pointer = None;
@@ -362,13 +417,23 @@ impl Render for Dock {
             };
         let y = y as f32 + if vertical { 0. } else { shift };
         let gain = (peak - n).min(PAD as f32);
-        let extra = self.levels.map(|z| (gain * z).round());
-        let expansion = (extra.iter().sum::<f32>() * 0.5).round().min(PAD as f32);
+        // Only the visible items contribute to the layer and hit geometry.
+        let mut extra = [0.; COUNT];
+        let mut total = 0.;
+        for (width, level) in extra[..count].iter_mut().zip(self.levels.iter()) {
+            *width = (gain * level).round();
+            total += *width;
+        }
+        let expansion = (total * 0.5).round().min(PAD as f32);
         let (ex, ey) = if vertical {
             (0., expansion)
         } else {
             (expansion, 0.)
         };
+        // A single shaded quad over the compositor backdrop. Keep contrast
+        // when the moving layer is outside the blur region.
+        let dark = desk.prefs.is_dark(window);
+        let (top, bottom) = shelf_colors(dark, desk.glass && self.slide == 1., desk.prefs.tint);
         let tile = div()
             .absolute()
             .left(px(x - ex))
@@ -376,14 +441,18 @@ impl Render for Dock {
             .w(px(sw as f32 + 2. * ex))
             .h(px(sh as f32 + 2. * ey))
             .rounded(px(RADIUS))
-            .bg(rgba(if desk.glass && self.slide == 1. {
-                0xa2acc800 | (6 + desk.prefs.tint.min(100) as u32 * 3 / 5)
-            } else {
-                0xe6eaf5a8
-            }))
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(rgba(top), 0.),
+                linear_color_stop(rgba(bottom), 1.),
+            ))
             .border_1()
-            .border_color(rgba(0xffffff96))
-            .shadow_sm();
+            .border_color(rgba(if dark { 0xffffff4c } else { 0xffffffba }))
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(2.), rgba(0x10132936).into())
+                    .blur_radius(px(7.))
+                    .spread_radius(px(-1.)),
+            ]);
         let mut stage = base().relative().child(tile);
         // The first rectangle describes the shelf. Raised icons add their own
         // hit targets without blocking the transparent space between them.
@@ -393,9 +462,12 @@ impl Render for Dock {
         );
         let mut regions = [shelf_bounds; COUNT + 2];
         let mut region_count = count + 1;
-        let mut targets = div().absolute().inset_0();
-        let mut displacement = -extra.iter().sum::<f32>() * 0.5;
-        let mut hover_center = 0.;
+
+        let mut displacement = -total * 0.5;
+        // A tile can move under a stationary pointer. Resolve the label from
+        // this frame's exact click regions, not the previous mouse event.
+        let mouse = window.mouse_position();
+        let mut hovered = None;
         for i in 0..count {
             let code = PINS.get(i).map_or('A', |p| p.0);
             let external = i
@@ -404,9 +476,6 @@ impl Render for Dock {
             let active = external.map_or_else(|| desk.opened.contains(code), |e| e.open);
             let pinnable = external.is_some_and(|e| e.entry.is_some());
             let center = 10. + n * 0.5 + i as f32 * (n + 12.) + displacement + extra[i] * 0.5;
-            if self.hover == Some(i) {
-                hover_center = center;
-            }
             displacement += extra[i];
             let size = n + extra[i];
             let offset = lift[i] + (self.levels[i] * 3.).round();
@@ -421,13 +490,10 @@ impl Render for Dock {
             } else {
                 (along, cross)
             };
-            stage = stage.child(
-                div().absolute().left(px(x + dx)).top(px(y + dy)).child(
-                    external
-                        .and_then(|item| item.entry.as_ref())
-                        .map_or_else(|| icon_for(code, size), |e| e.face(size)),
-                ),
-            );
+            let face = external
+                .and_then(|item| item.entry.as_ref())
+                .map_or_else(|| app_tile(code, size, true), |e| e.face(size));
+            stage = stage.child(face.absolute().left(px(x + dx)).top(px(y + dy)));
             if active && desk.prefs.indicators {
                 let edge_pos = if edge == Edge::Left { 5.5 } else { n + 14.5 };
                 let (dx, dy) = if vertical {
@@ -442,7 +508,7 @@ impl Render for Dock {
                         .top(px(y + dy - 2.))
                         .size(px(4.))
                         .rounded_full()
-                        .bg(rgb(0x313746)),
+                        .bg(rgba(if dark { 0xffffffe0 } else { 0x202737bf })),
                 );
             }
             let bounce = desk.prefs.bounce;
@@ -457,8 +523,11 @@ impl Render for Dock {
                     gpui::size(px(size + 12.), px((n + 20.).max(size + 10. + offset))),
                 )
             };
+            if self.hover.is_some() && bounds.contains(&mouse) {
+                hovered = Some((i, center));
+            }
             regions[i + 1] = bounds;
-            targets = targets.child(
+            stage = stage.child(
                 div()
                     .id(i)
                     .absolute()
@@ -470,12 +539,11 @@ impl Render for Dock {
                     .on_mouse_move(cx.listener(move |s, _, w, cx| {
                         let pos = w.mouse_position();
                         let axis = f32::from(if vertical { pos.y } else { pos.x });
-                        let pointer = ((axis - PAD as f32 - 10. - n * 0.5) / (n + 12.))
-                            .clamp(0., (count - 1) as f32);
-                        if w.is_window_hovered()
-                            && (s.pointer != Some(pointer) || s.hover != Some(i))
-                        {
-                            s.pointer = Some(pointer);
+                        let pointer = (gain > 0. && !reduced).then(|| {
+                            focus(axis - PAD as f32 - 10. - n * 0.5, n + 12., gain, count)
+                        });
+                        if w.is_window_hovered() && (s.pointer != pointer || s.hover != Some(i)) {
+                            s.pointer = pointer;
                             s.hover = Some(i);
                             cx.notify()
                         }
@@ -541,7 +609,7 @@ impl Render for Dock {
                 };
                 region_count += 1;
                 let entity = self.desk.clone();
-                targets = targets.child(
+                stage = stage.child(
                     row()
                         .id("pin-toggle")
                         .absolute()
@@ -573,7 +641,7 @@ impl Render for Dock {
                         })),
                 );
             }
-        } else if let Some(i) = self.hover {
+        } else if let Some((i, hover_center)) = hovered {
             let along = PAD as f32 + hover_center;
             let extent = n + extra[i] + lift[i] + 24.;
             let label = div()
@@ -581,14 +649,15 @@ impl Render for Dock {
                 .py(px(4.))
                 .text_size(px(13.))
                 .rounded(px(8.))
-                .bg(rgba(0xfffcfff2))
+                .text_color(rgb(if dark { 0xf9f9fc } else { INK }))
+                .bg(rgba(if dark { 0x272830f5 } else { 0xfffcfff2 }))
                 .shadow_sm()
                 .max_w(px(160.))
                 .truncate()
                 .child(if let Some(pin) = PINS.get(i) {
-                    label(pin.0).to_owned()
+                    SharedString::from(label(pin.0))
                 } else {
-                    desk.running.items[i - PINS.len()].label().to_owned()
+                    SharedString::from(desk.running.items[i - PINS.len()].label().to_owned())
                 });
             let slot = row().absolute();
             let slot = match edge {
@@ -606,7 +675,7 @@ impl Render for Dock {
             window.set_input_region(Some(&regions[..region_count]));
             self.hit_regions = Some((regions, region_count));
         }
-        stage.child(targets)
+        stage
     }
 }
 #[::core::prelude::v1::test]
@@ -626,4 +695,50 @@ fn magnification_falls_off_symmetrically() {
     assert!(weight(1, Some(2.)) < weight(2, Some(2.)));
     assert_eq!(weight(1, Some(1.5)), weight(2, Some(1.5)));
     assert_eq!(weight(0, None), 0.);
+}
+
+#[::core::prelude::v1::test]
+fn wave_matches_visible_midpoints() {
+    for (n, peak) in [(20., 86.), (35., 80.), (54., 96.), (72., 72.)] {
+        let pitch = n + 12.;
+        let gain = peak - n;
+        for count in [6, 12, COUNT] {
+            for i in 0..count - 1 {
+                let index = i as f32 + 0.5;
+                let growth = |j| (gain * weight(j, Some(index))).round();
+                let left: f32 = (0..=i).map(growth).sum();
+                let right: f32 = (i + 1..count).map(growth).sum();
+                let axis = index * pitch + (left - right) * 0.5;
+                assert!((focus(axis, pitch, gain, count) - index).abs() < 0.001);
+            }
+        }
+    }
+}
+
+#[::core::prelude::v1::test]
+fn focus_is_continuous_and_reversible() {
+    let mut previous = 0.;
+    for x in -200..1200 {
+        let axis = x as f32 * 0.25;
+        let current = focus(axis, 47., 45., 6);
+        assert!((0.0..0.01).contains(&(current - previous)));
+        assert!((current + focus(235. - axis, 47., 45., 6) - 5.).abs() < 0.001);
+        previous = current;
+    }
+    assert_eq!(previous, 5.);
+}
+
+#[::core::prelude::v1::test]
+fn glass_tint_preserves_transparency_and_fallback() {
+    for dark in [false, true] {
+        let (mut a, mut b) = (0, 0);
+        for tint in 0..=100 {
+            let (top, bottom) = shelf_colors(dark, true, tint);
+            let (x, y) = (top & 255, bottom & 255);
+            assert!(x >= a && y >= b && x < 255 && y < 255);
+            (a, b) = (x, y);
+        }
+        assert_eq!(shelf_colors(dark, true, 255), shelf_colors(dark, true, 100));
+        assert_eq!(shelf_colors(dark, false, 0), shelf_colors(dark, false, 100));
+    }
 }
