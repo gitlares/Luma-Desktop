@@ -1,0 +1,36 @@
+# Physical desktop comparison on Magnolia
+
+On 1 January 2027 we used Ubuntu 26.04.1 LTS, Radeon RX 6500 XT, the same 1920 × 1080 HDMI output at 75 Hz and scale 1. GNOME Shell 50.1 ran in the owner's normal Ubuntu Wayland login, active and unlocked. The owner authorized a fresh graphical login through the existing GDM configuration and logout afterwards. A separate temporary GNOME profile had incomplete asset loading and is excluded. Luma ran from a local VT with Smithay, GLES, the default sky, a private bus and the compact Vulkan GPUI client. Both sessions used the same Notes executable before the Network change.
+
+## Method and limits
+
+The [Linux lab sampler](../experiments/compositor/measure-session.py) checks the active VT and required processes. Sample the real compositor PID with the appropriate `--tty`, add `--notes PID` for both client scenes. Take three consecutive 15-second windows on the empty desktop and three after opening Notes. Then toggle the Notes sidebar four times per second for 30 seconds through the application's existing private endpoint. Measure three consecutive 10-second windows during this activity. No preview server or build runs during sampling. Captures are outside the measurement windows.
+
+Report the median of the three values per scene. PSS apportions shared pages. CPU is a percentage of one logical core from process ticks for surviving processes, excluding children that exit during a window. Small values have coarse resolution. Reported VRAM can double-count shared allocations. Graphics-engine milliseconds can overlap. Neither GPU time nor the number of submitted actions measures input latency.
+
+- **Core** includes GNOME Shell with Mutter or the Luma compositor and GPUI panel with Dock.
+- **Client** measures the separate Notes process. Its proportional memory depends on libraries shared with the shell.
+- **Session** includes the private Luma login scope, its waiting launcher, private bus, portals, accessibility helpers and any client. The GNOME column covers the whole user slice and adds the test client once. That slice includes other user services. These totals describe different login environments. Use the core comparison to evaluate the shell itself.
+
+One launch per desktop, different user services, startup work, wallpaper, output formats, extensions and feature coverage limit attribution. The test measures a short idle period and one narrow application workload. Repeat with alternating launch order, settled logins, matched applications and longer traces before drawing general conclusions.
+
+## Observations
+
+Raw samples are available for [GNOME](../experiments/compositor/measurements/desktop/real1/) and [Luma before the change](../experiments/compositor/measurements/desktop/netbase/). The original Luma compositor SHA-256 starts with 15bb7743557f and the identical Notes binary in both runs starts with 7eacc74c6200.
+
+| Scene | Core PSS MiB | Notes PSS MiB | Session PSS MiB | Core CPU % | Session CPU % | Core VRAM MiB | Session VRAM MiB | Session graphics ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| GNOME empty | 158.76 | 0 | 596.42 | 0.332 | 0.663 | 167.55 | 183.75 | 1.25 |
+| Luma empty | 81.47 | 0 | 102.29 | 0 | 0 | 85.19 | 85.19 | 0 |
+| GNOME Notes | 153.19 | 49.11 | 622.31 | 0.133 | 0.464 | 187.40 | 224.75 | 0 |
+| Luma Notes | 69.31 | 32.97 | 123.01 | 0 | 0 | 94.02 | 115.17 | 0 |
+| GNOME sidebar | 153.11 | 49.15 | 622.10 | 0.595 | 1.289 | 187.40 | 224.75 | 58.39 |
+| Luma sidebar | 69.34 | 33.04 | 123.10 | 0.200 | 0.599 | 94.02 | 115.17 | 61.41 |
+
+The original Luma core consumed about 49% less proportional RAM at startup in this run. The sum of the median core and client PSS with Notes open was 102.28 MiB for Luma and 202.30 MiB for GNOME. During sidebar motion Luma's core spent more time on the graphics engine (15.75 vs 8.76 ms per ten seconds) despite lower CPU usage. Check damage propagation and glass passes on client updates next. No claim about overall desktop latency follows from this test.
+
+## Finder, network settings and automatic output selection
+
+The first [network build](../experiments/compositor/measurements/desktop/finalnet/) measured 80.96 MiB for the core at startup. After fixing the high-density lens source, the [second build](../experiments/compositor/measurements/desktop/hidpiready/) measured 80.71 MiB at startup, 68.78 + 33.46 MiB with Notes and 0.200% core CPU during sidebar changes. The private session scope measured 101.56 MiB at startup, 122.89 MiB with Notes and 122.99 MiB, 0.599% CPU and 58.14 graphics ms in the motion window. Session VRAM remained at 85.19 and 115.17 MiB. The changes are within the variation between launches. These runs use updated binaries and the same workload. Finder and Settings are closed during sampling.
+
+The compact GPUI build took 54.5 s on a warm cache. The executable grew from 26,144,912 to 26,404,560 bytes. The compositor grew from 5,199,832 to 5,252,848 bytes. Both use unchanged dependency manifests. The final executables have SHA-256 prefixes 1d88d0122702 (compositor) and 2e648a56db41 (GPUI). Linux ARM64 dependency trees resolved offline. Cross-compilation and hardware verification are outstanding.

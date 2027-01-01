@@ -35,9 +35,9 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 
 | Área | Lo que funciona hoy | Siguiente objetivo |
 |---|---|---|
-| Compositor | Rust y Smithay, salida HDMI a 1080p y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y admitir más configuraciones de pantalla |
+| Compositor | Rust y Smithay, selección automática de una pantalla, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y admitir más configuraciones de pantalla |
 | Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
-| Aplicaciones | Apertura de la Calculadora de GNOME desde el Dock | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
+| Aplicaciones | Finder de lectura con vista rápida de texto, Terminal mediante Ptyxis y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
 
 Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/es/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
@@ -48,9 +48,11 @@ Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los se
 
 En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todos los escritorios. La sesión física recuerda tu elección. La [guía de configuración](experiments/compositor/README.md) explica cómo añadir las tres imágenes opcionales.
 
-El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. Al mover Notas detrás del Dock, ambos efectos añadieron unos 0,13 ms de trabajo de GPU por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora y la Terminal usan sus iconos instalados.
+El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. Al mover Notas detrás del Dock, ambos efectos añadieron unos 0,13 ms de trabajo de GPU por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora usa su icono instalado. Finder y el acceso a Terminal usan iconos propios. Desde la barra puedes consultar redes Wi-Fi y Ethernet. Falta validar el cambio de red en el equipo.
 
-La meta al arrancar es **50 MiB de RAM proporcional (PSS)**. En Magnolia, con el compositor habitual y la versión compacta de prueba de GPUI, medimos **85,62 MiB** al iniciar y **105,71 MiB** al abrir Notas. Con la versión de referencia medimos 90,44 y 116,55 MiB. Incluimos el compositor, el panel con el Dock y el lanzador o Notas. Medimos la memoria gráfica por separado. Consulta la [comparación física de GPUI, ash y wgpu](docs/renderer-lab.md) y las [pruebas anteriores](docs/development-log.md#physical-benchmark).
+Buscamos consumir menos memoria y CPU que GNOME sin perder calidad visual ni fluidez. En la [comparación física](docs/physical-desktops.md), el compositor y el panel de Luma usaron 81,47 MiB al arrancar y GNOME Shell usó 158,76 MiB. Luma necesitó más tiempo gráfico al alternar la barra lateral. Las sesiones incluyen servicios distintos.
+
+**Mediciones de Luma.** En Magnolia, con el compositor habitual y la versión compacta de prueba de GPUI, medimos **85,62 MiB** al iniciar y **105,71 MiB** al abrir Notas. Con la versión de referencia medimos 90,44 y 116,55 MiB. Incluimos el compositor, el panel con el Dock y el lanzador o Notas. Medimos la memoria gráfica por separado. Consulta la [comparación física de GPUI, ash y wgpu](docs/renderer-lab.md) y las [pruebas anteriores](docs/development-log.md#physical-benchmark).
 
 ## Probar Luma
 

@@ -32,3 +32,5 @@ References include the [MIT text](https://opensource.org/license/mit), [Apache 2
 ## Locally resolved Dock artwork
 
 The Dock, switcher and preferences load locally installed icons at runtime. The repository contains original fallback marks and no copy of an external icon pack. The Magnolia captures may show GNOME Calculator (Ubuntu package `gnome-calculator` 1:50.0-1ubuntu1) and Ptyxis (`ptyxis` 50.1-1ubuntu2). The Ubuntu copyright files list multiple terms. They do not establish an individual license for every visible icon. Keep these depictions outside the MIT grant for Luma software. Review the original artwork and applicable notices before distributing screenshots or bundling artwork.
+
+The optional network adapter invokes an already-installed nmcli as a separate executable. Magnolia reports NetworkManager 1.54.3 and the Ubuntu package copyright lists GPL-2+ for the general source with component exceptions. No NetworkManager source, library or executable is bundled. Check the actual package notices before shipping it. Finder and Terminal marks in assets/brand are original Luma SVGs.

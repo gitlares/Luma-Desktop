@@ -1,6 +1,6 @@
 //! On-demand GPUI application. Only the preferences used by the panel stay resident.
 use super::*;
-use crate::network::Network;
+
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 const BLUE: u32 = 0x0878ea;
@@ -72,7 +72,11 @@ pub(super) struct Settings {
     searching: bool,
     prefs: Preferences,
     failed: bool,
-    net: Network,
+    net: network::Snapshot,
+    pending: Option<network::Choice>,
+    busy: bool,
+    password: String,
+    net_message: Option<&'static str>,
 }
 pub fn run(network: bool) {
     gpui_platform::application().run(move |cx: &mut App| {
@@ -103,10 +107,27 @@ pub fn run(network: bool) {
                         searching: false,
                         prefs: Preferences::load(),
                         failed: false,
-                        net: Network::Unknown,
+                        net: Default::default(),
+                        pending: None,
+                        busy: false,
+                        password: String::new(),
+                        net_message: None,
                     };
+                    if let Some(control) = std::env::var_os("LUMA_CONTROL")
+                        && let Some(dir) = std::path::Path::new(&control).parent()
+                        && let Ok(socket) =
+                            std::os::unix::net::UnixDatagram::bind(dir.join("luma-settings"))
+                    {
+                        session::listen_on::<Settings>(socket, cx, |s, msg, cx| {
+                            if msg == "network" && s.pending.is_none() {
+                                s.query.clear();
+                                s.searching = false;
+                                s.select(2, cx);
+                            }
+                        });
+                    }
                     if network {
-                        view.refresh(cx);
+                        view.refresh(false, cx);
                     }
                     view
                 })
@@ -128,18 +149,219 @@ fn line(title: &'static str) -> Div {
     row().h(px(54.)).w_full().justify_between().child(title)
 }
 impl Settings {
-    fn refresh(&mut self, cx: &mut Context<Self>) {
+    fn refresh(&mut self, scan: bool, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        self.net_message = Some(&ui().loading);
+        cx.notify();
         cx.spawn(async move |view, cx| {
-            let net = cx
+            let data = cx
                 .background_executor()
-                .spawn(async { Network::read() })
+                .spawn(async move { network::Snapshot::read(scan) })
                 .await;
             let _ = view.update(cx, |s, cx| {
-                s.net = net;
+                s.net = data;
+                s.busy = false;
+                s.net_message = None;
                 cx.notify()
             });
         })
         .detach();
+    }
+    fn cancel_join(&mut self) {
+        self.pending = None;
+        self.password.clear();
+    }
+    fn join(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let Some(target) = self.pending.take() else {
+            return;
+        };
+        let password = std::mem::take(&mut self.password);
+        self.busy = true;
+        self.net_message = Some(&ui().net_busy);
+        cx.notify();
+        cx.spawn(async move |view, cx| {
+            let (ok, data) = cx
+                .background_executor()
+                .spawn(async move {
+                    let ok = target.connect(&password);
+                    drop(password);
+                    (ok, network::Snapshot::read(false))
+                })
+                .await;
+            window_command("network-changed", "");
+            let _ = view.update(cx, |s, cx| {
+                s.net = data;
+                s.busy = false;
+                s.net_message = Some(if ok { &ui().connected } else { &ui().net_error });
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+    fn network_view(&self, cx: &Context<Self>) -> Div {
+        use network::Auth;
+        let local = std::env::var_os("LUMA_DIRECT").is_some();
+        let mut view = div().flex().flex_col().gap(px(10.));
+        if let Some(ap) = &self.pending {
+            let mut card = group()
+                .py(px(18.))
+                .child(strong().truncate().child(ap.name.clone()));
+            if ap.auth == Auth::Personal {
+                let text = if self.password.is_empty() {
+                    ui().wifi_password.clone()
+                } else {
+                    "•".repeat(self.password.chars().count())
+                };
+                card = card.child(
+                    div()
+                        .mt(px(16.))
+                        .p(px(9.))
+                        .rounded(px(8.))
+                        .border_2()
+                        .border_color(rgb(BLUE))
+                        .text_color(rgb(MUTED))
+                        .truncate()
+                        .child(text),
+                );
+            } else if ap.auth == Auth::Open {
+                card = card.child(
+                    div()
+                        .mt(px(10.))
+                        .text_color(rgb(MUTED))
+                        .child(ui().net_open.as_str()),
+                );
+            }
+            return view.child(
+                card.child(
+                    row()
+                        .mt(px(18.))
+                        .justify_end()
+                        .gap(px(18.))
+                        .child(
+                            div()
+                                .id("cancel")
+                                .cursor_pointer()
+                                .child(ui().net_cancel.as_str())
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.cancel_join();
+                                    cx.notify()
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("join")
+                                .cursor_pointer()
+                                .bg(rgb(BLUE))
+                                .text_color(white())
+                                .px(px(14.))
+                                .py(px(5.))
+                                .rounded(px(7.))
+                                .child(ui().join.as_str())
+                                .on_click(cx.listener(|s, _, _, cx| s.join(cx))),
+                        ),
+                ),
+            );
+        }
+        view = view.child(
+            row()
+                .justify_between()
+                .child(strong().child(ui().nearby.as_str()))
+                .child(
+                    div()
+                        .id("scan")
+                        .text_color(rgb(if self.busy { MUTED } else { BLUE }))
+                        .cursor_pointer()
+                        .child(ui().refresh.as_str())
+                        .on_click(cx.listener(|s, _, _, cx| s.refresh(true, cx))),
+                ),
+        );
+        let mut rows = group().id("networks").max_h(px(344.)).overflow_y_scroll();
+        let mut wifi = false;
+        for (i, ap) in self.net.choices.iter().enumerate() {
+            let wired = ap.auth == Auth::Wired;
+            wifi |= !wired;
+            let status = if ap.active {
+                &ui().connected
+            } else if !ap.available {
+                &ui().offline
+            } else if ap.auth == Auth::Unsupported {
+                &ui().net_other
+            } else if local {
+                &ui().join
+            } else {
+                &ui().net_ready
+            };
+            let meta = if wired {
+                String::new()
+            } else {
+                format!(
+                    "{}  ·  {}%",
+                    if ap.auth == Auth::Open {
+                        &ui().net_open
+                    } else {
+                        &ap.security
+                    },
+                    ap.strength
+                )
+            };
+            rows = rows.child(
+                row()
+                    .id(("access", i))
+                    .h(px(48.))
+                    .gap(px(11.))
+                    .border_b_1()
+                    .border_color(rgb(0xeeeeF4))
+                    .child(
+                        svg()
+                            .data(if wired { network::WIRED } else { network::WIFI })
+                            .size(px(20.))
+                            .text_color(rgb(if ap.active { BLUE } else { MUTED })),
+                    )
+                    .child(div().flex_1().truncate().child(ap.name.clone()))
+                    .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(meta))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(rgb(if ap.active {
+                                0x15723e
+                            } else if ap.can_join() && local {
+                                BLUE
+                            } else {
+                                MUTED
+                            }))
+                            .child(status.as_str()),
+                    )
+                    .when(ap.can_join() && local && !self.busy, |d| {
+                        d.cursor_pointer()
+                            .hover(|s| s.bg(rgb(0xf3f7ff)))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if !s.busy {
+                                    s.searching = false;
+                                    s.pending = s.net.choices.get(i).cloned();
+                                    cx.notify()
+                                }
+                            }))
+                    }),
+            );
+        }
+        if !wifi && !self.busy && !self.net.error {
+            rows = rows.child(line(&ui().wifi_none))
+        }
+        let msg = self.net_message.unwrap_or(if self.net.error {
+            &ui().unknown
+        } else if local {
+            &ui().snapshot
+        } else {
+            &ui().net_local
+        });
+        view.child(rows)
+            .child(div().text_size(px(13.)).text_color(rgb(MUTED)).child(msg))
     }
     fn save(&mut self, update: impl FnOnce(&mut Preferences), cx: &mut Context<Self>) {
         let mut next = self.prefs.clone();
@@ -171,17 +393,45 @@ impl Settings {
             || terms.iter().any(|s| s.to_lowercase().contains(&q))
     }
     fn select(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.cancel_join();
         self.page = i;
         if i == wallpaper::PAGE {
             self.load_gallery(cx);
         }
         if i == 2 {
-            self.refresh(cx)
+            self.refresh(false, cx)
         }
         cx.notify();
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
+        if let Some(ap) = &self.pending {
+            match k.key.as_str() {
+                "escape" => self.cancel_join(),
+                "enter" => self.join(cx),
+                "backspace" => {
+                    self.password.pop();
+                }
+                "w" | "q" if k.modifiers.platform => w.remove_window(),
+                _ if ap.auth == network::Auth::Personal
+                    && !k.modifiers.platform
+                    && !k.modifiers.control =>
+                {
+                    let text = if k.key == "space" {
+                        " "
+                    } else {
+                        k.key_char.as_deref().unwrap_or("")
+                    };
+                    if self.password.len() + text.len() <= 64 && !text.chars().any(char::is_control)
+                    {
+                        self.password.push_str(text)
+                    }
+                }
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
         if k.modifiers.platform {
             match k.key.as_str() {
                 "f" => {
@@ -249,29 +499,33 @@ impl Settings {
         )
     }
 }
+pub(super) fn traffic_lights() -> Div {
+    let mut traffic = row()
+        .h(px(56.))
+        .gap(px(8.))
+        .pl(px(18.))
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move());
+    for (i, color) in [0xff605c, 0xffbd44, 0x2ac953].into_iter().enumerate() {
+        traffic = traffic.child(
+            div()
+                .id(("light", i))
+                .size(px(13.))
+                .rounded_full()
+                .bg(rgb(color))
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(move |_, w, _| match i {
+                    0 => w.remove_window(),
+                    1 => w.minimize_window(),
+                    _ => w.toggle_fullscreen(),
+                }),
+        );
+    }
+    traffic
+}
 impl Render for Settings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut traffic = row()
-            .h(px(56.))
-            .gap(px(8.))
-            .pl(px(18.))
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move());
-        for (i, color) in [0xff605c, 0xffbd44, 0x2ac953].into_iter().enumerate() {
-            traffic = traffic.child(
-                div()
-                    .id(("light", i))
-                    .size(px(13.))
-                    .rounded_full()
-                    .bg(rgb(color))
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(move |_, w, _| match i {
-                        0 => w.remove_window(),
-                        1 => w.minimize_window(),
-                        _ => w.toggle_fullscreen(),
-                    }),
-            );
-        }
+        let traffic = traffic_lights();
         let mut side = div()
             .w(px(246.))
             .flex_none()
@@ -301,6 +555,7 @@ impl Render for Settings {
                         self.query.clone()
                     }))
                     .on_click(cx.listener(|s, _, _, cx| {
+                        s.cancel_join();
                         s.searching = true;
                         cx.notify()
                     })),
@@ -442,37 +697,7 @@ impl Render for Settings {
                         )
                 }
                 wallpaper::PAGE => content = content.child(self.gallery_view(cx)),
-                _ => {
-                    content = content
-                        .child(
-                            group()
-                                .child(
-                                    line(self.net.title()).child(
-                                        div()
-                                            .text_color(rgb(MUTED))
-                                            .max_w(px(325.))
-                                            .truncate()
-                                            .child(self.net.details()),
-                                    ),
-                                )
-                                .child(
-                                    line(&ui().status).child(
-                                        div()
-                                            .id("refresh")
-                                            .cursor_pointer()
-                                            .text_color(rgb(BLUE))
-                                            .child(ui().refresh.as_str())
-                                            .on_click(cx.listener(|s, _, _, cx| s.refresh(cx))),
-                                    ),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .mt(px(10.))
-                                .text_color(rgb(MUTED))
-                                .child(ui().snapshot.as_str()),
-                        )
-                }
+                _ => content = content.child(self.network_view(cx)),
             }
         }
         if self.failed {

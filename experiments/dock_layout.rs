@@ -2,7 +2,8 @@
 pub const HEADROOM: i32 = 64;
 pub const GUTTER: i32 = 18;
 pub const RADIUS: f32 = 26.;
-pub const PINS: [(char, &str); 4] = [
+pub const PINS: [(char, &str); 5] = [
+    ('F', "org.luma.Finder"),
     ('N', "org.luma.Notes"),
     ('T', "org.gnome.Ptyxis"),
     ('C', "org.gnome.Calculator"),

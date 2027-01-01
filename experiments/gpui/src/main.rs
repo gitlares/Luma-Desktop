@@ -2,6 +2,7 @@ mod dock;
 use dock::Dock;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
+mod finder;
 mod network;
 mod session;
 mod settings;
@@ -74,6 +75,10 @@ fn main() {
     }
     if let Some("--settings" | "--settings-network") = args.get(1).map(String::as_str) {
         settings::run(args[1] == "--settings-network");
+        return;
+    }
+    if args.get(1).is_some_and(|s| s == "--finder") {
+        finder::run();
         return;
     }
     let shell_only = args.iter().any(|a| a == "--shell-only");
@@ -225,6 +230,7 @@ enum Action {
     Settings,
     Network,
     Show,
+    Finder,
     Terminal,
     Calculator,
     New,
@@ -398,18 +404,11 @@ impl Desk {
         })
         .detach();
     }
-    fn launch_settings(network: bool, cx: &mut Context<Self>) {
+    fn launch_native(flag: &'static str, cx: &mut Context<Self>) {
         cx.background_executor()
             .spawn(async move {
                 if let Ok(path) = std::env::current_exe() {
-                    if let Ok(mut app) = Command::new(path)
-                        .arg(if network {
-                            "--settings-network"
-                        } else {
-                            "--settings"
-                        })
-                        .spawn()
-                    {
+                    if let Ok(mut app) = Command::new(path).arg(flag).spawn() {
                         let _ = app.wait();
                     }
                 }
@@ -454,6 +453,7 @@ impl Desk {
             Action::Settings => window_command("settings", ""),
             Action::Network => window_command("settings-network", ""),
             Action::Calculator => Self::launch_external("gnome-calculator", cx),
+            Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_external("ptyxis", cx),
             Action::Fault => self.time(true, cx),
             Action::Restart => self.time(false, cx),
@@ -622,6 +622,7 @@ impl Render for Surface {
         let label = match d.app.as_str() {
             "calculator" => ui().calculator.as_str(),
             "settings" => ui().settings.as_str(),
+            "finder" => ui().finder.as_str(),
             "terminal" => ui().terminal.as_str(),
             _ => "",
         };

@@ -57,6 +57,7 @@ impl App {
         self.desktops.panel_menu = false;
         let id = self.front().map(|w| app_id(&w)).unwrap_or_default();
         let focus = match id.as_str() {
+            "org.luma.Finder" => "finder",
             "org.luma.Notes" => "notes",
             "org.gnome.Calculator" => "calculator",
             "org.luma.Settings" => "settings",
@@ -216,8 +217,16 @@ impl App {
         match verb {
             "status" => self.publish(),
             "preferences" => self.notify_panel("preferences"),
+            "network-changed" => self.notify_panel("network-changed"),
             "settings" | "settings-network" => {
-                if !self.activate_app("org.luma.Settings") {
+                if self.activate_app("org.luma.Settings") {
+                    if verb == "settings-network" {
+                        let _ = self
+                            .sender
+                            .send_to(b"network", self.runtime.join("luma-settings"));
+                    }
+                } else {
+                    let _ = std::fs::remove_file(self.runtime.join("luma-settings"));
                     self.notify_panel(if verb == "settings" {
                         "launch-settings"
                     } else {
@@ -236,6 +245,11 @@ impl App {
             "show" => {
                 if !self.activate_app("org.luma.Notes") {
                     self.notes_command("show")
+                }
+            }
+            "finder" => {
+                if !self.activate_app("org.luma.Finder") {
+                    self.notify_panel("launch-finder")
                 }
             }
             "terminal" => {

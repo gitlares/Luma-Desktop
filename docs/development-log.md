@@ -1,5 +1,7 @@
 # Development log
 
+**Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
+
 ## 0.1.0 · Magnolia, 31 December 2026
 
 Magnolia is the minimum test machine. Ubuntu 26.04.1 LTS, Ryzen 5 5500, 8 GB RAM, Radeon RX 6500 XT and one HDMI monitor at 1920 × 1080, 75 Hz.
@@ -148,3 +150,11 @@ The control used 90.44 MiB PSS at startup. GPUI tuning alone reduced this to 85.
 Initial trials exposed four integration issues. Mesa device selection connected back to the unserviced server, GBM required explicit linear allocation, wgpu required separate raw and managed encoders and the compositor saw new toplevels before they had buffers. The corrected builds completed all four scenes. The physical lab was then restored to the original GLES compositor with the compact GPUI trial, Notes and the saved private Magnolia background.
 
 Release tests on Magnolia passed for monitor (7), vulkan-lab (8), wgpu-lab (8) and GPUI (7). The compositor configurations share tests. The license check matched all 541 Linux package versions. Separate virtual probes using the compact GPUI build verified Dock hover and restoration in English and all four wallpaper changes, persistence and exact sky restoration in Spanish. These virtual probes supply functional evidence only.
+
+## 1 January 2027 · Finder, networks and displays
+
+Read the [physical desktop comparison](physical-desktops.md) and [capture notes](screenshots/README.md#finder-and-network--network2-and-hidpi1). A disposable remote session used a private preview socket through SSH. It incurred readback, uncompressed scanline transfer and browser latency. The owner observed poor responsiveness. Keep remote views out of benchmarks. A separate intermediate physical run while this session shared executable pages was discarded.
+
+The default standalone compositor selected the Radeon and 1920 × 1080 at 74,973 mHz automatically and also presented at 60,000 mHz when requested. The high-density virtual lab exposed a cropped texture source in the Dock shader. Supplying the entire source fixed the square corners at 2×. Per-output scale changes, multiple active displays, suspend, ARM64 and laptop behavior remain unverified.
+
+The new read-only file browser handles a private test folder and short text previews. The Terminal launcher uses Ptyxis. Network Settings enumerated the actual Ethernet interface, active Wi-Fi and nearby networks. Connection changes were excluded on the only SSH route. The lab lacks a secure credential UI. Authentication and transitions need a separate test network. No new Rust package was added.

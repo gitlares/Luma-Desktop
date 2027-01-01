@@ -63,3 +63,11 @@ Original HDMI captures at 1920 × 1080, 75 Hz, 100% scale, English and the defau
 | a08e1ea · tuned wgpu | [Desktop](a08e1ea/wgpu-empty.png) | [Notes](a08e1ea/wgpu-notes.png) |
 
 The additional [ash restart](a08e1ea/ash-restart.png) and [wgpu restart](a08e1ea/wgpu-restart.png) show the identical Notes scene. The restored physical session with the private Magnolia wallpaper is archived locally under `docs/.local/hdmi/695e281/magnolia.png`. Failed starts produced no usable desktop capture. An earlier partial ash test and a preliminary wgpu check are retained locally and excluded from the comparison.
+
+## Finder and Network · network2 and hidpi1
+
+Magnolia, 1 January 2027, RX 6500 XT. These original virtual frames use English demo content. Physical network screenshots stay private to avoid publishing nearby SSIDs.
+
+- [Finder text preview](2027-01-01-network2/preview.png) at 1920 × 1080 and 1×.
+- [Before the lens fix](2027-01-01-network2/network.png) at 2560 × 1600 and 2×. The initial fixture lost its escaped BSSIDs.
+- [Corrected Dock corners and network fixture](2027-01-01-network2/network-hidpi.png) at 2560 × 1600 and 2×. These networks are test data.

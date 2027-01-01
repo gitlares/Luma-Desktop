@@ -1,4 +1,4 @@
-//! Optional NetworkManager adapter. No daemon, scanning, saved secrets or network mutations.
+//! Optional NetworkManager adapter. Settings connects only after explicit user confirmation.
 use super::*;
 pub const WIFI:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round"><path d="M2 8Q12 0 22 8M5.5 12Q12 6.5 18.5 12M9 16Q12 13.4 15 16"/><circle cx="12" cy="19" r=".95" fill="black"/></svg>"#;
 pub const OFFLINE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><path d="M2 8Q12 0 22 8M6 12Q12 7 18 12M9 16Q12 13.4 15 16M3 3L21 21"/></svg>"#;
@@ -13,8 +13,19 @@ pub enum Network {
 }
 fn query(args: &[&str]) -> Option<String> {
     let out = Command::new("nmcli")
-        .env("LC_ALL", "C")
-        .args(["--wait", "2", "--terse", "--escape", "no", "--fields"])
+        .env("LC_ALL", "C.UTF-8")
+        .args([
+            "--wait",
+            "7",
+            "--terse",
+            "--escape",
+            if args[0].contains("DEVICE") {
+                "yes"
+            } else {
+                "no"
+            },
+            "--fields",
+        ])
         .args(args)
         .output()
         .ok()?;
@@ -97,4 +108,239 @@ fn active_network_only() {
         matches!(Network::wifi(":91:other\n*:72:test:lab"),Network::Wifi(n,Some(72)) if n=="test:lab")
     );
     assert!(matches!(Network::wifi(":80:other"),Network::Wifi(n,None) if n.is_empty()));
+}
+
+// Settings owns network details only while the application is open.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Auth {
+    Open,
+    Personal,
+    Unsupported,
+    Wired,
+}
+#[derive(Clone, Debug)]
+pub struct Choice {
+    pub name: String,
+    pub device: String,
+    pub auth: Auth,
+    pub active: bool,
+    pub available: bool,
+    pub strength: u8,
+    pub security: String,
+    bssid: String,
+}
+#[derive(Default)]
+pub struct Snapshot {
+    pub choices: Vec<Choice>,
+    pub error: bool,
+}
+
+fn fields(line: &str) -> Vec<String> {
+    let mut result = vec![];
+    let mut value = String::new();
+    let mut chars = line.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => {
+                if let Some(c) = chars.next() {
+                    value.push(c)
+                }
+            }
+            ':' => result.push(std::mem::take(&mut value)),
+            _ => value.push(ch),
+        }
+    }
+    result.push(value);
+    result
+}
+fn wifi(line: &str) -> Option<Choice> {
+    let f = fields(line);
+    let [connected, signal, security, bssid, device, name] = f.as_slice() else {
+        return None;
+    };
+    if name.is_empty()
+        || name.chars().any(char::is_control)
+        || device.is_empty()
+        || bssid.len() != 17
+        || !bssid
+            .split(':')
+            .all(|s| s.len() == 2 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return None;
+    }
+    let auth = if security.is_empty() || security == "--" {
+        Auth::Open
+    } else if security
+        .split_whitespace()
+        .all(|s| matches!(s, "WPA1" | "WPA2" | "WPA3"))
+    {
+        Auth::Personal
+    } else {
+        Auth::Unsupported
+    };
+    Some(Choice {
+        name: name.clone(),
+        device: device.clone(),
+        auth,
+        active: connected == "*",
+        available: true,
+        strength: signal.parse::<u8>().ok()?.min(100),
+        security: security.clone(),
+        bssid: bssid.clone(),
+    })
+}
+impl Snapshot {
+    pub fn read(scan: bool) -> Self {
+        let mut result = Self::default();
+        let Some(devices) = query(&["TYPE,STATE,DEVICE", "device", "status"]) else {
+            return Self {
+                error: true,
+                ..Default::default()
+            };
+        };
+        let mut radio = false;
+        for line in devices.lines() {
+            let values = fields(line);
+            let [kind, state, device] = values.as_slice() else {
+                continue;
+            };
+            if kind == "wifi" {
+                radio = true;
+            }
+            if kind == "ethernet" && !device.is_empty() {
+                result.choices.push(Choice {
+                    name: format!("Ethernet · {device}"),
+                    device: device.clone(),
+                    auth: Auth::Wired,
+                    active: state.starts_with("connected"),
+                    available: state == "disconnected",
+                    strength: 0,
+                    security: String::new(),
+                    bssid: String::new(),
+                });
+            }
+        }
+        if radio {
+            if let Some(rows) = query(&[
+                "IN-USE,SIGNAL,SECURITY,BSSID,DEVICE,SSID",
+                "device",
+                "wifi",
+                "list",
+                "--rescan",
+                if scan { "yes" } else { "no" },
+            ]) {
+                result.add_wifi(&rows)
+            } else {
+                result.error = true
+            }
+        }
+        result
+    }
+    fn add_wifi(&mut self, rows: &str) {
+        let mut aps: Vec<_> = rows.lines().filter_map(wifi).collect();
+        aps.sort_by_key(|r| std::cmp::Reverse((r.active, r.strength)));
+        let mut seen = std::collections::HashSet::new();
+        self.choices.extend(
+            aps.into_iter()
+                .filter(|r| seen.insert((r.name.clone(), r.security.clone()))),
+        )
+    }
+}
+impl Choice {
+    pub fn can_join(&self) -> bool {
+        self.available && !self.active && self.auth != Auth::Unsupported
+    }
+    fn args(&self) -> Vec<&str> {
+        if self.auth == Auth::Wired {
+            vec!["device", "connect", &self.device]
+        } else {
+            vec![
+                "device",
+                "wifi",
+                "connect",
+                &self.bssid,
+                "ifname",
+                &self.device,
+            ]
+        }
+    }
+    pub fn connect(&self, password: &str) -> bool {
+        use std::{io::Write, process::Stdio};
+        if !self.can_join()
+            || std::env::var_os("LUMA_DIRECT").is_none()
+            || password.chars().any(char::is_control)
+        {
+            return false;
+        }
+        let mut cmd = Command::new("nmcli");
+        cmd.env("LC_ALL", "C.UTF-8")
+            .args(["--wait", "20", "--colors", "no"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .stdin(Stdio::null());
+        let ask = self.auth == Auth::Personal && !password.is_empty();
+        if ask {
+            cmd.arg("--ask").stdin(Stdio::piped());
+        }
+        let Ok(mut child) = cmd.args(self.args()).spawn() else {
+            return false;
+        };
+        if let Some(mut input) = child.stdin.take() {
+            // NetworkManager can use a saved profile without prompting.
+            let _ = writeln!(input, "{password}");
+        }
+        child.wait().is_ok_and(|status| status.success())
+    }
+}
+
+#[::core::prelude::v1::test]
+fn wifi_identity_and_security() {
+    let mut snapshot = Snapshot::default();
+    snapshot.add_wifi(
+        r":95:WPA2:11\:22\:33\:44\:55\:66:wlan0:Lab\:2\\a
+*:50:WPA2:11\:22\:33\:44\:55\:67:wlan0:Lab\:2\\a
+:63:WPA2 802.1X:11\:22\:33\:44\:55\:68:wlan0:Office
+:45::11\:22\:33\:44\:55\:69:wlan0:--other
+:36:WPA2:11\:22\:33\:44\:55\:70:wlan0:",
+    );
+    assert_eq!(snapshot.choices.len(), 3);
+    let active = &snapshot.choices[0];
+    assert!(active.active && !active.can_join());
+    assert_eq!(active.name, r"Lab:2\a");
+    assert!(!snapshot.choices[1].can_join());
+    assert_eq!(snapshot.choices[2].auth, Auth::Open);
+    assert_eq!(
+        snapshot.choices[2].args(),
+        [
+            "device",
+            "wifi",
+            "connect",
+            "11:22:33:44:55:69",
+            "ifname",
+            "wlan0"
+        ]
+    );
+}
+
+// Run the connection path in a child so the test runner's environment is untouched.
+#[::core::prelude::v1::test]
+fn password_uses_private_stdin() {
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../compositor/measurements/network");
+    if std::env::var_os("LUMA_TEST_NETWORK").is_none() {
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "network::password_uses_private_stdin"])
+            .env_clear()
+            .env("PATH", &fixture)
+            .env("LUMA_TEST_NETWORK", "1")
+            .env("LUMA_DIRECT", "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    assert_eq!(std::env::var_os("PATH").unwrap(), fixture.as_os_str());
+    let target = wifi(r":86:WPA3:11\:22\:33\:44\:55\:67:wlan0:Workshop").unwrap();
+    assert!(target.connect("fixture value"));
+    assert!(!target.connect("fixture\nvalue"));
 }

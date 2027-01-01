@@ -1,0 +1,10 @@
+server,scene,repeat,boundary,pss_mib,swap_pss_mib,cpu_percent,vram_mib,gfx_ms,start_pids,end_pids,seconds
+gnome-shell,empty,1,core,158.76,0.0,0.663,167.55,1.26,89,89,15.08
+gnome-shell,empty,1,client,0.0,0.0,0.0,0.0,0.0,89,89,15.08
+gnome-shell,empty,1,session,613.56,0.0,0.862,183.75,1.26,89,89,15.08
+gnome-shell,empty,2,core,159.74,0.0,0.332,167.55,0.44,89,80,15.08
+gnome-shell,empty,2,client,0.0,0.0,0.0,0.0,0.0,89,80,15.08
+gnome-shell,empty,2,session,595.96,0.0,0.663,183.75,0.44,89,80,15.08
+gnome-shell,empty,3,core,153.52,0.0,0.066,167.55,1.25,80,80,15.08
+gnome-shell,empty,3,client,0.0,0.0,0.0,0.0,0.0,80,80,15.08
+gnome-shell,empty,3,session,596.42,0.0,0.265,183.75,1.25,80,80,15.08

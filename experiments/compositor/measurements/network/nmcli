@@ -1,0 +1,17 @@
+#!/bin/sh
+case "$*" in
+    *TYPE,STATE,DEVICE*) printf 'wifi:connected:wlan0\nethernet:unavailable:enp2s0\n' ;;
+    *TYPE,STATE*) echo wifi:connected ;;
+    *IN-USE,SIGNAL,SECURITY*) cat <<'ROWS'
+*:92:WPA2:11\:22\:33\:44\:55\:66:wlan0:Magnolia Studio
+:86:WPA3:11\:22\:33\:44\:55\:67:wlan0:Workshop
+:73:WPA2:11\:22\:33\:44\:55\:68:wlan0:Lab
+:42::11\:22\:33\:44\:55\:69:wlan0:Guest
+ROWS
+;;
+    *IN-USE,SIGNAL,SSID*) echo '*:92:Magnolia Studio' ;;
+    '--wait 20 --colors no --ask device wifi connect 11:22:33:44:55:67 ifname wlan0')
+        [ "$LUMA_TEST_NETWORK" = 1 ] || exit 1
+        IFS= read -r input && [ "$input" = 'fixture value' ] ;;
+    *) exit 1 ;;
+esac

@@ -28,16 +28,22 @@ The optional RFB preview uses a private Unix socket for noVNC. Keep it behind a 
 
 ## Physical experiment
 
-After building the shell, use the development packages for GBM, DRM, libinput, udev and libseat, plus a working seat provider. Use a local unprivileged console with seat access, no DISPLAY or WAYLAND_DISPLAY and one 1080p 75 Hz display. From this directory run
+After building the shell, use the development packages for GBM, DRM, libinput, udev and libseat, plus a working seat provider. Use a local unprivileged console with seat access, no DISPLAY or WAYLAND_DISPLAY and a connected display. From this directory run
 
 ```sh
 cargo build --release --locked --features monitor
 ./standalone.sh
 ```
 
+The launcher probes KMS through libseat, chooses a connected GPU and prefers the built-in display, then the preferred mode. One output is driven. If a display reports physical dimensions, the lab estimates a scale from pixel density and available logical area. Without usable dimensions it falls back to 1×. For reproducible tests use `LUMA_RENDER_NODE=/dev/dri/renderD128 LUMA_MODE=1920x1080 LUMA_REFRESH=75 LUMA_SCALE=1 ./standalone.sh` with values supported by the machine. The requested integer frequency matches rounded Hz. Wayland and the frame timer use the actual millihertz. Virtual previews retain a fixed 75 Hz clock. The Vulkan compositor experiments still require their original test configuration.
+
 F12 ends the experiment. The temporary Magnolia setup separately handled returning to the previous console. The script does not install a GDM entry or change the default desktop. Losing the seat ends the test. The physical default is the PC profile. The [physical report in Spanish](../../docs/es/investigacion/06-magnolia-hdmi.md) records the specific lab setup.
 
 ## Interaction and settings
+
+- Click the network symbol, then Network Settings. The optional [nmcli](https://networkmanager.dev/docs/api/latest/nmcli.html) adapter reads cached networks, refreshes on demand and shows wired interfaces. A local user can select a network and confirm with Return. The password field accepts typing. Leave it empty to try stored credentials. The adapter uses the system's profile and permission policies. A supplied passphrase goes to the interactive agent through a pipe. Never enter real secrets into this test desktop. Enterprise configuration, hidden SSIDs, a full secret agent and continuous status tracking remain open. The virtual lab cannot activate connections from this UI.
+- Finder supports double-click, Return, Command + Up and Space for a short text preview. The lab home is isolated. Terminal currently launches Ptyxis. For functional tests use `probe.py --network` with the measurements/network directory prepended to PATH only for the disposable lab, and `probe.py --finder` with a clean 1920 × 1080 preview at 1× and Documents/Example.txt in a disposable home.
+
 
 - `LUMA_KEYBOARD=mac` uses Super as Command. The virtual lab defaults to this profile. `LUMA_KEYBOARD=pc` exchanges left Alt and Super through XKB so left Alt acts as Command. Control and AltGr remain separate.
 - The compositor recognizes Command+Tab, Command+grave, Command+M/H/W/Q and Control+Command+F. Switching uses recent windows, client connection and app ID. Quit requests window closure without killing processes. Multi-process grouping and the visual switcher are pending.
@@ -63,16 +69,16 @@ The physical and virtual launchers use the same lab session script. It needs Bas
 
 - Control + Left / Right switches workspaces without wrapping. Control + Shift + Left / Right moves the front window and follows it as a lab convenience. The desktop list is managed internally. The visual overview is pending.
 - Hold Command and press Tab repeatedly. The candidate list stays in its original order until release. Shift reverses direction. Escape cancels. The prototype cycles through apps on the current desktop, including minimized windows. Identity uses the Wayland client and app ID.
-- Select the Luma symbol for System Settings. Dock size, date and weekday preferences use the isolated XDG profile. Network reads the current connection through the optional, already installed nmcli tool. It does not edit configuration, scan for networks or request passwords. Open the Wi-Fi menu to refresh. On unsupported systems the status may be unavailable.
+- Select the Luma symbol for System Settings. Dock size, date and weekday preferences use the isolated XDG profile. The panel reads the current connection when you open its menu. Use the Network page for active scans and connection requests. On unsupported systems the status may be unavailable.
 - For functional testing only, start an isolated 1920 × 1080 virtual lab at scale 1 with the PC profile and preview enabled. Run `XDG_RUNTIME_DIR=/path/from/launcher python3 probe.py --workspaces`. This modifies a disposable note. Performance results for this milestone must come from physical sessions.
 
 ## Dock and effects lab
 
-The physical launcher starts the desktop with Notes available on demand. Select the first Dock icon to open a note. Use `--with-notes` for the original startup scene, `--on-demand` for the same behavior in the virtual lab or `--shell-only` to omit the Notes launcher. Session shutdown still discards all notes.
+The physical launcher starts the desktop with Notes available on demand. Select Notes in the Dock to open a note. Use `--with-notes` for the original startup scene, `--on-demand` for the same behavior in the virtual lab or `--shell-only` to omit the Notes launcher. Session shutdown still discards all notes.
 
-The Dock pins Notes, Ptyxis, GNOME Calculator and System Settings. It uses the external apps' local desktop entries with a limited hicolor and pixmaps lookup. Install `ptyxis` and `gnome-calculator` to test both launchers. Open **System Settings → Desktop & Dock → Reduce motion** to disable magnification and launch movement.
+The Dock pins Finder, Notes, Terminal (Ptyxis), GNOME Calculator and System Settings. It uses the installed Calculator desktop entry with a limited hicolor and pixmaps lookup. Install `ptyxis` and `gnome-calculator` to test both launchers. Open **System Settings → Desktop & Dock → Reduce motion** to disable magnification and launch movement.
 
-Set `LUMA_EFFECTS` to `off`, `shadows`, `glass` or `both` (default). Glass applies to the menu bar and Dock. Shadows apply to Notes and Settings. Neither effect is applied in the full-screen path. The fallback retains the ordinary shell colors.
+Set `LUMA_EFFECTS` to `off`, `shadows`, `glass` or `both` (default). Glass applies to the menu bar and Dock. Shadows apply to Finder, Notes and Settings. Neither effect is applied in the full-screen path. The fallback retains the ordinary shell colors.
 
 For a disposable physical benchmark only, start the launcher with `LUMA_EFFECTS_LAB=1 LUMA_TIMING=1 LUMA_SCALE=1 ./standalone.sh --with-notes > /path/to/private-log 2>&1`. Use a new private log, 1920 × 1080 at 75 Hz and medium Dock icons. From a second terminal as the same user, run `python3 measure-effects.py /path/to/private-log` in this directory. The sampler uses noninteractive sudo to read per-process memory and DRM counters on Magnolia. Inspect it before use. The script moves the foreground demo note and the pointer. Do not interact with the lab until it finishes. Keep lab controls disabled in regular sessions.
 

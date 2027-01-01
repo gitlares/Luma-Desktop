@@ -34,11 +34,29 @@ Prefer sampling existing surface textures for visible thumbnails. Avoid per-desk
 
 For each step, record CPU, PSS, per-process graphics memory, presentation count at idle and frame timing under interaction on the same hardware. Compare one, two and several empty spaces. Check that memory stabilizes after repeated creation and removal, idle work returns to baseline and hidden clients do not trigger visible redraws. Capture reproducible scenes at 100%, 125% and 150%. Report missed frames, including the 13.33 ms frame budget at 75 Hz, separately from end-to-end input latency.
 
-## Memory target and next checks
+## Efficiency on Magnolia
 
-The first target is 50 MiB of proportional RAM on Magnolia. Always publish both the empty desktop and the Notes workload. The panel has the largest share in the empty desktop. Measure these in order.
+Aim to use less RAM and CPU than GNOME while preserving visual quality, smooth interaction and application compatibility. The earlier 50 MiB estimate is historical. Start with the regular desktop path. Keep the two Vulkan compositor trials isolated until a measured bottleneck warrants further work.
+
+1. Compare fresh physical sessions on Magnolia using the same Ubuntu installation, display mode, scaling, applications and content. Alternate repeated runs. Document the active services and count equivalent desktop components on both sides. Separate application costs and call out missing functionality.
+2. Measure idle, opening an application, moving a window and switching applications. Report PSS, CPU, graphics memory, GPU time and presentation intervals separately. Keep the empty desktop and Notes scenes for Luma regressions.
+3. Check screenshots, input responsiveness and stability. Investigate repeatable regressions before adding another rendering path. The [earlier GNOME Shell sample](development-log.md#physical-session) covers only part of the session.
+
+### Further checks
 
 1. Compare the panel with and without color image uploads in an isolated physical build. Track GPU allocation granularity, application image caching, font residency and allocation peaks. Retain installed icons in the normal build.
 2. Compare release linking and optimization profiles on identical hardware. Report the clean build time, peak compiler memory, file size, mapped code pages and runtime PSS separately.
 3. Keep the compositor and document owner resilient to panel crashes. Measure shader compilation and driver caches separately from window movement. Repeat with several overlapping applications before adding an overview.
 4. Add CI for the catalog tests, workspace checks, lockfile inventory and visual probes. Keep the HDMI run as an independent physical check.
+
+### Proposed application discovery
+
+Offer Applications in the Dock, Command + Shift + A to browse and Command + Space to search. Present one virtual folder with localized names, the installed icons and an option to pin favorites. Keep executable files in their existing locations.
+
+Build one catalog on demand from the [XDG application directories](https://specifications.freedesktop.org/basedir-spec/latest/) and the [Desktop Entry specification](https://specifications.freedesktop.org/desktop-entry-spec/latest/). Honor desktop file ID precedence, Hidden overrides, NoDisplay, OnlyShowIn, NotShowIn and TryExec. Include Snap and Flatpak exports when present in the session search path. Test localized names, keywords, duplicate IDs and missing icons. Evaluate the system GIO launcher for Exec field codes and D-Bus activation. Never interpret a desktop entry as a shell command. Verify focus and new-window behavior for running apps. Keep this proposal independent of the compositor and avoid a resident indexing service.
+
+### Companion applications
+
+- Terminal should keep the system shell, a PTY and UNIX control sequences. Evaluate [alacritty_terminal](https://docs.rs/alacritty_terminal/latest/alacritty_terminal/) for terminal emulation behind a Rust GPUI interface before writing an emulator. Check licensing, PTY handling, Unicode, selection, scrollback, resizing, IME, accessibility, tabs, profiles and search against [Terminal workflows](https://support.apple.com/guide/terminal/welcome/mac). Measure the engine and the complete interface. A new dependency still requires approval. The current Terminal pin opens Ptyxis.
+- Finder is an on-demand Rust browser in the shared GPUI executable. The first version reads visible regular files and directories under the session home. It ignores symlinks and special files. Space toggles a small UTF-8 excerpt. Next validate image and PDF previews in isolation, file associations, history, tabs, copy, move, trash, undo, mounted volumes and accessibility. Reuse desktop services where appropriate. A dedicated Preview editor remains a separate proposal. Review public naming and artwork before release.
+- Laptop validation needs a real ARM64 Linux userspace and graphics stack, native build and dependency inventory, fractional scaling on a physical high-density display, touchpad gestures, brightness, battery reporting, lid events and suspend/resume. Keep energy policy behind a platform adapter. Current seat loss still ends the lab. Selecting one connector is only an initial fallback for machines with multiple displays.

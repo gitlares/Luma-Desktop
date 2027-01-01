@@ -39,6 +39,40 @@ def click(x,y):
 def move(x, y):
     s.sendall(struct.pack('!BBHH', 5, 0, x, y))
 
+if sys.argv[1:] == ["--finder"]:
+    # Run with an isolated empty home containing only Documents/Example.txt.
+    assert (w,h)==(1920,1080)
+    click(828,1025)
+    time.sleep(1)
+    move(10,10)
+    def pane(name):
+        return screen(name)[w*100*4:-w*120*4]
+    home=pane("home")
+    chord(0xff0d)
+    folder=pane("folder")
+    chord(32)
+    preview=pane("preview")
+    assert home!=folder and folder!=preview
+    chord(32)
+    assert pane("return")==folder
+    print("Finder navigation and Space preview verified")
+    s.close()
+    sys.exit(0)
+
+if sys.argv[1:] == ["--network"]:
+    control=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
+    control.connect(os.environ["XDG_RUNTIME_DIR"]+"/luma-control")
+    control.send(b"settings")
+    time.sleep(1)
+    before=screen("settings")
+    control.send(b"settings-network")
+    time.sleep(1)
+    after=screen("network")
+    assert before[200*w*4:-200*w*4]!=after[200*w*4:-200*w*4]
+    print("Network page opened in existing Settings window")
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--wallpapers"]:
     # Only the disposable lab places its config inside the preview runtime.
     from pathlib import Path
@@ -46,7 +80,7 @@ if sys.argv[1:] == ["--wallpapers"]:
     saved=rt/"config/luma/wallpaper"
     assert (w,h)==(1920,1080) and (rt/"config").is_dir() and not saved.exists()
     assert (rt/"wall-active").read_text().strip()=="default"
-    click(1059,1025)
+    click(1092,1025)
     time.sleep(1)
     click(672,522)
     for _ in range(60):
@@ -83,7 +117,7 @@ if sys.argv[1:] == ["--dock"]:
     def dock(name):
         return screen(name)[-180*w*4:]
     before=dock("before")
-    for x in (861,927,993,1059):
+    for x in (828,894,960,1026,1092):
         move(x,1025)
         time.sleep(.13)
     assert dock("magnified")!=before
@@ -111,7 +145,7 @@ if sys.argv[1:] == ["--workspaces"]:
     assert center('moved')==original
     chord(ctrl,left)
     assert center('previous')==empty
-    click(w//2+35,h-55)
+    click(w//2+66,h-55)
     # Move off the Dock so the tooltip does not cover the comparison area.
     move(120,200)
     time.sleep(2)

@@ -76,7 +76,8 @@ pub struct Monitor {
     card: Card,
     connector: kms::connector::Handle,
     crtc: kms::crtc::Handle,
-    mode: kms::Mode,
+    pub mode: kms::Mode,
+    pub mm: (i32, i32),
     buffers: [Scanout; 2],
     frames: usize,
     trace: bool,
@@ -117,47 +118,133 @@ fn arrow() -> MemoryRenderBuffer {
     )
 }
 
+fn active_seat() -> Result<(libseat::Seat, Rc<Cell<bool>>)> {
+    if unsafe { libc::geteuid() } == 0 || std::env::var_os("LUMA_PREVIEW").is_some() {
+        return Err("Monitor requires an unprivileged user and no remote viewer".into());
+    }
+    let enabled = Rc::new(Cell::new(false));
+    let active = enabled.clone();
+    let mut seat = libseat::Seat::open(move |s, e| match e {
+        libseat::SeatEvent::Enable => active.set(true),
+        libseat::SeatEvent::Disable => {
+            active.set(false);
+            let _ = s.disable();
+        }
+    })?;
+    for _ in 0..40 {
+        if enabled.get() {
+            break;
+        }
+        seat.dispatch(250)?;
+    }
+    if !enabled.get() {
+        return Err("Inactive seat".into());
+    }
+
+    Ok((seat, enabled))
+}
+
+fn select(card: &Card, res: &kms::ResourceHandles) -> Result<(kms::connector::Info, kms::Mode)> {
+    use kms::connector::{Interface, State};
+    let requested = std::env::var("LUMA_MODE")
+        .ok()
+        .filter(|s| s != "auto")
+        .map(|s| display::dimensions(&s))
+        .transpose()?;
+    let hz = std::env::var("LUMA_REFRESH")
+        .ok()
+        .filter(|s| s != "auto")
+        .map(|s| s.parse::<u32>())
+        .transpose()?;
+    let mut outputs = res
+        .connectors()
+        .iter()
+        .filter_map(|&c| card.get_connector(c, true).ok())
+        .filter(|c| c.state() == State::Connected)
+        .filter_map(|con| {
+            let index = display::choose(
+                con.modes().iter().map(|m| display::Candidate {
+                    size: (m.size().0.into(), m.size().1.into()),
+                    mhz: if m.hsync().2 == 0 || m.vsync().2 == 0 {
+                        0
+                    } else {
+                        Mode::from(*m).refresh
+                    },
+                    preferred: m.mode_type().contains(kms::ModeTypeFlags::PREFERRED),
+                    progressive: !m.flags().contains(kms::ModeFlags::INTERLACE),
+                }),
+                requested,
+                hz,
+            )?;
+            let mode = con.modes()[index];
+            Some((con, mode))
+        })
+        .collect::<Vec<_>>();
+    if outputs.len() > 1 {
+        eprintln!("Multiple outputs detected. Using one display in the single-output lab.");
+    }
+    outputs.sort_by_key(|(c, _)| {
+        !matches!(
+            c.interface(),
+            Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
+        )
+    });
+    outputs
+        .into_iter()
+        .next()
+        .ok_or_else(|| "No connected output supports the requested mode".into())
+}
+
+// Probe with the session's own permissions before the launcher sizes the wallpaper.
+pub fn probe() -> Result<()> {
+    let (mut seat, _enabled) = active_seat()?;
+    let requested = std::env::var_os("LUMA_RENDER_NODE").map(PathBuf::from);
+    let mut options = vec![];
+    for dev in smithay::backend::egl::EGLDevice::enumerate()? {
+        let (Ok(render), Ok(node)) = (dev.render_device_path(), dev.drm_device_path()) else {
+            continue;
+        };
+        if requested.as_ref().is_some_and(|p| *p != render) {
+            continue;
+        }
+        let Ok(gpu) = seat.open_device(&node) else {
+            continue;
+        };
+        let card = Card(gpu.as_fd().try_clone_to_owned()?);
+        if let Ok(res) = card.resource_handles()
+            && let Ok((con, mode)) = select(&card, &res)
+        {
+            use kms::connector::Interface;
+            let internal = matches!(
+                con.interface(),
+                Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
+            );
+            options.push((!internal, render, mode.size()));
+        }
+        drop(card);
+        seat.close_device(gpu)?;
+    }
+    options.sort();
+    let (_, render, (w, h)) = options
+        .first()
+        .ok_or("No accessible display with matching mode and render node")?;
+    display::dimensions(&format!("{w}x{h}"))?;
+    println!("{} {w}x{h}", render.display());
+    Ok(())
+}
 impl Monitor {
-    pub fn open(node: &Path, size: (i32, i32)) -> Result<Self> {
-        if unsafe { libc::geteuid() } == 0 || std::env::var_os("LUMA_PREVIEW").is_some() {
-            return Err("Monitor requires an unprivileged user and no remote viewer".into());
-        }
-        let enabled = Rc::new(Cell::new(false));
-        let active = enabled.clone();
-        let mut seat = libseat::Seat::open(move |s, e| match e {
-            libseat::SeatEvent::Enable => active.set(true),
-            libseat::SeatEvent::Disable => {
-                active.set(false);
-                let _ = s.disable();
-            }
-        })?;
-        for _ in 0..40 {
-            if enabled.get() {
-                break;
-            }
-            seat.dispatch(250)?;
-        }
-        if !enabled.get() {
-            return Err("Inactive seat".into());
-        }
+    pub fn open(node: &Path) -> Result<Self> {
+        let (mut seat, enabled) = active_seat()?;
         let gpu = seat.open_device(&node)?;
         let card = Card(gpu.as_fd().try_clone_to_owned()?);
         let gbm = GbmDevice::new(gpu.as_fd().try_clone_to_owned()?)?;
         let res = card.resource_handles()?;
-        let mut connected = res
-            .connectors()
-            .iter()
-            .filter_map(|&c| card.get_connector(c, true).ok())
-            .filter(|c| c.state() == kms::connector::State::Connected);
-        let con = connected.next().ok_or("No active connector")?;
-        if connected.next().is_some() {
-            return Err("Only one monitor supported".into());
-        }
-        let mode = *con
-            .modes()
-            .iter()
-            .find(|m| m.size() == (size.0 as u16, size.1 as u16) && m.vrefresh() == 75)
-            .ok_or("Requested 75 Hz mode unavailable")?;
+        let (con, mode) = select(&card, &res)?;
+        let size = mode.size();
+        let mm = con
+            .size()
+            .map(|(w, h)| (w as i32, h as i32))
+            .unwrap_or_default();
         let crtc = con
             .encoders()
             .iter()
@@ -235,6 +322,7 @@ impl Monitor {
             connector: con.handle(),
             crtc,
             mode,
+            mm,
             buffers,
             frames: 0,
             trace: std::env::var_os("LUMA_TIMING").is_some(),

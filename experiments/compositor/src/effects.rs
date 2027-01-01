@@ -60,7 +60,10 @@ impl Effects {
                 };
                 // Foreign clients may already paint their own shadows or have arbitrary shapes.
                 if !self.windows.contains_key(&id)
-                    && !matches!(app_id(w).as_str(), "org.luma.Notes" | "org.luma.Settings")
+                    && !matches!(
+                        app_id(w).as_str(),
+                        "org.luma.Notes" | "org.luma.Settings" | "org.luma.Finder"
+                    )
                 {
                     continue;
                 }
@@ -204,7 +207,11 @@ impl Lens {
                 1,
                 Transform::Normal,
                 None,
-                None,
+                // The backing texture contains physical pixels at scale 1.
+                // Keep its full source rectangle when the destination is HiDPI.
+                Some(Rectangle::from_size(
+                    (region.size.w as f64, region.size.h as f64).into(),
+                )),
                 Some(area.size),
                 None,
                 Kind::Unspecified,

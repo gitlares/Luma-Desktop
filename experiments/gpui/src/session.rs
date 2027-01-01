@@ -26,6 +26,17 @@ pub fn listen(role: Role, cx: &mut Context<Desk>) {
     };
     let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join(name);
     let socket = UnixDatagram::bind(path).expect("bind private session endpoint");
+    listen_on(socket, cx, Desk::receive);
+    if role == Role::Panel {
+        window_command("status", "");
+    }
+}
+
+pub fn listen_on<T: 'static>(
+    socket: UnixDatagram,
+    cx: &mut Context<T>,
+    receive: fn(&mut T, &str, &mut Context<T>),
+) {
     let (send, recv) = sync_channel(16);
     let wake = Arc::new(Mutex::new(None::<Waker>));
     let signal = wake.clone();
@@ -40,8 +51,7 @@ pub fn listen(role: Role, cx: &mut Context<Desk>) {
             }
         }
     });
-    // The session listener owns the documents even while the Notes window is closed.
-    let documents = cx.entity();
+    let owner = cx.entity();
     cx.spawn(async move |_, cx| {
         while let Some((bytes, n)) = poll_fn(|task| {
             let mut guard = wake.lock().unwrap();
@@ -59,13 +69,10 @@ pub fn listen(role: Role, cx: &mut Context<Desk>) {
             let Ok(msg) = std::str::from_utf8(&bytes[..n]) else {
                 continue;
             };
-            documents.update(cx, |d, cx| d.receive(msg, cx));
+            owner.update(cx, |d, cx| receive(d, msg, cx));
         }
     })
     .detach();
-    if role == Role::Panel {
-        window_command("status", "");
-    }
 }
 impl Desk {
     fn receive(&mut self, msg: &str, cx: &mut Context<Self>) {
@@ -84,9 +91,10 @@ impl Desk {
             "glass-on" => self.glass = true,
             "glass-off" => self.glass = false,
             "dismiss" => self.menu = None,
+            "network-changed" => Self::refresh_network(cx),
             "preferences" => self.prefs = settings::Preferences::load(),
-            "launch-settings" => Self::launch_settings(false, cx),
-            "launch-network" => Self::launch_settings(true, cx),
+            "launch-settings" => Self::launch_native("--settings", cx),
+            "launch-network" => Self::launch_native("--settings-network", cx),
             "cancel-cycle" => self.cycle = None,
             msg if msg.starts_with("cycle ") => {
                 if let Some((n, apps)) = msg[6..].split_once(' ') {
@@ -99,6 +107,7 @@ impl Desk {
                 }
             }
             "launch-calculator" => Self::launch_external("gnome-calculator", cx),
+            "launch-finder" => Self::launch_native("--finder", cx),
             "launch-terminal" => Self::launch_external("ptyxis", cx),
             _ => {
                 let mut parts = msg.split_whitespace();
@@ -145,6 +154,7 @@ impl Desk {
             Action::Read => "read",
             Action::Sidebar => "sidebar",
             Action::Calculator => "calculator",
+            Action::Finder => "finder",
             Action::Terminal => "terminal",
             _ => return false,
         };

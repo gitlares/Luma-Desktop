@@ -34,4 +34,8 @@ The first physical test on Magnolia and its optional display, seat and input dep
 
 Archive original screenshots of every version or build under [docs/screenshots](docs/screenshots/README.md). Never overwrite earlier captures. Record revision, platform, resolution, scale and scene. Use demo data, review privacy and distribution rights before publication and log any missing captures.
 
-Use 50 MiB PSS as the optimization target on Magnolia. State the process boundary, include any on-demand launcher, and report the desktop at startup and again with Notes open. Keep before/after workloads comparable. Report CPU, graphics memory and presentation cadence separately. Use physical sessions for performance claims. Track release graph size, duplicate versions, binary size and build time alongside the all-features license inventory.
+Aim for better efficiency than GNOME on Magnolia while preserving visual quality, responsiveness, stability and application compatibility. Compare equivalent physical workloads and account for the same session components. Report tradeoffs and avoid a fixed memory threshold. State the process boundary, include any on-demand launcher, and report the desktop at startup and again with Notes open. Keep before/after workloads comparable. Report CPU, graphics memory and presentation cadence separately. Use physical sessions for performance claims. Track release graph size, duplicate versions, binary size and build time alongside the all-features license inventory.
+
+## Native applications
+
+Write Luma's own applications in Rust. Follow Apple's macOS Human Interface Guidelines for placement, behavior and keyboard navigation while keeping Luma's artwork original. Measure launch cost, idle and active CPU, proportional memory and graphics work on Magnolia. Prefer on-demand tools. Clearly identify external application launchers and distinguish prototypes from complete replacements.

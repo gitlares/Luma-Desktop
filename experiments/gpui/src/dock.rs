@@ -8,10 +8,11 @@ use std::{
 };
 
 const GEAR:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.6" stroke-linejoin="round"><path d="M10 2h4l.6 2.6 2 .9 2.3-1.3 2.6 3-1.5 2.1.7 2 2 1-.7 3.7-2.6.2-1.2 1.8.6 2.3-3.5 1.6-1.6-2h-3.4l-1.6 2-3.5-1.6.6-2.3-1.2-1.8L2 16l-.7-3.7 2-1 .7-2-1.5-2.1 2.6-3 2.3 1.3 2-.9z"/><circle cx="12" cy="12" r="4"/></svg>"#;
-const TERM:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><path d="M4 6l6 6-6 6m9-1h7"/></svg>"#;
+const TERM: &[u8] = include_bytes!("../../../assets/brand/terminal.svg");
 
 pub fn label(code: char) -> &'static str {
     match code {
+        'F' => &ui().finder,
         'N' => &ui().notes,
         'C' => &ui().calculator,
         'T' => &ui().terminal,
@@ -83,11 +84,9 @@ fn installed(id: &str) -> Option<PathBuf> {
 
 pub fn icon_for(code: char, n: f32) -> Div {
     static CALCULATOR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    static TERMINAL: OnceLock<Option<PathBuf>> = OnceLock::new();
     let tile = row().size(px(n)).justify_center();
     let cache = match code {
         'C' => Some(&CALCULATOR),
-        'T' => Some(&TERMINAL),
         _ => None,
     };
     if let Some(cache) = cache
@@ -95,11 +94,41 @@ pub fn icon_for(code: char, n: f32) -> Div {
     {
         return tile.child(img(path.clone()).size_full().object_fit(ObjectFit::Contain));
     }
+    if code == 'F' || code == 'T' {
+        let finder = code == 'F';
+        let (top, bottom) = if finder {
+            (0x73e7ff, 0x0063dc)
+        } else {
+            (0x3d445a, 0x10131f)
+        };
+        let face = tile
+            .rounded(px(n * 0.26))
+            .border_1()
+            .border_color(rgba(0xffffff77))
+            .shadow_sm()
+            .bg(linear_gradient(
+                153.,
+                linear_color_stop(rgb(top), 0.),
+                linear_color_stop(rgb(bottom), 1.),
+            ));
+        return if finder {
+            face.child(mark(
+                include_bytes!("../../../assets/brand/finder.svg"),
+                n * 0.82,
+            ))
+        } else {
+            face.child(
+                svg()
+                    .data(TERM)
+                    .size(px(n * 0.71))
+                    .text_color(rgb(0x9df8e8)),
+            )
+        };
+    }
     let (glyph, top, bottom) = match code {
         'N' => (PEN, 0xac73ff, 0x5336df),
         'S' => (GEAR, 0x929eaf, 0x384456),
         'C' => (CALC, 0x494d6c, 0x202038),
-        'T' => (TERM, 0x495368, 0x171824),
         _ => (LOGO, 0x7680a4, 0x393b66),
     };
     tile.rounded(px(n * 0.26))
@@ -268,6 +297,7 @@ impl Render for Dock {
                             s.launch = Some((i, Instant::now()));
                         }
                         let action = match code {
+                            'F' => Action::Finder,
                             'N' => Action::Show,
                             'T' => Action::Terminal,
                             'C' => Action::Calculator,

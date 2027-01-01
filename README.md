@@ -24,9 +24,9 @@ Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Mission Control
 
 | Area | Demonstrated | Still needed |
 |---|---|---|
-| Compositor | Rust and Smithay, HDMI at 1080p and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, multiple displays and seat recovery |
+| Compositor | Rust and Smithay, automatic single-output selection, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, multiple displays and seat recovery |
 | Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus, application discovery and document recovery |
-| Applications | Pins for Notes, Ptyxis, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
+| Applications | Read-only Finder with text previews, Notes, Terminal via Ptyxis, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly clock and reading time examples | Broader extension points, stronger isolation and resource limits |
 
 Ubuntu LTS is the first platform. We aim to remain independent of any specific init system. [Architecture and compatibility](docs/architecture.md) explains the tradeoffs. Our [measurements](docs/development-log.md) distinguish physical sessions from virtual tests and report graphics memory alongside CPU and PSS.
@@ -35,13 +35,15 @@ See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [me
 
 ## A lighter desktop
 
-The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The shell resolves installed icons for Calculator and Ptyxis from their desktop entries and uses original Luma artwork for its own apps.
+The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The shell uses Calculator's installed icon and original Luma marks for Finder and the Terminal launcher. The network icon opens status and Settings for Wi-Fi and Ethernet. Changing networks on hardware still needs validation.
 
 Open **System Settings → Wallpaper** to change the background across desktops. The physical session remembers the selection. [Local image setup](experiments/compositor/README.md) explains how to add the three optional images.
 
 Luma reuses application surfaces, computes shadows on the GPU and filters only the regions behind the Dock and menu bar. The two effects are independently switchable. On Magnolia, moving Notes behind the Dock with both effects enabled added about **0.13 ms of GPU work per presentation** in a ten-second comparison. All four variants recorded 600 presentations each. Input latency requires a separate test.
 
-Our startup target is **50 MiB PSS**. On Magnolia (Ryzen 5 5500, Radeon RX 6500 XT), the standalone desktop with the regular compositor and a compact GPUI trial measured **85.62 MiB** at startup and **105.71 MiB** with Notes. The matching controls measured 90.44 and 116.55 MiB. These totals cover the compositor, panel with Dock and the on-demand launcher or Notes. Graphics memory is separate. See the [physical comparison of GPUI, ash and wgpu](docs/renderer-lab.md), [earlier tests](docs/development-log.md#physical-benchmark) and [build inventory](tools/measure_build.py).
+We aim to use less memory and CPU than GNOME while preserving image quality and responsiveness. In a [physical comparison on Magnolia](docs/physical-desktops.md), the Luma compositor and panel used 81.47 MiB at startup and GNOME Shell used 158.76 MiB. Luma used more graphics-engine time during sidebar changes. The login environments include different services.
+
+**Luma measurements.** On Magnolia (Ryzen 5 5500, Radeon RX 6500 XT), the standalone desktop with the regular compositor and a compact GPUI trial measured **85.62 MiB** at startup and **105.71 MiB** with Notes. The matching controls measured 90.44 and 116.55 MiB. These totals cover the compositor, panel with Dock and the on-demand launcher or Notes. Graphics memory is separate. See the [physical comparison of GPUI, ash and wgpu](docs/renderer-lab.md), [earlier tests](docs/development-log.md#physical-benchmark) and [build inventory](tools/measure_build.py).
 
 ## Try it and contribute
 

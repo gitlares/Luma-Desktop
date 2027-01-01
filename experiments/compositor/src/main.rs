@@ -79,6 +79,7 @@ mod delegates;
 mod input;
 mod workspaces;
 use workspaces::{Desktops, Workspace};
+mod display;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 #[cfg(not(feature = "vulkan-lab"))]
@@ -317,7 +318,9 @@ impl XdgShellHandler for App {
             let size = self.extent();
             let pos = match app_id(&w).as_str() {
                 "org.luma.Notes" => (((size.w - 844) / 2).max(0), ((size.h - 556) / 2).max(36)),
-                "org.luma.Settings" => (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(36)),
+                "org.luma.Finder" | "org.luma.Settings" => {
+                    (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(36))
+                }
                 "org.gnome.Calculator" => ((size.w - 400).max(0), 46),
                 _ => {
                     self.publish();
@@ -466,6 +469,10 @@ delegate_fractional_scale!(App);
 delegate_viewporter!(App);
 
 fn main() -> Result<()> {
+    #[cfg(feature = "monitor")]
+    if std::env::args().nth(1).as_deref() == Some("--probe-output") {
+        return monitor::probe();
+    }
     let mut display = Display::<App>::new()?;
     let dh = display.handle();
     let runtime = PathBuf::from(std::env::var("XDG_RUNTIME_DIR")?);
@@ -524,54 +531,66 @@ fn main() -> Result<()> {
     let _outputs = OutputManagerState::new_with_xdg_output::<App>(&dh);
     let _fractional = FractionalScaleManagerState::new::<App>(&dh);
     let _viewport = ViewporterState::new::<App>(&dh);
-    let output = Output::new(
-        "Luma-1".into(),
-        PhysicalProperties {
-            size: (340, 212).into(),
-            subpixel: Subpixel::Unknown,
-            make: "Luma".into(),
-            model: if direct { "Monitor" } else { "Virtual" }.into(),
-        },
-    );
-    let (width, height) = match std::env::var("LUMA_MODE").as_deref() {
-        Ok("1920x1080") => (1920, 1080),
-        Ok("2560x1440") => (2560, 1440),
-        Ok("3840x2160") => (3840, 2160),
-        Ok("1280x800") | Err(_) => (1280, 800),
-        _ => return Err("unknown mode".into()),
-    };
-    let scale: f64 = std::env::var("LUMA_SCALE")
-        .unwrap_or_else(|_| "1".into())
-        .parse()?;
-    if ![1., 1.25, 1.5, 1.75, 2.].contains(&scale) {
-        return Err("unknown scale".into());
-    }
-    let mode = Mode {
-        size: (width, height).into(),
-        refresh: 75000,
-    };
-    output.change_current_state(
-        Some(mode),
-        Some(Transform::Normal),
-        Some(Scale::Fractional(scale)),
-        Some((0, 0).into()),
-    );
-    output.set_preferred(mode);
-    let _global = output.create_global::<App>(&dh);
-    let mut space = Space::default();
-    space.map_output(&output, (0, 0));
-    #[cfg(not(feature = "vulkan-lab"))]
-    let mut tracker = OutputDamageTracker::from_output(&output);
     #[cfg(not(feature = "monitor"))]
     if direct {
         return Err("Rebuild with --features monitor".into());
     }
     #[cfg(feature = "monitor")]
     let mut monitor = if direct {
-        Some(monitor::Monitor::open(&primary?, (width, height))?)
+        Some(monitor::Monitor::open(&primary?)?)
     } else {
         None
     };
+
+    #[cfg(feature = "monitor")]
+    let physical = monitor.as_ref().map(|m| (Mode::from(m.mode), m.mm));
+    #[cfg(not(feature = "monitor"))]
+    let physical: Option<(Mode, (i32, i32))> = None;
+    let (mode, mm) = if let Some(output) = physical {
+        output
+    } else {
+        let size =
+            display::dimensions(&std::env::var("LUMA_MODE").unwrap_or_else(|_| "1280x800".into()))?;
+        (
+            Mode {
+                size: size.into(),
+                refresh: 75000,
+            },
+            (340, 212),
+        )
+    };
+    let (width, height) = (mode.size.w, mode.size.h);
+    let scale: f64 = match std::env::var("LUMA_SCALE").as_deref() {
+        #[cfg(feature = "monitor")]
+        Ok("auto") | Err(_) if direct => display::automatic_scale((width, height), mm),
+        Ok(s) => s.parse()?,
+        Err(_) => 1.,
+    };
+    if ![1., 1.25, 1.5, 1.75, 2.].contains(&scale) {
+        return Err("unknown scale".into());
+    }
+    let output = Output::new(
+        "Luma-1".into(),
+        PhysicalProperties {
+            size: mm.into(),
+            subpixel: Subpixel::Unknown,
+            make: "Luma".into(),
+            model: if direct { "Monitor" } else { "Virtual" }.into(),
+        },
+    );
+    output.change_current_state(
+        Some(mode),
+        Some(Transform::Normal),
+        Some(Scale::Fractional(scale)),
+        Some((0, 0).into()),
+    );
+    let refresh_mhz = mode.refresh;
+    output.set_preferred(mode);
+    let _global = output.create_global::<App>(&dh);
+    let mut space = Space::default();
+    space.map_output(&output, (0, 0));
+    #[cfg(not(feature = "vulkan-lab"))]
+    let mut tracker = OutputDamageTracker::from_output(&output);
     #[cfg(not(feature = "vulkan-lab"))]
     let mut buffer: Option<GlesRenderbuffer> = if direct {
         None
@@ -635,11 +654,12 @@ fn main() -> Result<()> {
         cycle: None,
     };
     eprintln!(
-        "Luma: {width}x{height} @ 75, scale={scale}, {}",
+        "Luma: {width}x{height} @ {} mHz, scale={scale}, {}",
+        refresh_mhz,
         render_node.display()
     );
     let epoch = Instant::now();
-    let period = Duration::from_nanos(1_000_000_000 / 75);
+    let period = Duration::from_nanos(1_000_000_000_000 / refresh_mhz as u64);
     let mut next = epoch;
     #[cfg(not(feature = "vulkan-lab"))]
     let mut first = true;
@@ -733,7 +753,7 @@ fn main() -> Result<()> {
                         let (x, y) = if index == 4 {
                             (960, 540)
                         } else {
-                            (861 + 66 * index, 1025)
+                            (960 - dock_layout::width(54) / 2 + 37 + 66 * index, 1025)
                         };
                         state.mouse(x as u16, y, 0, epoch.elapsed().as_millis() as u32);
                     }

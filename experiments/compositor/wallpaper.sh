@@ -15,10 +15,9 @@ luma_render() {
 }
 
 luma_prepare_wallpaper() {
-    case "$2" in
-        1280x800|1920x1080|2560x1440|3840x2160) ;;
-        *) echo 'Unsupported wallpaper size' >&2; return 1 ;;
-    esac
+    printf '%s\n' "$2" | LC_ALL=C grep -Eq '^[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$' || return 1
+    [ "${2%x*}" -le 16384 ] && [ "${2#*x}" -le 16384 ] &&
+        [ "$((${2%x*} * ${2#*x}))" -le 40000000 ] || return 1
     unset LUMA_BACKGROUND_RGBA LUMA_WALLPAPER LUMA_WALLPAPER_TOOL
     export LUMA_WALLPAPER_DIR="$PWD/../../assets/wallpapers"
     export LUMA_WALLPAPER_SIZE="$2"

@@ -96,6 +96,7 @@ impl App {
         let mut message = format!("cycle {} ", cycle.selected);
         for w in cycle.items.iter().take(12) {
             message.push(match app_id(w).as_str() {
+                "org.luma.Finder" => 'F',
                 "org.luma.Notes" => 'N',
                 "org.gnome.Calculator" => 'C',
                 "org.luma.Settings" => 'S',

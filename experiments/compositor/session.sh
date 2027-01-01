@@ -11,7 +11,7 @@ cleanup() {
         if [[ -n "$p" ]]; then kill "$p" 2>/dev/null || :; fi
     done
     wait || :
-    rm -f "$rt"/{wall.png,wall.rgba,wayland-luma,wayland-luma.lock,luma-control,luma-panel,luma-notes,start-notes}
+    rm -f "$rt"/{wall.png,wall.rgba,wayland-luma,wayland-luma.lock,luma-control,luma-panel,luma-notes,luma-settings,start-notes}
     rm -f "$rt"/{wall-active,wall-active.tmp,wall-reply,preview-*.png,next-*.rgba}
     rmdir "$rt" 2>/dev/null || :
 }
