@@ -88,7 +88,7 @@ fn main() {
         let dock = desk.clone();
         cx.open_window(
             layer("luma-dock", Anchor::BOTTOM, 190., 92.),
-            move |_, cx| cx.new(|cx| Dock(Surface::new(dock, cx))),
+            move |_, cx| cx.new(|cx| Dock::new(dock, cx)),
         )
         .detach_and_log_err(cx);
         if role == Role::Combined && !shell_only {
@@ -205,6 +205,7 @@ struct Desk {
     current: usize,
     total: usize,
     app: String,
+    glass: bool,
     prefs: settings::Preferences,
     network: network::Network,
     cycle: Option<(usize, String)>,
@@ -232,6 +233,7 @@ impl Desk {
             current: 1,
             total: 1,
             app: String::new(),
+            glass: false,
             prefs: settings::Preferences::load(),
             network: network::Network::Unknown,
             cycle: None,
@@ -484,6 +486,22 @@ struct Surface {
     desk: Entity<Desk>,
 }
 struct Dock(Surface);
+impl Dock {
+    fn new(desk: Entity<Desk>, cx: &mut Context<Self>) -> Self {
+        // Clock, menus and focus changes belong to the panel alone.
+        let appearance = |d: &Desk| (d.prefs.pixels(), d.glass);
+        let mut last = appearance(desk.read(cx));
+        cx.observe(&desk, move |_, desk, cx| {
+            let next = appearance(desk.read(cx));
+            if last != next {
+                last = next;
+                cx.notify();
+            }
+        })
+        .detach();
+        Self(Surface { desk })
+    }
+}
 struct Notes {
     surface: Surface,
     focus: FocusHandle,
@@ -540,7 +558,7 @@ impl Render for Surface {
         let mut bar = row()
             .w_full()
             .h(px(36.))
-            .bg(rgba(0xfffcfff0))
+            .bg(rgba(if d.glass { 0xfffcffa8 } else { 0xfffcfff0 }))
             .px(px(16.))
             .gap(px(2.));
         for (i, name) in menus.into_iter().enumerate() {
@@ -724,12 +742,18 @@ impl Render for Surface {
 }
 
 impl Render for Dock {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let n = self.0.desk.read(cx).prefs.pixels();
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let desk = self.0.desk.read(cx);
+        let n = desk.prefs.pixels();
+        // Include the 18 point bottom gutter in the layer, outside the lens.
+        let bounds = size(px(n * 2. + 32.), px(n + 38.));
+        if window.viewport_size() != bounds {
+            window.resize(bounds);
+        }
         let mut dock = row()
             .p(px(9.))
             .gap(px(12.))
-            .bg(rgba(0xfaf6ffb8))
+            .bg(rgba(if desk.glass { 0xfaf6ff30 } else { 0xfaf6ffb8 }))
             .border_1()
             .border_color(rgba(0xffffffcb))
             .rounded(px(25.));

@@ -81,6 +81,8 @@ impl Desk {
             return;
         }
         match msg {
+            "glass-on" => self.glass = true,
+            "glass-off" => self.glass = false,
             "dismiss" => self.menu = None,
             "preferences" => self.prefs = settings::Preferences::load(),
             "launch-settings" => Self::launch_settings(false, cx),

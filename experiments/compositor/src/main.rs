@@ -74,14 +74,18 @@ mod delegates;
 mod input;
 mod workspaces;
 use workspaces::{Desktops, Workspace};
+mod effects;
 #[cfg(feature = "monitor")]
 mod monitor;
 mod preview;
 use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::{Kind, memory::MemoryRenderBufferRenderElement};
+use smithay::backend::renderer::gles::element::{PixelShaderElement, TextureShaderElement};
 type Scene = SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>;
 smithay::backend::renderer::element::render_elements! {
-    Draw<=GlesRenderer>;
+    Draw<='a, GlesRenderer>;
+    Shadow=PixelShaderElement,
+    Glass=&'a TextureShaderElement,
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Pointer=MemoryRenderBufferRenderElement<GlesRenderer>,
     Desktop=Scene,
@@ -100,6 +104,7 @@ struct App {
     seat: Seat<Self>,
     layers: WlrLayerShellState,
     dma: DmabufState,
+    effects: effects::Mode,
     renderer: GlesRenderer,
     output: Output,
     scale: f64,
@@ -558,7 +563,17 @@ fn main() -> Result<()> {
             Ok(texture)
         })
         .transpose()?;
+    let mut effects = effects::Effects::default();
+    let mut mode =
+        effects::Mode::parse(&std::env::var("LUMA_EFFECTS").unwrap_or_else(|_| "both".into()))
+            .ok_or("Unknown effects mode")?;
+    if let Err(e) = effects.prepare(&mut renderer, mode) {
+        eprintln!("Disabling effects: {e}");
+        mode = effects::Mode::parse("off").unwrap();
+    }
+    let effects_lab = std::env::var("LUMA_EFFECTS_LAB").as_deref() == Ok("1");
     let mut state = App {
+        effects: mode,
         compositor_state: CompositorState::new::<App>(&dh),
         xdg: XdgShellState::new::<App>(&dh),
         layers: WlrLayerShellState::new::<App>(&dh),
@@ -661,6 +676,42 @@ fn main() -> Result<()> {
         let mut data = [0u8; 96];
         while let Ok(n) = control.recv(&mut data) {
             let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
+            if msg == "status" {
+                state.notify_panel(if state.effects.glass {
+                    "glass-on"
+                } else {
+                    "glass-off"
+                });
+            }
+            if effects_lab {
+                if let Some(mode) = msg.strip_prefix("effects ").and_then(effects::Mode::parse) {
+                    if effects.prepare(&mut state.renderer, mode).is_ok() {
+                        state.effects = mode;
+                        state.notify_panel(if mode.glass { "glass-on" } else { "glass-off" });
+                        state.dirty = true;
+                    }
+                    continue;
+                }
+                if let Some((x, y)) = msg
+                    .strip_prefix("bench-move ")
+                    .and_then(|v| v.split_once(' '))
+                {
+                    if let (Ok(x), Ok(y), Some(w)) =
+                        (x.parse::<i32>(), y.parse::<i32>(), state.front())
+                    {
+                        let size = state.extent();
+                        if (0..size.w).contains(&x)
+                            && (0..size.h).contains(&y)
+                            && app_id(&w) == "org.luma.Notes"
+                            && state.current.full.is_none()
+                        {
+                            state.current.space.map_element(w, (x, y), false);
+                            state.dirty = true;
+                        }
+                    }
+                    continue;
+                }
+            }
             if direct {
                 state.control(msg);
                 continue;
@@ -707,14 +758,7 @@ fn main() -> Result<()> {
                     .into(),
                 );
             }
-            let mut fb = match buffer.as_mut() {
-                Some(b) => state.renderer.bind(b)?,
-                #[cfg(feature = "monitor")]
-                None => state.renderer.bind(monitor.as_mut().unwrap().back())?,
-                #[cfg(not(feature = "monitor"))]
-                None => unreachable!(),
-            };
-            let result = if let Some((win, _, _)) = &state.current.full {
+            if let Some((win, _, _)) = &state.current.full {
                 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
                 let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
                     render_elements_from_surface_tree(
@@ -726,13 +770,6 @@ fn main() -> Result<()> {
                         Kind::Unspecified,
                     );
                 extra.extend(elements.into_iter().map(Draw::from));
-                tracker.render_output(
-                    &mut state.renderer,
-                    &mut fb,
-                    age,
-                    &extra,
-                    [0., 0., 0., 1.],
-                )?
             } else {
                 let scene = space_render_elements(
                     &mut state.renderer,
@@ -755,14 +792,28 @@ fn main() -> Result<()> {
                         .into(),
                     );
                 }
-                tracker.render_output(
-                    &mut state.renderer,
-                    &mut fb,
-                    age,
-                    &extra,
-                    [0.14, 0.12, 0.26, 1.],
-                )?
+                if let Err(err) = effects.decorate(&mut state, &mut extra) {
+                    eprintln!("Disabling effects: {err}");
+                    state.effects = effects::Mode::parse("off").unwrap();
+                    state.notify_panel("glass-off");
+                    state.dirty = true;
+                    continue;
+                }
+            }
+            let mut fb = match buffer.as_mut() {
+                Some(b) => state.renderer.bind(b)?,
+                #[cfg(feature = "monitor")]
+                None => state.renderer.bind(monitor.as_mut().unwrap().back())?,
+                #[cfg(not(feature = "monitor"))]
+                None => unreachable!(),
             };
+            let result = tracker.render_output(
+                &mut state.renderer,
+                &mut fb,
+                age,
+                &extra,
+                [0.14, 0.12, 0.26, 1.],
+            )?;
             first = false;
             if preview.needed(result.damage.is_some()) {
                 let map = state.renderer.copy_framebuffer(
