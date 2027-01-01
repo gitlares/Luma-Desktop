@@ -1,9 +1,9 @@
 //! Shared logical geometry for the shell layer, input region and glass.
 pub const HEADROOM: i32 = 106;
 pub const SIDE_LABEL: i32 = 130;
-pub const PAD: i32 = 50;
-pub const GUTTER: i32 = 18;
-pub const RADIUS: f32 = 26.;
+pub const PAD: i32 = 66;
+pub const GUTTER: i32 = 8;
+pub const RADIUS: f32 = 21.;
 pub const PINS: [(char, &str); 5] = [
     ('F', "org.luma.Finder"),
     ('N', "org.luma.Notes"),

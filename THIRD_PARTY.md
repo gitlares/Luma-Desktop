@@ -40,3 +40,7 @@ Finder resolves icons from the local system on demand. Keep captures of the full
 ### Optional notification receiver · 2027-01-01
 
 The panel directly enables the existing MIT-licensed zbus 6.12.0 with service and default-rt features. No new package versions or daemons. Keep the locked notices. Linux release trees with and without notifications contain both zbus majors. GPUI's [AccessKit Unix](https://docs.rs/crate/accesskit_unix/0.22.1) and [ashpd 0.13](https://docs.rs/crate/ashpd/0.13.13) still require 5.x. The newer portal, notify-rust and oo7 paths already use 6.x. Recheck with `cargo tree --locked --edges normal --features notifications -i zbus@5.19.3` and the same command for 6.12.0 in experiments/gpui. Revisit when the accessibility and portal consumers migrate. Forcing a different major would require porting those consumers.
+
+### Native appearance · 2027-01-01
+
+Luma uses its own GPUI drawing code, inline vector paths and GLSL. No additional Rust dependency, icon pack or background service. The optional local HEIC slot uses the installed ImageMagick decoder during selection and startup. HEIC support depends on the host build. The image and any captures of private wallpaper trials must remain outside the distribution. See the [Dragonfruit licensing and design review](docs/native-appearance.md#design-research-and-licensing) for the boundary between design research and reuse.

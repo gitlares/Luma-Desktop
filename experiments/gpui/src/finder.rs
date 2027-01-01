@@ -50,6 +50,8 @@ fn excerpt(path: &Path) -> Option<String> {
 }
 
 struct Finder {
+    prefs: settings::Preferences,
+    colors: settings::Colors,
     focus: FocusHandle,
     home: PathBuf,
     dir: PathBuf,
@@ -86,7 +88,17 @@ pub fn run() {
                     let home = std::env::var_os("HOME")
                         .map(PathBuf::from)
                         .unwrap_or_default();
+                    let prefs = settings::Preferences::load();
+                    cx.observe_window_activation(w, |s: &mut Finder, w, cx| {
+                        if w.is_window_active() {
+                            s.prefs = settings::Preferences::load();
+                        }
+                        cx.notify();
+                    })
+                    .detach();
                     let mut view = Finder {
+                        colors: prefs.colors(w),
+                        prefs,
                         focus,
                         home: home.clone(),
                         dir: home.clone(),
@@ -342,22 +354,23 @@ impl Finder {
         let selected = i == self.selected;
         row()
             .id(("entry", i))
-            .h(px(34.))
+            .h(px(22.))
             .px(px(10.))
             .gap(px(8.))
-            .rounded(px(7.))
-            .when(selected, |d| d.bg(rgb(0x1678ed)).text_color(white()))
-            .when(!selected && i % 2 == 1, |d| d.bg(rgb(0xf4f5f8)))
+            .text_size(px(13.))
+            .when(selected, |d| d.bg(self.colors.accent).text_color(white()))
+            .when(!selected && i % 2 == 1, |d| d.bg(self.colors.card))
             .child(
                 svg()
                     .data(if item.folder { FOLDER } else { FILE })
-                    .size(px(23.))
+                    .size(px(16.))
                     .text_color(if selected {
                         white()
                     } else {
                         rgb(if item.folder { 0x24a4ee } else { MUTED }).into()
                     }),
             )
+            .w_full()
             .child(div().flex_1().truncate().child(item.name.clone()))
             .when(item.folder, |d| d.child("›"))
             .on_click(cx.listener(move |s, e: &ClickEvent, _, cx| {
@@ -370,7 +383,9 @@ impl Finder {
     }
 }
 impl Render for Finder {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.colors = self.prefs.colors(w);
+        let colors = self.colors;
         let title = if self.apps.is_some() {
             ui().applications.clone()
         } else if self.preview.is_some() {
@@ -386,13 +401,13 @@ impl Render for Finder {
         };
         let side = div()
             .h_full()
-            .w(px(188.))
+            .w(px(surfaces::FINDER as f32))
             .rounded_l(px(17.))
-            .bg(rgb(0xeeeef7))
-            .child(settings::traffic_lights())
+            .bg(colors.side)
+            .child(chrome::lights(w,None))
             .child(
                 strong()
-                    .text_color(rgb(MUTED))
+                    .text_color(self.colors.muted)
                     .text_size(px(12.))
                     .m(px(16.))
                     .child(ui().favorites.as_str()),
@@ -407,28 +422,35 @@ impl Render for Finder {
                     .rounded(px(8.))
                     .cursor_pointer()
                     .when(self.apps.is_none() && self.dir == self.home, |d| {
-                        d.bg(rgb(0xdedeea))
+                        d.bg(colors.selection)
                     })
-                    .child(dock::icon_for('F', 23.))
+                    .child(svg().data(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M1 9 10 1l9 8m-16-2v11h5v-6h4v6h5V7" fill="none" stroke="black" stroke-width="1.6" stroke-linejoin="round"/></svg>"# as &[u8]).size(px(18.)).text_color(colors.accent))
                     .child(ui().home.as_str())
                     .on_click(cx.listener(|s, _, _, cx| s.open(s.home.clone(), cx))),
             );
         let side=side.child(row().id("applications").mx(px(10.)).px(px(9.)).gap(px(8.)).h(px(35.)).rounded(px(8.)).cursor_pointer()
-            .when(self.apps.is_some(),|d|d.bg(rgb(0xdedeea)))
-            .child(svg().data(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9" rx="3"/><rect x="13" y="2" width="9" height="9" rx="3"/><rect x="2" y="13" width="9" height="9" rx="3"/><rect x="13" y="13" width="9" height="9" rx="3"/></svg>"# as &[u8]).size(px(22.)).text_color(rgb(0x147ef5)))
+            .when(self.apps.is_some(),|d|d.bg(colors.selection))
+            .child(svg().data(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9" rx="3"/><rect x="13" y="2" width="9" height="9" rx="3"/><rect x="2" y="13" width="9" height="9" rx="3"/><rect x="13" y="13" width="9" height="9" rx="3"/></svg>"# as &[u8]).size(px(22.)).text_color(colors.accent))
             .child(ui().applications.as_str()).on_click(cx.listener(|s,_,_,cx|s.applications(cx))));
         let selected = self.apps.as_ref().and_then(|apps| apps.get(self.selected));
         let header = row()
-            .h(px(56.))
+            .h(px(52.))
+            .flex_none()
+            .border_b_1()
+            .border_color(colors.line)
             .px(px(16.))
             .gap(px(14.))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
             .child(
-                div()
+                chrome::capsule()
+                    .w(px(36.))
                     .id("back")
                     .text_size(px(25.))
                     .cursor_pointer()
-                    .child("‹")
+                    .child(chrome::arrow(
+                        false,
+                        self.apps.is_some() || self.dir != self.home || self.preview.is_some(),
+                    ))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|s, _, _, cx| {
                         if s.preview.is_some() {
@@ -438,13 +460,13 @@ impl Render for Finder {
                         }
                     })),
             )
-            .child(strong().flex_1().truncate().child(title))
+            .child(strong().text_size(px(15.)).flex_1().truncate().child(title))
             .when_some(selected, |d, a| {
                 d.child(
                     div()
                         .max_w(px(348.))
                         .truncate()
-                        .text_color(rgb(MUTED))
+                        .text_color(self.colors.muted)
                         .text_size(px(13.))
                         .child(a.name.clone()),
                 )
@@ -453,7 +475,8 @@ impl Render for Finder {
                 self.items.get(self.selected).is_some_and(|i| !i.folder),
                 |d| {
                     d.child(
-                        div()
+                        chrome::capsule()
+                            .px(px(12.))
                             .id("look")
                             .cursor_pointer()
                             .text_color(rgb(0x0878ea))
@@ -469,7 +492,7 @@ impl Render for Finder {
             .flex_1()
             .h_full()
             .rounded_r(px(17.))
-            .bg(white())
+            .bg(colors.paper)
             .child(header);
         if let Some(text) = &self.preview {
             pane = pane.child(
@@ -481,7 +504,7 @@ impl Render for Finder {
                     .child(text.clone()),
             )
         } else if let Some(msg) = self.message {
-            pane = pane.child(div().p(px(20.)).text_color(rgb(MUTED)).child(msg))
+            pane = pane.child(div().p(px(20.)).text_color(self.colors.muted).child(msg))
         } else if let Some(apps) = &self.apps {
             pane = pane.child(
                 uniform_list(
@@ -505,24 +528,26 @@ impl Render for Finder {
                     }),
                 )
                 .track_scroll(&self.scroll)
-                .mx(px(12.))
+                .w_full()
+                .mt(px(4.))
                 .flex_1(),
             )
         }
         base()
+            .text_color(colors.ink)
+            .text_size(px(13.))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .flex()
             .rounded(px(17.))
             .overflow_hidden()
-            .text_size(px(15.))
             .child(side)
             .child(
                 pane.child(
                     div()
                         .p(px(10.))
                         .text_size(px(12.))
-                        .text_color(rgb(MUTED))
+                        .text_color(self.colors.muted)
                         .child(if self.failed {
                             ui().launch_failed.as_str()
                         } else if self.apps.is_some() {

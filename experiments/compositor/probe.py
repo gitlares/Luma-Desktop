@@ -185,6 +185,83 @@ if sys.argv[1:] == ["--network"]:
     s.close()
     sys.exit(0)
 
+if sys.argv[1:] == ["--window-controls"]:
+    # Default Notes geometry in an isolated preview. Test all three targets
+    # and the sidebar toggle with the actual client and compositor.
+    from pathlib import Path
+    assert (w, h) == (1920, 1080)
+    assert (Path(os.environ["XDG_RUNTIME_DIR"]) / "config").is_dir()
+    def region(name, x, y, width, height):
+        image = screen(name)
+        return b"".join(image[(w*i+x)*4:(w*i+x+width)*4] for i in range(y, y+height))
+    def page(name):
+        move(350, 400)
+        return region(name, 555, 332, 764, 426)
+    before = page("initial")
+    idle = region("buttons", 555, 277, 68, 22)
+    move(565, 289)
+    assert region("hover", 555, 277, 68, 22) != idle
+    click(725, 289)
+    assert page("expanded") != before
+    click(725, 289)
+    assert page("sidebar") == before
+    click(588, 289)
+    assert page("minimized") != before
+    cmd = {"mac": 0xffeb, "pc": 0xffe9}[os.environ.get("LUMA_KEYBOARD", "mac")]
+    chord(cmd, 0xff09)
+    assert page("restored") == before
+    click(611, 289)
+    assert page("fullscreen") != before
+    chord(0xffe3, cmd, ord("f"))
+    assert page("windowed") == before
+    click(565, 289)
+    assert page("closed") != before
+    print("Window hover, sidebar, minimize, restore, fullscreen and close verified")
+    s.close()
+    sys.exit(0)
+
+if sys.argv[1:] == ["--appearance"]:
+    import tomllib
+    from pathlib import Path
+
+    # Exercise real hit targets and the persisted values in a disposable profile.
+    rt = Path(os.environ["XDG_RUNTIME_DIR"])
+    config = rt / "config/luma/settings.toml"
+    assert (w, h) == (1920, 1080) and (rt / "config").is_dir() and not config.exists()
+    def prefs():
+        return tomllib.loads(config.read_text())
+    def content(name):
+        move(300, 200)
+        # Only the Settings detail pane. Exclude underlying windows and shadows.
+        pixels = screen(name)
+        return b"".join(pixels[(w*y+825)*4:(w*y+1320)*4] for y in range(230, 770))
+
+    # Open Settings from the part of its magnified icon above the shelf.
+    move(1092, 1025)
+    time.sleep(.5)
+    click(1092, 982)
+    time.sleep(1)
+    light = content("appearance")
+    click(1180, 265)
+    assert content("dark") != light and prefs()["theme"] == "Dark"
+    click(1100, 265)
+    assert content("light") == light and prefs()["theme"] == "Light"
+    click(1052, 634)
+    assert content("accent") != light and prefs()["accent"] == 1
+    click(1235, 534)
+    tinted = content("tinted")
+    assert prefs()["tint"] > 60
+    click(675, 420)
+    dock_page = content("dock-options")
+    assert dock_page != tinted
+    click(841, 192)
+    assert content("back") == tinted
+    click(875, 192)
+    assert content("forward") == dock_page
+    print("Raised Dock hit target, theme, tint, accent and Settings history verified")
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--wallpapers"]:
     # Only the disposable lab places its config inside the preview runtime.
     from pathlib import Path
@@ -194,7 +271,7 @@ if sys.argv[1:] == ["--wallpapers"]:
     assert (rt/"wall-active").read_text().strip()=="default"
     click(1092,1025)
     time.sleep(1)
-    click(672,522)
+    click(672,485)
     for _ in range(60):
         if (rt/"preview-indigo.png").is_file():
             break
@@ -209,7 +286,7 @@ if sys.argv[1:] == ["--wallpapers"]:
             chord(arrow)
             chord(0xff0d)
         else:
-            click(1196,435)
+            click(1196,290)
         for _ in range(50):
             if saved.is_file() and saved.read_text().strip()==name:
                 break

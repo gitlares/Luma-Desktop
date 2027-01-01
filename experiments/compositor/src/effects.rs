@@ -19,6 +19,7 @@ pub(super) struct Effects {
     windows: HashMap<Id, (bool, PixelShaderElement)>,
     bar: Lens,
     dock: Lens,
+    sidebars: [Lens; 3],
 }
 
 impl Effects {
@@ -32,6 +33,7 @@ impl Effects {
                 include_str!("glass.frag"),
                 &[
                     UniformName::new("extent", UniformType::_2f),
+                    UniformName::new("inset", UniformType::_2f),
                     UniformName::new("radius", UniformType::_1f),
                 ],
             )?);
@@ -39,6 +41,7 @@ impl Effects {
         if !mode.glass {
             self.bar = Lens::default();
             self.dock = Lens::default();
+            self.sidebars = Default::default();
         }
         if !mode.shadows {
             self.windows.clear();
@@ -101,6 +104,50 @@ impl Effects {
             return Ok(());
         }
         let program = self.glass.as_ref().unwrap();
+        // Composite back to front so a nearer lens samples the finished window
+        // beneath it. Only native sidebar strips need an intermediate texture.
+        let mut strips = [None; 3];
+        for w in app.current.space.elements() {
+            let (slot, width) = match app_id(w).as_str() {
+                "org.luma.Notes" => (0, surfaces::NOTES),
+                "org.luma.Finder" => (1, surfaces::FINDER),
+                "org.luma.Settings" => (2, surfaces::SETTINGS),
+                _ => continue,
+            };
+            let id = Id::from_wayland_resource(top(w).wl_surface());
+            if let Some(i) = scene.iter().position(|e| e.id() == &id) {
+                strips[slot] = Some((i, width));
+            }
+        }
+        strips.sort_unstable_by(|a, b| b.cmp(a));
+        for (lens, strip) in self.sidebars.iter_mut().zip(strips) {
+            let Some((i, width)) = strip else {
+                *lens = Lens::default();
+                continue;
+            };
+            let mut rect = scene[i]
+                .geometry(scale)
+                .to_f64()
+                .to_logical(app.scale)
+                .to_i32_round::<i32>();
+            if rect.size.w < width || !(40..=1600).contains(&rect.size.h) {
+                *lens = Lens::default();
+                continue;
+            }
+            rect.size.w = width;
+            // Skip this window and the shadow inserted immediately after it.
+            let start = i + 1 + usize::from(app.effects.shadows);
+            let glass = lens.update(
+                &mut app.renderer,
+                program,
+                app.scale,
+                rect,
+                17.,
+                (0, 0),
+                &scene[start..],
+            )?;
+            scene.insert(i + 1, glass.into());
+        }
         let map = layer_map_for_output(&app.output);
         for (name, lens, radius) in [
             ("luma-panel", &mut self.bar, 0.0),
@@ -119,6 +166,7 @@ impl Effects {
                 .to_f64()
                 .to_logical(app.scale)
                 .to_i32_round::<i32>();
+            let mut inset = (0, 0);
             if name == "luma-panel" {
                 rect.size.h = rect.size.h.min(36);
             } else {
@@ -131,9 +179,29 @@ impl Effects {
                 else {
                     continue;
                 };
-                rect.loc.x += x;
-                rect.loc.y += y;
-                rect.size = (w, h).into();
+                // The first Wayland input rectangle tracks the animated shelf.
+                // Keep its backing texture at maximum width and move just the rim.
+                use smithay::wayland::compositor::SurfaceAttributes;
+                let bounds = with_states(layer.wl_surface(), |data| {
+                    let mut attrs = data.cached_state.get::<SurfaceAttributes>();
+                    attrs
+                        .current()
+                        .input_region
+                        .as_ref()?
+                        .rects
+                        .first()
+                        .map(|(_, r)| *r)
+                });
+                let pad = dock_layout::PAD;
+                if w > h {
+                    inset.0 = bounds.map_or(x, |b| b.loc.x.clamp(0, pad));
+                    rect.loc.y += y;
+                    rect.size = (w + 2 * pad, h).into();
+                } else {
+                    inset.1 = bounds.map_or(y, |b| b.loc.y.clamp(0, pad));
+                    rect.loc.x += x;
+                    rect.size = (w, h + 2 * pad).into();
+                }
             }
             let glass = lens.update(
                 &mut app.renderer,
@@ -141,6 +209,7 @@ impl Effects {
                 app.scale,
                 rect,
                 radius,
+                inset,
                 &scene[i + 1..],
             )?;
             scene.insert(i + 1, glass.into());
@@ -155,6 +224,7 @@ type Stamp = (Id, CommitCounter, Region);
 #[derive(Default)]
 struct Lens {
     region: Option<Region>,
+    inset: (i32, i32),
     sources: Vec<Stamp>,
     texture: Option<GlesTexture>,
     element: Option<TextureShaderElement>,
@@ -168,9 +238,14 @@ impl Lens {
         scale: f64,
         area: Rectangle<i32, Logical>,
         radius: f32,
+        inset: (i32, i32),
         scene: &[Draw<'_>],
     ) -> Result<&TextureShaderElement> {
         let region = area.to_physical_precise_round(scale);
+        // Diffuse small text behind a sidebar before the final filter. Retain
+        // the full-resolution surface for the foreground text and controls.
+        let shrink = if radius == 17. { 1. / (8. * scale) } else { 1. };
+        let pixels = region.size.to_f64().upscale(shrink).to_i32_ceil::<i32>();
         let behind = || {
             scene.iter().rev().filter_map(|e| {
                 let dst = e.geometry(scale.into());
@@ -180,28 +255,38 @@ impl Lens {
         };
         // Same ordered sources, commits and positions means the lens is still valid.
         let stamps = || behind().map(|(e, dst, _)| (e.id().clone(), e.current_commit(), dst));
-        if self.region != Some(region) || !self.sources.iter().cloned().eq(stamps()) {
+        let stale = self.region != Some(region) || !self.sources.iter().cloned().eq(stamps());
+        if stale {
             if self.region.map(|r| r.size) != Some(region.size) {
-                self.texture = Some(
-                    renderer
-                        .create_buffer(Fourcc::Abgr8888, (region.size.w, region.size.h).into())?,
-                );
+                self.texture =
+                    Some(renderer.create_buffer(Fourcc::Abgr8888, (pixels.w, pixels.h).into())?);
             }
             let texture = self.texture.as_mut().unwrap();
             {
                 let mut target = renderer.bind(texture)?;
-                let mut frame = renderer.render(&mut target, region.size, Transform::Normal)?;
+                let mut frame = renderer.render(&mut target, pixels, Transform::Normal)?;
                 frame.clear(
                     [0.14, 0.12, 0.26, 1.0].into(),
-                    &[Rectangle::from_size(region.size)],
+                    &[Rectangle::from_size(pixels)],
                 )?;
                 for (e, mut dst, mut clip) in behind() {
                     clip.loc -= dst.loc;
                     dst.loc -= region.loc;
+                    if shrink != 1. {
+                        dst = dst.to_f64().upscale(shrink).to_i32_up::<i32>();
+                        clip = clip.to_f64().upscale(shrink).to_i32_up::<i32>();
+                    }
                     e.draw(&mut frame, e.src(), dst, &[clip], &[])?;
                 }
                 let _ = frame.finish()?;
             }
+            self.sources.clear();
+            self.sources.extend(stamps());
+            self.region = Some(region);
+        }
+        if stale || self.inset != inset {
+            self.inset = inset;
+            let texture = self.texture.as_ref().unwrap();
             let content = TextureRenderElement::from_static_texture(
                 Id::new(),
                 renderer.context_id(),
@@ -210,10 +295,9 @@ impl Lens {
                 1,
                 Transform::Normal,
                 None,
-                // The backing texture contains physical pixels at scale 1.
-                // Keep its full source rectangle when the destination is HiDPI.
+                // Always sample the full backing texture, including at HiDPI.
                 Some(Rectangle::from_size(
-                    (region.size.w as f64, region.size.h as f64).into(),
+                    (pixels.w as f64, pixels.h as f64).into(),
                 )),
                 Some(area.size),
                 None,
@@ -225,11 +309,9 @@ impl Lens {
                 vec![
                     Uniform::new("extent", (area.size.w as f32, area.size.h as f32)),
                     Uniform::new("radius", radius),
+                    Uniform::new("inset", (inset.0 as f32, inset.1 as f32)),
                 ],
             ));
-            self.sources.clear();
-            self.sources.extend(stamps());
-            self.region = Some(region);
         }
         Ok(self.element.as_ref().unwrap())
     }

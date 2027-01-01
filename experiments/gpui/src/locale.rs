@@ -5,6 +5,17 @@ use std::sync::OnceLock;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Messages {
+    pub appearance: String,
+    pub light: String,
+    pub dark: String,
+    pub automatic: String,
+    pub theme: String,
+    pub color: String,
+    pub local_account: String,
+    pub glass_label: String,
+    pub clear_tint: String,
+    pub strong_tint: String,
+    pub window_style: String,
     pub notifications: String,
     pub no_notifications: String,
     pub clear_all: String,

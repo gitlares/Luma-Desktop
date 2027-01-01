@@ -3,6 +3,7 @@ luma_source() {
     case "$1" in
         default) wall_file="$XDG_RUNTIME_DIR/wall.png" ;;
         magnolia|eclipse|indigo) wall_file="$LUMA_WALLPAPER_DIR/$1.png" ;;
+        hello-grey) wall_file="${XDG_DATA_HOME:-$HOME/.local/share}/luma/wallpapers/hello-grey.heic" ;;
         *) return 1 ;;
     esac
     test -r "$wall_file"
@@ -10,7 +11,7 @@ luma_source() {
 
 luma_render() {
     luma_source "$1" &&
-        magick "$wall_file" -filter Lanczos -resize "$2^" -gravity center -extent "$2" -alpha off -depth 8 "rgba:$3" &&
+        magick "${wall_file}[0]" -filter Lanczos -resize "$2^" -gravity center -extent "$2" -alpha off -depth 8 "rgba:$3" &&
         [ "$(wc -c <"$3")" -eq "$((${2%x*} * ${2#*x} * 4))" ]
 }
 
@@ -52,7 +53,7 @@ case "${1:-}" in
         set -eu
         luma_source "$2"
         tmp="$XDG_RUNTIME_DIR/preview-$2-$$.png"
-        magick "$wall_file" -thumbnail '512x288^' -gravity center -extent 512x288 -strip "$tmp"
+        magick "${wall_file}[0]" -thumbnail '512x288^' -gravity center -extent 512x288 -strip "$tmp"
         mv "$tmp" "$XDG_RUNTIME_DIR/preview-$2.png"
         ;;
     --luma-prepare)

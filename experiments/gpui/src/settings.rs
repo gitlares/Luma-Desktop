@@ -1,5 +1,8 @@
 //! On-demand GPUI application. Only the preferences used by the panel stay resident.
 use super::*;
+#[path = "appearance.rs"]
+mod appearance;
+pub use appearance::{Colors, Theme};
 
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
@@ -17,6 +20,9 @@ pub enum DockSize {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Preferences {
+    pub theme: Theme,
+    pub tint: u8,
+    pub accent: u8,
     pub edge: Edge,
     pub magnify: bool,
     pub peak: u8,
@@ -39,9 +45,12 @@ pub enum Edge {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            theme: Theme::Light,
+            tint: 50,
+            accent: 0,
             edge: Edge::Bottom,
             magnify: true,
-            peak: 80,
+            peak: 96,
             autohide: false,
             bounce: true,
             indicators: true,
@@ -92,6 +101,10 @@ pub(super) struct Settings {
     pub(super) picker: wallpaper::Picker,
     focus: FocusHandle,
     page: usize,
+    history: Vec<usize>,
+    position: usize,
+    colors: Colors,
+    tint_drag: Option<u8>,
     query: String,
     searching: bool,
     prefs: Preferences,
@@ -114,7 +127,14 @@ pub fn run(network: bool) {
                 window_background: WindowBackgroundAppearance::Transparent,
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
-                    size(px(842.), px(528.)),
+                    size(
+                        px(surfaces::WIDTH as f32),
+                        px(surfaces::settings_height(
+                            cx.primary_display()
+                                .map(|d| f32::from(d.bounds().size.height) as i32)
+                                .unwrap_or(888),
+                        ) as f32),
+                    ),
                     cx,
                 ))),
                 ..Default::default()
@@ -124,13 +144,19 @@ pub fn run(network: bool) {
                 cx.new(|cx| {
                     let focus = cx.focus_handle();
                     w.focus(&focus, cx);
+                    let prefs = Preferences::load();
+                    let page = if network { 2 } else { appearance::PAGE };
                     let mut view = Settings {
                         picker: wallpaper::Picker::default(),
                         focus,
-                        page: if network { 2 } else { 0 },
+                        page,
+                        history: vec![page],
+                        position: 0,
+                        colors: prefs.colors(w),
+                        tint_drag: None,
                         query: String::new(),
                         searching: false,
-                        prefs: Preferences::load(),
+                        prefs,
                         adjusting: None,
                         failed: false,
                         net: Default::default(),
@@ -162,14 +188,14 @@ pub fn run(network: bool) {
         .detach_and_log_err(cx);
     });
 }
-fn group() -> Div {
-    div()
-        .w_full()
-        .rounded(px(12.))
-        .bg(white())
-        .px(px(15.))
-        .border_1()
-        .border_color(rgb(0xe1e1e5))
+impl Settings {
+    fn group(&self) -> Div {
+        div()
+            .w_full()
+            .rounded(px(12.))
+            .bg(self.colors.card)
+            .px(px(11.))
+    }
 }
 fn line(title: &'static str) -> Div {
     row().h(px(54.)).w_full().justify_between().child(title)
@@ -242,7 +268,8 @@ impl Settings {
         let local = std::env::var_os("LUMA_DIRECT").is_some();
         let mut view = div().flex().flex_col().gap(px(10.));
         if let Some(ap) = &self.pending {
-            let mut card = group()
+            let mut card = self
+                .group()
                 .py(px(18.))
                 .child(strong().truncate().child(ap.name.clone()));
             if ap.auth == Auth::Personal {
@@ -258,7 +285,7 @@ impl Settings {
                         .rounded(px(8.))
                         .border_2()
                         .border_color(rgb(BLUE))
-                        .text_color(rgb(MUTED))
+                        .text_color(self.colors.muted)
                         .truncate()
                         .child(text),
                 );
@@ -266,7 +293,7 @@ impl Settings {
                 card = card.child(
                     div()
                         .mt(px(10.))
-                        .text_color(rgb(MUTED))
+                        .text_color(self.colors.muted)
                         .child(ui().net_open.as_str()),
                 );
             }
@@ -314,7 +341,11 @@ impl Settings {
                         .on_click(cx.listener(|s, _, _, cx| s.refresh(true, cx))),
                 ),
         );
-        let mut rows = group().id("networks").max_h(px(344.)).overflow_y_scroll();
+        let mut rows = self
+            .group()
+            .id("networks")
+            .max_h(px(344.))
+            .overflow_y_scroll();
         let mut wifi = false;
         for (i, ap) in self.net.choices.iter().enumerate() {
             let wired = ap.auth == Auth::Wired;
@@ -357,7 +388,12 @@ impl Settings {
                             .text_color(rgb(if ap.active { BLUE } else { MUTED })),
                     )
                     .child(div().flex_1().truncate().child(ap.name.clone()))
-                    .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(meta))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(self.colors.muted)
+                            .child(meta),
+                    )
                     .child(
                         div()
                             .text_size(px(13.))
@@ -393,8 +429,12 @@ impl Settings {
         } else {
             &ui().net_local
         });
-        view.child(rows)
-            .child(div().text_size(px(13.)).text_color(rgb(MUTED)).child(msg))
+        view.child(rows).child(
+            div()
+                .text_size(px(13.))
+                .text_color(self.colors.muted)
+                .child(msg),
+        )
     }
     fn save(&mut self, update: impl FnOnce(&mut Preferences), cx: &mut Context<Self>) {
         let mut next = self.prefs.clone();
@@ -406,12 +446,13 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 4] {
+    fn categories() -> [&'static str; 5] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
             &ui().network,
             &ui().wallpaper,
+            &ui().appearance,
         ]
     }
     fn matches(&self, i: usize) -> bool {
@@ -419,6 +460,7 @@ impl Settings {
         let terms: [&str; 3] = match i {
             0 => [&ui().dock_size, &ui().reduce_motion, &ui().desktop_dock],
             1 => [&ui().clock, &ui().date, &ui().day],
+            appearance::PAGE => [&ui().theme, &ui().glass_label, &ui().color],
             wallpaper::PAGE => [&ui().magnolia, &ui().eclipse, &ui().indigo],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
@@ -426,6 +468,29 @@ impl Settings {
             || terms.iter().any(|s| s.to_lowercase().contains(&q))
     }
     fn select(&mut self, i: usize, cx: &mut Context<Self>) {
+        if i != self.page {
+            self.history.truncate(self.position + 1);
+            if self.history.len() >= 32 {
+                self.history.remove(0);
+            }
+            self.history.push(i);
+            self.position = self.history.len() - 1;
+        }
+        self.show(i, cx)
+    }
+    fn travel(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if let Some(n) = self
+            .position
+            .checked_add_signed(if forward { 1 } else { -1 })
+            .filter(|&n| n < self.history.len())
+        {
+            self.position = n;
+            self.query.clear();
+            self.searching = false;
+            self.show(self.history[n], cx);
+        }
+    }
+    fn show(&mut self, i: usize, cx: &mut Context<Self>) {
         self.cancel_join();
         self.page = i;
         if i == wallpaper::PAGE {
@@ -467,6 +532,8 @@ impl Settings {
         }
         if k.modifiers.platform {
             match k.key.as_str() {
+                "[" => self.travel(false, cx),
+                "]" => self.travel(true, cx),
                 "f" => {
                     self.searching = true;
                     cx.notify()
@@ -593,62 +660,49 @@ impl Settings {
                 .p(px(2.))
                 .rounded_full()
                 .cursor_pointer()
-                .bg(rgb(if on { BLUE } else { 0xc8c8cf }))
+                .bg(if on {
+                    self.colors.accent
+                } else {
+                    rgb(0xc8c8cf)
+                })
                 .when(on, |s| s.justify_end())
                 .child(div().size(px(19.)).rounded_full().bg(white()).shadow_sm())
                 .on_click(cx.listener(move |s, _, _, cx| s.save(|p| *field(p) = !on, cx))),
         )
     }
 }
-pub(super) fn traffic_lights() -> Div {
-    let mut traffic = row()
-        .h(px(56.))
-        .gap(px(8.))
-        .pl(px(18.))
-        .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move());
-    for (i, color) in [0xff605c, 0xffbd44, 0x2ac953].into_iter().enumerate() {
-        traffic = traffic.child(
-            div()
-                .id(("light", i))
-                .size(px(13.))
-                .rounded_full()
-                .bg(rgb(color))
-                .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(move |_, w, _| match i {
-                    0 => w.remove_window(),
-                    1 => w.minimize_window(),
-                    _ => w.toggle_fullscreen(),
-                }),
-        );
-    }
-    traffic
-}
 impl Render for Settings {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let traffic = traffic_lights();
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.colors = self.prefs.colors(w);
+        let c = self.colors;
+        let traffic = chrome::lights(w, None);
         let mut side = div()
-            .w(px(246.))
+            .w(px(surfaces::SETTINGS as f32))
             .flex_none()
             .h_full()
             .rounded_l(px(17.))
-            .bg(rgb(0xeeeef6))
+            .bg(c.side)
             .border_r_1()
-            .border_color(rgb(0xdadbe4))
+            .border_color(c.line)
             .child(traffic)
             .child(
                 row()
                     .id("search")
-                    .mx(px(13.))
-                    .mb(px(22.))
+                    .mx(px(10.))
+                    .mt(px(9.))
+                    .mb(px(13.))
                     .px(px(8.))
-                    .h(px(33.))
-                    .rounded(px(9.))
+                    .h(px(29.))
+                    .rounded_full()
                     .gap(px(7.))
-                    .bg(rgba(0x3737520e))
+                    .bg(c.selection)
                     .border_1()
-                    .border_color(rgb(if self.searching { BLUE } else { 0xd8d8e1 }))
-                    .text_color(rgb(if self.query.is_empty() { MUTED } else { INK }))
+                    .border_color(if self.searching { c.accent } else { c.line })
+                    .text_color(if self.query.is_empty() {
+                        c.muted
+                    } else {
+                        c.ink
+                    })
                     .child(icon(SEARCH, 16.))
                     .child(div().flex_1().truncate().child(if self.query.is_empty() {
                         ui().search.clone()
@@ -661,37 +715,45 @@ impl Render for Settings {
                         cx.notify()
                     })),
             );
-        for (i, (glyph, color)) in [
-            (MONITOR, 0x4576e2),
-            (BAR, 0x7778a0),
-            (network::WIFI, 0x109af7),
-            (wallpaper::SYMBOL, 0x685bdc),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        if self.query.is_empty() {
+            side=side.child(row().mx(px(17.)).gap(px(8.)).mb(px(20.))
+                .child(row().size(px(38.)).justify_center().rounded_full().bg(rgb(0x969da9))
+                    .child(mark(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="11" r="6"/><path d="M4 26C5 17 27 17 28 26Q16 34 4 26"/></svg>"#,34.)))
+                .child(div().child(strong().child("Luma Desktop")).child(div().text_color(c.muted).text_size(px(12.)).child(ui().local_account.as_str()))));
+        }
+        for (i, glyph, color) in [
+            (2, network::WIFI, 0x078dff),
+            (appearance::PAGE, appearance::SYMBOL, 0x151515),
+            (0, MONITOR, 0x171719),
+            (1, BAR, 0x929298),
+            (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
+        ] {
             if !self.matches(i) {
                 continue;
             }
             side = side.child(
                 row()
                     .id(("page", i))
-                    .h(px(39.))
+                    .h(px(32.))
                     .mx(px(10.))
                     .px(px(8.))
-                    .mb(px(3.))
+                    .when(i == appearance::PAGE && self.query.is_empty(), |s| {
+                        s.mt(px(14.))
+                    })
                     .rounded(px(9.))
-                    .gap(px(10.))
+                    .gap(px(7.))
                     .cursor_pointer()
-                    .when(i == self.page, |s| s.bg(rgb(BLUE)).text_color(white()))
+                    .when(i == self.page, |s| {
+                        s.bg(c.selection).font_weight(FontWeight::SEMIBOLD)
+                    })
                     .when(i != self.page, |s| s.hover(|e| e.bg(rgba(0x2222330d))))
                     .child(
                         row()
-                            .size(px(25.))
+                            .size(px(20.))
                             .justify_center()
                             .rounded(px(6.))
                             .bg(rgb(color))
-                            .child(mark(glyph, 18.)),
+                            .child(mark(glyph, 16.)),
                     )
                     .child(Self::categories()[i])
                     .on_click(cx.listener(move |s, _, _, cx| {
@@ -706,23 +768,40 @@ impl Render for Settings {
         } else {
             &ui().no_results
         };
-        let mut content = div()
-            .flex_1()
-            .h_full()
-            .px(px(25.))
-            .rounded_r(px(17.))
-            .bg(rgb(0xf7f7fa))
+        let arrow = |forward: bool, enabled: bool| {
+            row()
+                .w(px(36.))
+                .h_full()
+                .justify_center()
+                .id(if forward { "forward" } else { "back" })
+                .text_color(rgb(if enabled { INK } else { 0xbababa }))
+                .child(chrome::arrow(forward, enabled))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .when(enabled, |d| {
+                    d.cursor_pointer()
+                        .on_click(cx.listener(move |s, _, _, cx| s.travel(forward, cx)))
+                })
+        };
+        let header = row()
+            .h(px(52.))
+            .flex_none()
+            .pl(px(8.))
+            .gap(px(12.))
+            .border_b_1()
+            .border_color(c.line)
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
             .child(
-                row()
-                    .h(px(57.))
-                    .mb(px(16.))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
-                    .child(strong().text_size(px(19.)).child(title)),
-            );
+                chrome::capsule()
+                    .child(arrow(false, self.position > 0))
+                    .child(div().w(px(1.)).h(px(20.)).bg(rgb(0xc8c8ca)))
+                    .child(arrow(true, self.position + 1 < self.history.len())),
+            )
+            .child(strong().text_size(px(15.)).child(title));
+        let mut content = div().px(px(20.)).pt(px(12.)).pb(px(18.));
         if found {
             match self.page {
                 0 => {
-                    let mut positions = row().p(px(3.)).bg(rgb(0xeaeaf0)).rounded(px(9.));
+                    let mut positions = row().p(px(3.)).bg(c.selection).rounded(px(9.));
                     for (i, (edge, label)) in [
                         (Edge::Left, &ui().left_edge),
                         (Edge::Bottom, &ui().bottom_edge),
@@ -738,7 +817,7 @@ impl Render for Settings {
                                 .py(px(3.))
                                 .rounded(px(7.))
                                 .cursor_pointer()
-                                .when(self.prefs.edge == edge, |s| s.bg(white()).shadow_sm())
+                                .when(self.prefs.edge == edge, |s| s.bg(c.paper).shadow_sm())
                                 .child(label.as_str())
                                 .on_click(
                                     cx.listener(move |s, _, _, cx| s.save(|p| p.edge = edge, cx)),
@@ -760,11 +839,9 @@ impl Render for Settings {
                     content = content.child(
                         div()
                             .id("dock-options")
-                            .overflow_y_scroll()
-                            .h(px(422.))
                             .child(strong().mb(px(10.)).child("Dock"))
                             .child(
-                                group()
+                                self.group()
                                     .child(
                                         row()
                                             .mt(px(15.))
@@ -794,9 +871,9 @@ impl Render for Settings {
                             )
                             .child(strong().mt(px(26.)).mb(px(10.)).child(ui().keys.as_str()))
                             .child(
-                                group()
+                                self.group()
                                     .child(line(&ui().switch_desktops).child("⌃ ←   ⌃ →"))
-                                    .child(div().h(px(1.)).bg(rgb(0xededf1)))
+                                    .child(div().h(px(1.)).bg(c.line))
                                     .child(line(&ui().switch_apps).child("⌘ Tab")),
                             ),
                     );
@@ -805,12 +882,13 @@ impl Render for Settings {
                     content = content
                         .child(strong().mb(px(10.)).child(ui().clock.as_str()))
                         .child(
-                            group()
+                            self.group()
                                 .child(self.toggle(&ui().date, |p| &mut p.date, cx))
-                                .child(div().h(px(1.)).bg(rgb(0xededf1)))
+                                .child(div().h(px(1.)).bg(c.line))
                                 .child(self.toggle(&ui().day, |p| &mut p.day, cx)),
                         )
                 }
+                appearance::PAGE => content = content.child(self.appearance(cx)),
                 wallpaper::PAGE => content = content.child(self.gallery_view(cx)),
                 _ => content = content.child(self.network_view(cx)),
             }
@@ -823,6 +901,9 @@ impl Render for Settings {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|s, _, _, cx| {
+                    if let Some(tint) = s.tint_drag.take() {
+                        s.save(|p| p.tint = tint, cx);
+                    }
                     if let Some((peak, value)) = s.adjusting.take() {
                         s.save(
                             |p| {
@@ -838,12 +919,29 @@ impl Render for Settings {
                 }),
             )
             .on_key_down(cx.listener(Self::key))
-            .text_size(px(15.))
+            .text_size(px(13.))
+            .text_color(c.ink)
             .flex()
             .rounded(px(17.))
             .overflow_hidden()
             .child(side)
-            .child(content)
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .bg(c.paper)
+                    .rounded_r(px(17.))
+                    .child(header)
+                    .child(
+                        div()
+                            .id(("settings-content", self.page))
+                            .flex_1()
+                            .overflow_y_scroll()
+                            .child(content),
+                    ),
+            )
     }
 }
 #[::core::prelude::v1::test]

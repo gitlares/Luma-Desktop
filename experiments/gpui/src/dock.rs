@@ -150,19 +150,22 @@ const COUNT: usize = PINS.len();
 pub struct Dock {
     desk: Entity<Desk>,
     hover: Option<usize>,
+    pointer: Option<f32>,
     launch: Option<(usize, Instant)>,
     levels: [f32; COUNT],
     last: Instant,
     layout: (settings::Edge, bool, i32),
     slide: f32,
     step: f32,
+    hit_regions: Option<[Bounds<Pixels>; COUNT + 1]>,
 }
-fn weight(i: usize, hover: Option<usize>) -> f32 {
-    match hover.map(|h| i.abs_diff(h)) {
-        Some(0) => 1.,
-        Some(1) => 0.32,
-        _ => 0.,
-    }
+// The pointer moves over a stable pitch, while the visual tiles spread out.
+fn weight(i: usize, pointer: Option<f32>) -> f32 {
+    let Some(x) = pointer else {
+        return 0.;
+    };
+    let t = ((x - i as f32).abs() / 2.).min(1.);
+    (1. + (t * std::f32::consts::PI).cos()) * 0.5
 }
 
 impl Dock {
@@ -219,12 +222,14 @@ impl Dock {
         Self {
             desk,
             hover: None,
+            pointer: None,
             launch: None,
             levels: [0.; COUNT],
             last: Instant::now(),
             layout,
             slide: if layout.1 { 0. } else { 1. },
             step: 1.,
+            hit_regions: None,
         }
     }
 
@@ -243,7 +248,7 @@ impl Dock {
         self.step = 1. - (-dt * 20.).exp();
         let mut moving = false;
         for (i, level) in self.levels.iter_mut().enumerate() {
-            let target = weight(i, self.hover);
+            let target = weight(i, self.pointer);
             *level += (target - *level) * (1. - (-dt * 23.).exp());
             if (target - *level).abs() < 0.01 {
                 *level = target;
@@ -294,6 +299,7 @@ impl Render for Dock {
             n
         };
         if !window.is_window_hovered() || !visible {
+            self.pointer = None;
             self.hover = None
         }
         let lift = self.animate(reduced, window);
@@ -318,8 +324,9 @@ impl Render for Dock {
                 0.
             };
         let y = y as f32 + if vertical { 0. } else { shift };
-        let extra = self.levels.map(|z| ((peak - n) * z).round());
-        let expansion = (extra.iter().sum::<f32>() * 0.5).min(PAD as f32);
+        let gain = (peak - n).min(PAD as f32);
+        let extra = self.levels.map(|z| (gain * z).round());
+        let expansion = (extra.iter().sum::<f32>() * 0.5).round().min(PAD as f32);
         let (ex, ey) = if vertical {
             (0., expansion)
         } else {
@@ -333,26 +340,22 @@ impl Render for Dock {
             .h(px(sh as f32 + 2. * ey))
             .rounded(px(RADIUS))
             .bg(rgba(if desk.glass && self.slide == 1. {
-                if expansion > 0. {
-                    0xfaf6ff52
-                } else {
-                    0xfaf6ff24
-                }
+                0xa2acc800 | (6 + desk.prefs.tint.min(100) as u32 * 3 / 5)
             } else {
-                0xfaf6ffb8
+                0xe6eaf5a8
             }))
             .border_1()
-            .border_color(rgba(0xffffffbb))
-            .shadow_md();
+            .border_color(rgba(0xffffff96))
+            .shadow_sm();
         let mut stage = base().relative().child(tile);
-        let mut targets = div()
-            .flex()
-            .absolute()
-            .top(px(y + if vertical { 4. } else { 0. }))
-            .left(px(x + if vertical { 0. } else { 4. }))
-            .when(vertical, |s| s.flex_col())
-            .when(!vertical, |s| s.flex_row());
-
+        // The first rectangle describes the shelf. Raised icons add their own
+        // hit targets without blocking the transparent space between them.
+        let shelf_bounds = Bounds::new(
+            point(px(x - ex), px(y - ey)),
+            size(px(sw as f32 + 2. * ex), px(sh as f32 + 2. * ey)),
+        );
+        let mut regions = [shelf_bounds; COUNT + 1];
+        let mut targets = div().absolute().inset_0();
         let mut displacement = -extra.iter().sum::<f32>() * 0.5;
         let mut hover_center = 0.;
         for (i, (code, _)) in PINS.into_iter().enumerate() {
@@ -392,24 +395,44 @@ impl Render for Dock {
                 stage = stage.child(
                     div()
                         .absolute()
-                        .left(px(x + dx - 2.5))
-                        .top(px(y + dy - 2.5))
-                        .size(px(5.))
+                        .left(px(x + dx - 2.))
+                        .top(px(y + dy - 2.))
+                        .size(px(4.))
                         .rounded_full()
-                        .bg(rgb(0x231e37))
-                        .border_1()
-                        .border_color(rgba(0xffffffdd)),
+                        .bg(rgb(0x313746)),
                 );
             }
             let bounce = desk.prefs.bounce;
+            let bounds = if vertical {
+                Bounds::new(
+                    point(px(x + cross.min(0.)), px(y + along - 6.)),
+                    gpui::size(px((n + 20.).max(size + 10.)), px(size + 12.)),
+                )
+            } else {
+                Bounds::new(
+                    point(px(x + along - 6.), px(y + cross.min(0.))),
+                    gpui::size(px(size + 12.), px((n + 20.).max(size + 10. + offset))),
+                )
+            };
+            regions[i + 1] = bounds;
             targets = targets.child(
                 div()
                     .id(i)
-                    .w(px(if vertical { n + 20. } else { n + 12. }))
-                    .h(px(if vertical { n + 12. } else { n + 20. }))
+                    .absolute()
+                    .left(bounds.origin.x)
+                    .top(bounds.origin.y)
+                    .w(bounds.size.width)
+                    .h(bounds.size.height)
                     .cursor_pointer()
                     .on_mouse_move(cx.listener(move |s, _, w, cx| {
-                        if w.is_window_hovered() && s.hover != Some(i) {
+                        let pos = w.mouse_position();
+                        let axis = f32::from(if vertical { pos.y } else { pos.x });
+                        let pointer = ((axis - PAD as f32 - 10. - n * 0.5) / (n + 12.))
+                            .clamp(0., (COUNT - 1) as f32);
+                        if w.is_window_hovered()
+                            && (s.pointer != Some(pointer) || s.hover != Some(i))
+                        {
+                            s.pointer = Some(pointer);
                             s.hover = Some(i);
                             cx.notify()
                         }
@@ -429,6 +452,10 @@ impl Render for Dock {
                         cx.notify()
                     })),
             );
+        }
+        if self.hit_regions != Some(regions) {
+            window.set_input_region(Some(&regions));
+            self.hit_regions = Some(regions);
         }
         if let Some(i) = self.hover {
             let along = PAD as f32 + hover_center;
@@ -469,7 +496,8 @@ fn icon_is_scoped_to_main_entry() {
 }
 #[::core::prelude::v1::test]
 fn magnification_falls_off_symmetrically() {
-    assert_eq!(weight(1, Some(2)), weight(3, Some(2)));
-    assert!(weight(1, Some(2)) < weight(2, Some(2)));
+    assert_eq!(weight(1, Some(2.)), weight(3, Some(2.)));
+    assert!(weight(1, Some(2.)) < weight(2, Some(2.)));
+    assert_eq!(weight(1, Some(1.5)), weight(2, Some(1.5)));
     assert_eq!(weight(0, None), 0.);
 }

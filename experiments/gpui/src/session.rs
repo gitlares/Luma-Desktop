@@ -77,6 +77,11 @@ pub fn listen_on<T: 'static>(
 impl Desk {
     fn receive(&mut self, msg: &str, cx: &mut Context<Self>) {
         if self.role == Role::Notes {
+            if msg == "preferences" {
+                self.prefs = settings::Preferences::load();
+                cx.notify();
+                return;
+            }
             let act = match msg {
                 "new" => Action::New,
                 "read" => Action::Read,

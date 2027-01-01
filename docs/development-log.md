@@ -182,3 +182,9 @@ A GPUI layer without keyboard focus was subject to the inactive-window frame lim
 ## January 1, 2027 · External notifications
 
 Added a feature-gated zbus 6.12.0 receiver to the panel. Verified the owner and a post in a physical session and tested replacement, expiry and dismissal on a disposable private bus. [Measurements](physical-desktops.md#external-notifications) separate the desktop core from the whole session. The [dependency review](../THIRD_PARTY.md) explains why 5.x is still needed.
+
+## January 1, 2027 · Native appearance
+
+Compared private reference captures of Settings, Finder, Notes and the Dock with the running GPUI clients. Added shared window controls, an Appearance page, back/forward navigation, glass tint, native palettes and an optional local HEIC slot. On the first visual pass the Dock and the compositor drew two different outlines. Using the committed Wayland input rectangles for both the shelf and protruding icons aligned the contours. Reducing the resolution of the intermediate sidebar texture removed the legible background text seen in the first pass. See [design comparisons and limitations](native-appearance.md), [physical measurements](physical-desktops.md#native-appearance) and the [screenshot archive](screenshots/README.md).
+
+The [Dragonfruit comparison](native-appearance.md#design-research-and-licensing) is documentary. No code, art, dependencies or new services were adopted from that project.

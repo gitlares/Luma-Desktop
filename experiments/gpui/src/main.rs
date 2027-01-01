@@ -1,6 +1,7 @@
 mod dock;
 use dock::Dock;
 mod applications;
+mod chrome;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 mod finder;
@@ -8,6 +9,8 @@ mod network;
 mod notifications;
 mod session;
 mod settings;
+#[path = "../../surfaces.rs"]
+mod surfaces;
 mod wallpaper;
 #[path = "../../wallpapers.rs"]
 mod wallpapers;
@@ -188,7 +191,6 @@ fn open_notes(desk: Entity<Desk>, cx: &mut App) {
 
 const INK: u32 = 0x24232c;
 const MUTED: u32 = 0x686575;
-const PURPLE: u32 = 0x6845ce;
 fn base() -> Div {
     div()
         .font_family("Inter")
@@ -594,7 +596,11 @@ impl Render for Surface {
         let mut bar = row()
             .w_full()
             .h(px(36.))
-            .bg(rgba(if d.glass { 0xfffcffa8 } else { 0xfffcfff0 }))
+            .bg(rgba(if d.glass {
+                0xffffff00 | (128 + d.prefs.tint.min(100) as u32)
+            } else {
+                0xfffcfff0
+            }))
             .px(px(16.))
             .gap(px(2.));
         for (i, name) in menus.into_iter().enumerate() {
@@ -935,69 +941,97 @@ impl Notes {
     }
 }
 impl Render for Notes {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = &self.surface;
         let d = s.desk.read(cx);
         let note = &d.notes[d.index];
-        let mut lights = row().gap(px(8.)).ml(px(19.));
-        for (name, color, act) in [
-            (ui().close.as_str(), 0xff605c, Action::Close),
-            (ui().minimize.as_str(), 0xffbd44, Action::Hide),
-            (ui().zoom.as_str(), 0x2ac953, Action::Full),
-        ] {
-            lights = lights.child(
-                s.control(name, act)
-                    .p_0()
-                    .size(px(14.))
-                    .rounded_full()
-                    .bg(rgb(color))
-                    .hover(|x| x.bg(rgb(color)).border_2().border_color(rgba(0x00000036))),
-            );
-        }
+        let lights = chrome::lights(w, Some(s.desk.clone()));
+        let colors = d.prefs.colors(w);
+        const SIDEBAR:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="black" stroke-width="1.5"><rect x="1" y="3" width="18" height="14" rx="3"/><path d="M8 3v14M3 7h3m-3 3h3m-3 3h3"/></svg>"#;
+        let button = |id, act, glyph| {
+            s.button(id, act)
+                .p_0()
+                .size(px(36.))
+                .justify_center()
+                .rounded_full()
+                .border_1()
+                .border_color(colors.line)
+                .shadow_sm()
+                .bg(colors.paper)
+                .child(svg().data(glyph).size(px(19.)).text_color(colors.ink))
+        };
         let head = row()
-            .h(px(56.))
+            .h(px(52.))
             .flex_none()
-            .bg(rgba(0xf8f8fcf9))
-            .rounded_t(px(18.))
-            .border_b_1()
-            .border_color(rgb(0xe5e3eb))
-            .child(lights)
+            .rounded_t(px(17.))
+            .child(
+                row()
+                    .h_full()
+                    .w(px(surfaces::NOTES as f32))
+                    .justify_between()
+                    .pr(px(8.))
+                    .bg(if d.sidebar { colors.side } else { colors.paper })
+                    .when(d.sidebar, |d| d.border_r_1().border_color(colors.line))
+                    .rounded_tl(px(17.))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
+                    .child(lights)
+                    .child(
+                        button(ui().sidebar.as_str(), Action::Sidebar, SIDEBAR)
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                    ),
+            )
             .child(
                 row()
                     .flex_1()
                     .h_full()
-                    .justify_center()
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
-                    .child(strong().ml(px(103.)).child(ui().notes.as_str())),
-            )
-            .child(
-                s.button(ui().reading.as_str(), Action::Read)
-                    .gap(px(7.))
-                    .text_color(rgb(MUTED))
-                    .text_size(px(15.))
-                    .child(icon(CLOCK, 17.))
-                    .child(ui().reading.as_str()),
-            )
-            .child(
-                s.button(ui().new_note.as_str(), Action::New)
-                    .mr(px(10.))
-                    .text_color(rgb(PURPLE))
-                    .child(icon(PEN, 20.)),
+                    .bg(colors.paper)
+                    .rounded_tr(px(17.))
+                    .border_b_1()
+                    .border_color(colors.line)
+                    .gap(px(9.))
+                    .px(px(12.))
+                    .child(
+                        row()
+                            .flex_1()
+                            .h_full()
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
+                            .child(
+                                div()
+                                    .child(strong().text_size(px(13.)).child(ui().notes.as_str()))
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .line_height(px(14.))
+                                            .text_color(colors.muted)
+                                            .child(ui().session.as_str()),
+                                    ),
+                            ),
+                    )
+                    .child(button(ui().new_note.as_str(), Action::New, PEN))
+                    .child(
+                        s.button(ui().reading.as_str(), Action::Read)
+                            .h(px(36.))
+                            .gap(px(7.))
+                            .text_size(px(13.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(colors.line)
+                            .bg(colors.paper)
+                            .shadow_sm()
+                            .child(svg().data(CLOCK).size(px(17.)).text_color(colors.ink))
+                            .child(ui().reading.as_str()),
+                    ),
             );
         let mut sidebar = div()
-            .w(px(213.))
+            .w(px(surfaces::NOTES as f32))
             .h_full()
-            .p(px(12.))
-            .bg(rgba(0xf4f2faf3))
-            .rounded_bl(px(18.))
-            .child(
-                strong()
-                    .text_size(px(14.))
-                    .text_color(rgb(MUTED))
-                    .mx(px(10.))
-                    .my(px(10.))
-                    .child(ui().session.as_str()),
-            );
+            .px(px(10.))
+            .py(px(6.))
+            .text_size(px(13.))
+            .border_r_1()
+            .border_color(colors.line)
+            .bg(colors.side)
+            .rounded_bl(px(17.));
         for (i, note) in d.notes.iter().enumerate() {
             let desk = s.desk.clone();
             sidebar = sidebar.child(
@@ -1005,19 +1039,17 @@ impl Render for Notes {
                     .id(i)
                     .cursor_pointer()
                     .rounded(px(10.))
-                    .p(px(11.))
+                    .p(px(9.))
                     .mb(px(4.))
-                    .when(i == d.index, |s| {
-                        s.bg(rgb(0xe2dafb)).text_color(rgb(0x45299a))
-                    })
-                    .hover(|s| s.bg(rgb(0xe9e5f4)))
+                    .when(i == d.index, |s| s.bg(colors.selection))
+                    .hover(|s| s.bg(colors.selection))
                     .child(strong().child(note.title.clone()))
                     .child(
                         div()
                             .mt(px(4.))
                             .truncate()
                             .text_size(px(14.))
-                            .text_color(rgb(MUTED))
+                            .text_color(colors.muted)
                             .child(
                                 note.body
                                     .lines()
@@ -1039,7 +1071,7 @@ impl Render for Notes {
             .flex_1()
             .min_w_0()
             .h_full()
-            .bg(rgb(0xfffeff))
+            .bg(colors.paper)
             .rounded_br(px(18.))
             .when(!d.sidebar, |e| e.rounded_bl(px(18.)))
             .flex()
@@ -1061,7 +1093,7 @@ impl Render for Notes {
                     )
                     .child(
                         div()
-                            .when(d.selected, |el| el.bg(rgb(0xc9dcff)))
+                            .when(d.selected, |el| el.bg(colors.selection))
                             .line_height(px(25.))
                             .text_size(px(17.))
                             .child(format!("{}{}", note.body, if d.active { "│" } else { "" })),
@@ -1072,9 +1104,9 @@ impl Render for Notes {
                     .mx(px(36.))
                     .h(px(48.))
                     .text_size(px(14.))
-                    .text_color(rgb(MUTED))
+                    .text_color(colors.muted)
                     .border_t_1()
-                    .border_color(rgb(0xebe9f0))
+                    .border_color(colors.line)
                     .child(
                         d.review
                             .clone()
@@ -1095,7 +1127,7 @@ impl Render for Notes {
                     .top(px(64.))
                     .right(px(32.))
                     .rounded(px(10.))
-                    .bg(white())
+                    .bg(colors.paper)
                     .p(px(6.))
                     .shadow_lg()
                     .child(
@@ -1110,6 +1142,7 @@ impl Render for Notes {
             );
         }
         base()
+            .text_color(colors.ink)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(

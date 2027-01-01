@@ -8,7 +8,7 @@
 
 Linux has sophisticated, capable desktops. Some of their workflows feel unfamiliar to those of us who spend our days on macOS. We started Luma to see how much of that everyday experience we can bring to Linux while preserving the behavior of Linux applications and UNIX tools.
 
-![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-cadence/paceready-hover.png)
+![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-appearance/zglass2-dock.png)
 
 *Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
 
@@ -36,21 +36,22 @@ See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [me
 ## Explore the desktop
 
 - Open **Finder → Applications** or press **⌘⇧A** in Finder. Browse installed launchers, move with the arrow keys and press Return to open one. Finder reads desktop entries on demand and uses local icons when available.
+- Open **[System Settings → Appearance](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** to change the native theme, adjust glass tint and choose an accent color. Back and forward arrows revisit previous pages. [Design notes](docs/native-appearance.md) describe which applications follow these choices.
 - In **System Settings → Desktop & Dock**, choose the left, bottom or right edge. Adjust the icon size and magnification, or have the Dock hide until the pointer reaches its edge.
 - Open **Notes** to try the revised Inter typography. The editor uses 17 px text with 25 px line spacing at 1×. The menu bar and Dock use a translucent material with highlights along the edges.
 - Click the **date and time** for [Notification Center](docs/screenshots/2027-01-01-center/center-en.png). It shows the current month and local Luma alerts. The example uses simulated network results. The [optional D-Bus receiver](experiments/compositor/README.md#external-notifications) accepts plain text from Linux apps in the private Luma session. [Physical measurements](docs/physical-desktops.md#external-notifications) include both builds.
 
 The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The shell uses Calculator's installed icon and original Luma marks for Finder and the Terminal launcher. The network icon opens status and Settings for Wi-Fi and Ethernet. Changing networks on hardware still needs validation.
 
-Open **System Settings → Wallpaper** to change the background across desktops. The physical session remembers the selection. [Local image setup](experiments/compositor/README.md) explains how to add the three optional images.
+Open **System Settings → Wallpaper** to change the background across desktops. The physical session remembers the selection. [Local image setup](experiments/compositor/README.md) explains how to add optional local images.
 
-Luma reuses application surfaces, computes shadows on the GPU and filters only the regions behind the Dock and menu bar. The two effects are independently switchable. Moving Notes behind the Dock on Magnolia with both effects enabled added about **0.15 ms of compositor GPU work per presentation** in a ten-second comparison. Input latency requires a separate test.
+Native windows share shaded controls. The menu bar, Dock and sidebars sample the content behind them. The compositor caches these regions and keeps the editor text at output resolution. Enlarged Dock icons remain clickable above the shelf. [See the physical results](docs/physical-desktops.md#native-appearance).
 
-On the same HDMI display, the compositor and panel in the latest compact GPUI trial used **77.89 MiB** of proportional memory at startup. GNOME Shell used **158.76 MiB**. While toggling the Notes sidebar, the Luma core used 0.200% of one CPU core versus 0.595% for GNOME, but spent more time on the graphics engine (12.88 vs 8.76 ms per ten seconds).
+On the same HDMI display, the compositor and panel in the earlier frame pacing trial used **77.89 MiB** of proportional memory at startup. GNOME Shell used **158.76 MiB**. While toggling the Notes sidebar, the Luma core used 0.200% of one CPU core versus 0.595% for GNOME, but spent more time on the graphics engine (12.88 vs 8.76 ms per ten seconds).
 
 In the [Dock test](docs/physical-desktops.md#dock-frame-pacing), letting the display pace the animation brought the median presentation interval down from 40.02 to 13.34 ms. CPU use during the sweep rose from 2.10% to 4.40% of one core.
 
-The full Luma test session used 98.75 MiB at startup and 119.33 MiB with Notes. The desktops offer different services, and the GNOME run used an earlier Notes build. The optional font experiment is separate from the default Cargo build. See the [physical comparison, raw samples and limitations](docs/physical-desktops.md), [renderer trials](docs/renderer-lab.md) and [build inventory](tools/measure_build.py).
+That Luma test session used 98.75 MiB at startup and 119.33 MiB with Notes. The desktops offer different services, and the GNOME run used an earlier Notes build. The optional font experiment is separate from the default Cargo build. See the [physical comparison, raw samples and limitations](docs/physical-desktops.md), [renderer trials](docs/renderer-lab.md) and [build inventory](tools/measure_build.py).
 
 ## Try it and contribute
 

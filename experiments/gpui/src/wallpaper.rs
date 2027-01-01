@@ -99,6 +99,7 @@ fn label(id: &str) -> &'static str {
         "magnolia" => &ui().magnolia,
         "eclipse" => &ui().eclipse,
         "indigo" => &ui().indigo,
+        "hello-grey" => "Hello Grey",
         _ => &ui().original,
     }
 }
@@ -246,14 +247,14 @@ impl settings::Settings {
                 strip = strip.child(
                     div()
                         .id(("wall", i))
-                        .w(px(264.))
+                        .w(px(230.))
                         .cursor_pointer()
                         .flex()
                         .flex_col()
                         .gap(px(5.))
                         .child(
                             div()
-                                .h(px(151.))
+                                .h(px(132.))
                                 .w_full()
                                 .rounded(px(15.))
                                 .border_2()

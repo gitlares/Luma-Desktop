@@ -50,3 +50,7 @@ If a fallback mapping is worth testing, use an explicit opt-in, version-scoped p
 ```
 
 A shortcut cannot establish whether a command is enabled, what document it targets, or whether an open dialog changes its meaning. Prefer exported actions and never invoke an unverified mapping automatically. Measure focus churn and menu latency with real clients before approving an adapter. No dependency, protocol implementation or external source code was added by this review.
+
+### External evidence · January 1, 2027
+
+[Feather's Qt and GTK report](https://github.com/Zumka1991/feather-de/blob/6b5f6d291046f0c5006c6f3fc20bfce24442a67c/docs/APPMENU.md#gtk) includes a later GTK section after the initial Qt milestone. It reports nested GTK 3 and GTK 4 tests with explicit menubars. Check the same behaviors independently in Luma with original fixtures. Exercise a disabled action, a toggle, a submenu, a target value, a changed action and a focus switch. Ensure previous subscriptions end, malformed graphs are bounded and a shortcut label is only shown when supported by evidence. An internal popover without an export remains outside this path. Do not advertise a global menubar until the exported actions remain reachable on failure. This is a research reference under GPL-3.0-or-later.

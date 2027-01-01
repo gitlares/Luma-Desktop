@@ -89,6 +89,8 @@ mod mode;
 mod monitor;
 #[cfg(not(feature = "vulkan-lab"))]
 mod preview;
+#[path = "../../surfaces.rs"]
+mod surfaces;
 #[cfg(feature = "vulkan-lab")]
 mod vulkan;
 mod wallpaper;
@@ -318,9 +320,11 @@ impl XdgShellHandler for App {
             let size = self.extent();
             let pos = match app_id(&w).as_str() {
                 "org.luma.Notes" => (((size.w - 844) / 2).max(0), ((size.h - 556) / 2).max(36)),
-                "org.luma.Finder" | "org.luma.Settings" => {
-                    (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(36))
-                }
+                "org.luma.Settings" => (
+                    ((size.w - surfaces::WIDTH) / 2).max(0),
+                    ((size.h - surfaces::settings_height(size.h)) / 2).max(36),
+                ),
+                "org.luma.Finder" => (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(36)),
                 "org.gnome.Calculator" => ((size.w - 400).max(0), 46),
                 _ => {
                     self.publish();

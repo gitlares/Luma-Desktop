@@ -17,7 +17,7 @@
 
 Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
-![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-cadence/paceready-hover.png)
+![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-appearance/zglass2-dock.png)
 
 *Sesión física de Magnolia en inglés, por HDMI a 1920 × 1080, 75 Hz y escala del 100 %.* [Historial visual](docs/screenshots/README.md)
 
@@ -47,21 +47,24 @@ Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los se
 ## Explora el escritorio
 
 - Abre **Finder → Aplicaciones** o pulsa **⌘⇧A** en Finder. Usa las flechas y pulsa Intro para abrir una aplicación. Finder consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
+- En **[Ajustes del Sistema → Apariencia](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** puedes cambiar el tema, la intensidad del vidrio y el color de acento. Las flechas recorren las páginas visitadas. Las [notas de diseño](docs/native-appearance.md) explican qué aplicaciones respetan esas opciones.
 - En **Ajustes del Sistema → Escritorio y Dock** puedes colocar el Dock a la izquierda, abajo o a la derecha. Ajusta el tamaño de los iconos y su ampliación o activa la ocultación automática.
 - Abre **Notas** para probar la nueva tipografía. El editor utiliza Inter de 17 px con un interlineado de 25 px a escala 1×.
 - Haz clic en la **fecha y la hora** para abrir el [centro de notificaciones](docs/screenshots/2027-01-01-center/center-es.png). Muestra el mes y los avisos de Luma. La captura usa resultados de red simulados. El [receptor opcional de D-Bus](experiments/compositor/README.md#external-notifications) recibe avisos de texto de otras aplicaciones en la sesión privada de Luma. [Medimos las dos versiones en Magnolia](docs/physical-desktops.md#external-notifications).
 
 ## Vidrio y rendimiento
 
-En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todos los escritorios. La sesión física recuerda tu elección. La [guía de configuración](experiments/compositor/README.md) explica cómo añadir las tres imágenes opcionales.
+En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todos los escritorios. La sesión física recuerda tu elección. La [guía de configuración](experiments/compositor/README.md) explica cómo añadir las imágenes locales opcionales.
 
-El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. Al mover Notas detrás del Dock, ambos efectos añadieron unos 0,15 ms de trabajo de GPU del compositor por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora usa su icono instalado. Finder y el acceso a Terminal usan iconos propios. Desde la barra puedes consultar redes Wi-Fi y Ethernet. Falta validar el cambio de red en el equipo.
+Las ventanas propias comparten botones con relieve. El compositor reutiliza el fondo de la barra superior, el Dock y las barras laterales. El texto del editor conserva la resolución de la pantalla. Los iconos ampliados se pueden pulsar por encima de la bandeja. [Consulta las mediciones físicas](docs/physical-desktops.md#native-appearance).
 
-En la misma pantalla HDMI, el compositor y el panel de la última prueba compacta de GPUI usaron **77,89 MiB** de memoria proporcional al arrancar. GNOME Shell usó **158,76 MiB**. Al alternar la barra lateral de Notas, el núcleo de Luma usó el 0,200 % de un núcleo de CPU frente al 0,595 % de GNOME, pero necesitó más tiempo de GPU (12,88 frente a 8,76 ms cada diez segundos).
+En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora usa su icono instalado. Finder y el acceso a Terminal usan iconos propios. Desde la barra puedes consultar redes Wi-Fi y Ethernet. Falta validar el cambio de red en el equipo.
+
+En la misma pantalla HDMI, el compositor y el panel de la prueba anterior de animación usaron **77,89 MiB** de memoria proporcional al arrancar. GNOME Shell usó **158,76 MiB**. Al alternar la barra lateral de Notas, el núcleo de Luma usó el 0,200 % de un núcleo de CPU frente al 0,595 % de GNOME, pero necesitó más tiempo de GPU (12,88 frente a 8,76 ms cada diez segundos).
 
 En la [prueba del Dock](docs/physical-desktops.md#dock-frame-pacing), ajustar la animación al ritmo de la pantalla redujo el intervalo mediano entre imágenes de 40,02 a 13,34 ms. Durante el recorrido, el uso de CPU pasó del 2,10 % al 4,40 % de un núcleo.
 
-La sesión de prueba de Luma completa usó 98,75 MiB al arrancar y 119,33 MiB con Notas. Los escritorios incluyen servicios distintos y en GNOME se usó una versión anterior de Notas. La optimización de fuentes es opcional. Consulta la [comparación física y sus limitaciones](docs/physical-desktops.md) y las [pruebas de renderizado](docs/renderer-lab.md).
+En esa prueba, la sesión completa de Luma usó 98,75 MiB al arrancar y 119,33 MiB con Notas. Los escritorios incluyen servicios distintos y en GNOME se usó una versión anterior de Notas. La optimización de fuentes es opcional. Consulta la [comparación física y sus limitaciones](docs/physical-desktops.md) y las [pruebas de renderizado](docs/renderer-lab.md).
 
 ## Probar Luma
 

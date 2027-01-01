@@ -117,3 +117,17 @@ On January 1, 2027, we repeated the HDMI protocol above with the original sky, t
 | Sidebar toggles | 66.92 → 66.60 | 119.02 → 119.55 | 0.599 → 0.499 |
 
 The GPUI executable grew from 26,789,904 to 26,921,744 bytes. Empty graphics memory was 86.19 MiB with the receiver. Dock motion p50/p95 flip intervals changed from 13.34/70.69 to 13.34/79.36 ms, including pauses. One boot per build cannot establish a speedup. A separate physical notify-send check returned ID 1. Replacement, close signals and timeout tests used the private virtual preview.
+
+## Native appearance
+
+Same HDMI mode, original wallpaper, compact Vulkan client, optional notification service, lazy font loading and ordinary GLES compositor. The [first pass](../experiments/compositor/measurements/desktop/zglass1/) used text symbols for window controls. The [second pass](../experiments/compositor/measurements/desktop/zglass2/) changed those three symbols to embedded vector paths. SHA-256 prefixes are b99b2e89a32f for both compositors, de597ae19310 and e71851b815de for the clients. The second client measured 27,074,840 bytes, the compositor 5,272,120 bytes. The warm compact build took 124 seconds under storage pressure. No packages were added.
+
+| Run | Empty core / session MiB | Notes client / session MiB | Sidebar core / session CPU % | Sidebar core / session graphics ms per 10 s |
+| --- | --- | --- | --- | --- |
+| zbus1 | 76.04 / 96.97 | 32.13 / 119.42 | 0.200 / 0.499 | 12.86 / 58.24 |
+| zglass1 | 80.66 / 101.56 | 46.74 / 137.75 | 0.200 / 0.599 | 14.47 / 58.83 |
+| zglass2 | 69.43 / 90.36 | 32.70 / 119.12 | 0.200 / 0.699 | 20.30 / 68.21 |
+
+Notes had resident Noto CJK mappings after the first test. They were absent from the leading mappings after the second. Text fallback remains enabled. The HDMI Notes captures matched pixel for pixel outside the clock with the pointer away from the controls. Empty session VRAM was 86.19 MiB in zglass2 and rose to 118.17 MiB with Notes. The new sidebar requires more graphics work. Investigate damage when the sidebar is hidden. The Dock sweep in both appearance trials recorded a median 13.34 ms and p95 93.37 ms between flips, including pauses.
+
+**Limitations.** An orphaned launcher from an earlier test was using approximately one CPU core outside the sampled scope during zbase, zbus1 and zglass1. We verified the old working directory and absence of children and stopped it before zglass2. This and low free space confound comparisons, especially frame pacing. Avoid attributing the whole PSS change to the symbols alone. The earlier GNOME run used a different Notes binary and service set.

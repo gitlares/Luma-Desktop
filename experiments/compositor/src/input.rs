@@ -247,18 +247,11 @@ impl App {
             if let Some(l) = map.layer_under(kind, p) {
                 if let Some(r) = map.layer_geometry(l) {
                     if l.namespace().starts_with("luma-dock") {
-                        let Some((x, y, w, h)) =
-                            dock_layout::shelf(l.namespace(), r.size.w, r.size.h)
-                        else {
-                            continue;
-                        };
-                        let local = p - r.loc.to_f64();
-                        if (l.namespace().ends_with("-auto") && !self.desktops.dock_visible)
-                            || !Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into())
-                                .contains(local.to_i32_floor())
-                        {
+                        if l.namespace().ends_with("-auto") && !self.desktops.dock_visible {
                             continue;
                         }
+                        // surface_under honors the committed Wayland input region,
+                        // including enlarged icons above the frosted shelf.
                     }
                     if let Some((s, offset)) =
                         l.surface_under(p - r.loc.to_f64(), WindowSurfaceType::ALL)

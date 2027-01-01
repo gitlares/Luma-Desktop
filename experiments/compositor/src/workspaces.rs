@@ -218,7 +218,12 @@ impl App {
     pub(super) fn desktop_command(&mut self, verb: &str) -> bool {
         match verb {
             "status" => self.publish(),
-            "preferences" => self.notify_panel("preferences"),
+            "preferences" => {
+                self.notify_panel("preferences");
+                let _ = self
+                    .sender
+                    .send_to(b"preferences", self.runtime.join("luma-notes"));
+            }
             "network-changed" | "network-connected" | "network-failed" => self.notify_panel(verb),
             "settings" | "settings-network" => {
                 if self.activate_app("org.luma.Settings") {

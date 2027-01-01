@@ -104,3 +104,7 @@ Magnolia, 1 January 2027, Radeon RX 6500 XT. Physical HDMI captures at 1920 × 1
 ## 2027-01-01 · Private-bus receiver
 
 [Original KMS captures](2027-01-01-appearance) on Magnolia HDMI at 1920 × 1080, 75 Hz, scale 1. zbase is b396189 with the desktop, Notes and Settings. zbus1 repeats the first two scenes with the optional notification service and unchanged compositor.
+
+## 2027-01-01 · Native appearance
+
+Magnolia HDMI, 1920 × 1080, 75 Hz at scale 1. [First pass](2027-01-01-appearance/zglass1-settings.png) used text hover marks. The second pass used inline paths. [Notes](2027-01-01-appearance/ab-zglass2-notes.png), [Dock](2027-01-01-appearance/zglass2-dock.png), [Settings](2027-01-01-appearance/zglass2-settings.png) and [Finder](2027-01-01-appearance/zglass2-finder.png) use the original sky and isolated lab profile. Full build identifiers and caveats are in the [physical report](../physical-desktops.md#native-appearance). The earlier virtual layout draft and private HEIC trial remain local.
