@@ -1,7 +1,8 @@
 #!/bin/sh
 # Live media only. Open Luma once without a password, then fall back to the login.
 case "${1:-}" in prereqs) exit 0 ;; esac
-cat >> /root/etc/greetd/luma.toml <<EOF
+# A drive that keeps changes already has the entry from the first start.
+grep -q initial_session /root/etc/greetd/luma.toml || cat >> /root/etc/greetd/luma.toml <<EOF
 
 [initial_session]
 command = "/usr/bin/luma-session"

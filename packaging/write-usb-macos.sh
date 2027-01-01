@@ -12,7 +12,9 @@ field() { plutil -extract "$1" raw -o - - <<<"$info"; }
    $(field Internal) == false && $(field WholeDisk) == true ]] ||
     { echo "$disk is not the approved drive. Nothing was written." >&2; exit 1; }
 tar -tf "$image" casper/filesystem.squashfs EFI/BOOT/BOOTX64.EFI >/dev/null
-diskutil eraseDisk FAT32 LUMA GPT "$disk"
+# On the first start casper turns the free space into a partition that keeps changes.
+size=$(( $(stat -f %z "$image") / 1000000 + 500 ))
+diskutil partitionDisk "$disk" GPT FAT32 LUMA "${size}m" "Free Space" - R
 target=$(diskutil info -plist "${disk}s2" | plutil -extract MountPoint raw -o - -)
 [[ $target == /Volumes/LUMA* ]]
 export COPYFILE_DISABLE=1

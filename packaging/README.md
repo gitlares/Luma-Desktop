@@ -1,10 +1,10 @@
 # Package and live image
 
-Builds Luma as Ubuntu packages and assembles a live, installable USB image for amd64 UEFI machines. Everything runs in containers. The scripts write only to `packaging/out` and named Docker volumes. They never write to a disk or publish anything.
+Builds Luma as Ubuntu packages and assembles a live, installable USB image for amd64 UEFI machines. Everything runs in containers. The scripts write only to `packaging/out` and named Docker volumes. They never write to a disk or publish anything. Only `write-usb-macos.sh` erases a drive, and it refuses one whose name and size differ from those you pass.
 
 ```sh
 ./packaging/build-deb.sh                            # packages in packaging/out/repo
-LUMA_LOCALE=es_MX.UTF-8 ./packaging/build-image.sh  # image in packaging/out
+LUMA_LOCALE=en_US.UTF-8 LUMA_KEYBOARD_LAYOUT=us ./packaging/build-image.sh  # image in packaging/out
 ```
 
 The build accepts committed sources. The package version comes from the commit time, so a newer commit always sorts as an upgrade.
@@ -17,6 +17,26 @@ The build accepts committed sources. The package version comes from the commit t
 
 The package keeps the repository layout under `/usr/lib/luma` because the session scripts use relative paths. Replace that with an explicit library directory once the scripts accept one.
 
+## Start the live drive
+
+UEFI only. Choose `EFI Boot` on a Mac. The menu waits five seconds and offers:
+
+| Entry | Use |
+|---|---|
+| Luma | The desktop, with `Install Luma` and `Wi-Fi` in the launcher. |
+| Automatic check | Identifies the hardware, samples the internal disks without writing to them, saves a report in `luma-reports` on the drive and turns the machine off. |
+| Console and disk tools | Text console with large type. |
+
+The report leaves out serial numbers and MAC addresses. `luma-rewrite-disk` erases and verifies one disk to recover bad sectors. It runs only from a boot entry that names the computer model, the disk model and the exact size, so the image does not include one.
+
+## Move a new build to an installed system
+
+Copy the new package and install it. Luma keeps the user's files.
+
+```sh
+sudo apt install ./luma-desktop_VERSION_amd64.deb
+```
+
 ## Testing
 
 `test-vm.py` boots the image in QEMU inside a container, with software graphics and an emulated processor. It checks that the system starts and responds. It says nothing about performance or real hardware.
@@ -28,18 +48,18 @@ docker run --rm -v "$PWD/packaging:/p" luma-vm python3 /p/test-vm.py --iso /p/ou
 
 ## Target hardware: MacBook Pro A1502
 
-Apple used this model number for three machines. The EMC number printed on the bottom case tells them apart.
+The machine in use is the early 2015 model, MacBookPro12,1. The automatic check read these on January 1, 2027.
 
-| Year | EMC | Identifier | Wi-Fi | Vulkan driver |
-|---|---|---|---|---|
-| Late 2013 | 2678 | MacBookPro11,1 | BCM4360, `wl` from `broadcom-sta-dkms` | hasvk, Haswell support incomplete |
-| Mid 2014 | 2875 | MacBookPro11,1 | BCM4360, same driver | hasvk, Haswell support incomplete |
-| Early 2015 | 2835 | MacBookPro12,1 | BCM43602, `brcmfmac` in the kernel | hasvk, Broadwell |
+| Part | Result |
+|---|---|
+| Graphics | Iris 6100, `i915`. Luma's desktop appeared. |
+| Wi-Fi | BCM43602 with `brcmfmac` from the kernel. It lists networks. Connecting is untested. |
+| Keyboard, trackpad, Bluetooth, sound | Detected with kernel drivers. ISO keyboard. |
+| Camera | No driver in Ubuntu. |
+| External monitor | The kernel sees it on HDMI. The Mac does not offer `EFI Boot` while it is connected, so connect it after choosing. |
+| Internal SSD | Failed. It refused every write and TRIM in the rewrite test, without link errors. It needs replacing. |
 
-The model list comes from [EveryMac](https://everymac.com/ultimate-mac-lookup/?identify=A1502). The Wi-Fi and graphics columns are expected from chip documentation and need checking on the machine with `lspci -nn`. None has a T2 chip.
-
-- On 2027-01-01 `broadcom-sta-dkms` 6.30.223.271-29ubuntu1 compiled against kernel 7.0.0-56 in a container. It has not been tried with the card. The module is proprietary and [its license](https://packages.ubuntu.com/resolute/broadcom-sta-dkms) needs review before publishing an image that includes it.
-- GPUI needs Vulkan. Mesa 26.2.4 in Ubuntu ships `hasvk` for these graphics chips and [reports incomplete Haswell support](https://bugs.launchpad.net/bugs/2038313). This is the main risk for the 2013 and 2014 models. Software Vulkan is the fallback and would be slow on two cores.
+Apple used the same number for two earlier machines, MacBookPro11,1 from 2013 and 2014. Those need `wl` from `broadcom-sta-dkms` for Wi-Fi, a proprietary module whose [license](https://packages.ubuntu.com/resolute/broadcom-sta-dkms) needs review before publishing an image, and have [incomplete Vulkan support](https://bugs.launchpad.net/bugs/2038313) in Mesa. Neither has been tried. See [EveryMac](https://everymac.com/ultimate-mac-lookup/?identify=A1502) for the differences.
 
 ## Updates (proposal, not approved)
 

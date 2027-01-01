@@ -81,15 +81,20 @@ set timeout=5
 set default=0
 insmod all_video
 menuentry "Luma" {
-    linux /casper/vmlinuz boot=casper ignore_uuid quiet fsck.mode=skip ${LUMA_CMDLINE:-} ---
+    echo "                                        Loading Luma into memory. This can take two minutes."
+    linux /casper/vmlinuz boot=casper ignore_uuid toram persistent noprompt quiet fsck.mode=skip ${LUMA_CMDLINE:-} ---
+    initrd /casper/initrd
+}
+menuentry "Luma from the drive, without saving" {
+    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt quiet fsck.mode=skip ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
 menuentry "Automatic check" {
-    linux /casper/vmlinuz boot=casper ignore_uuid quiet fsck.mode=skip systemd.unit=luma-check.target systemd.gpt_auto=0 systemd.swap=0 ---
+    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt quiet fsck.mode=skip systemd.unit=luma-check.target systemd.gpt_auto=0 systemd.swap=0 ---
     initrd /casper/initrd
 }
 menuentry "Console and disk tools" {
-    linux /casper/vmlinuz boot=casper ignore_uuid fsck.mode=skip systemd.unit=multi-user.target systemd.gpt_auto=0 systemd.swap=0 ${LUMA_CMDLINE:-} ---
+    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt fsck.mode=skip systemd.unit=multi-user.target systemd.gpt_auto=0 systemd.swap=0 ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
 EOF
