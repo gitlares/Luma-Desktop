@@ -627,15 +627,22 @@ fn main() -> Result<()> {
         Ok("mac") | Err(_) => None,
         _ => return Err("unknown keyboard profile".into()),
     };
-    seat.add_keyboard(
-        XkbConfig {
-            options,
+    // Empty names take the layout from XKB_DEFAULT_*, which may not exist on this system.
+    let system = XkbConfig {
+        options,
+        ..Default::default()
+    };
+    if seat.add_keyboard(system, 350, 30).is_err() {
+        eprintln!("The keyboard layout is not available. Using US.");
+        let us = XkbConfig {
+            rules: "evdev",
+            model: "pc105",
+            layout: "us",
+            options: Some(String::new()),
             ..Default::default()
-        },
-        350,
-        30,
-    )
-    .map_err(|_| "keyboard")?;
+        };
+        seat.add_keyboard(us, 350, 30).map_err(|_| "keyboard")?;
+    }
     seat.add_pointer();
     let _outputs = OutputManagerState::new_with_xdg_output::<App>(&dh);
     let _fractional = FractionalScaleManagerState::new::<App>(&dh);

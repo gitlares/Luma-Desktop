@@ -31,6 +31,8 @@ if [ -n "$base" ]; then
 fi
 export XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY LUMA_CONTROL="$rt/luma-control"
 export LUMA_DIRECT=1 LUMA_SCALE="${LUMA_SCALE:-auto}" LUMA_KEYBOARD="${LUMA_KEYBOARD:-pc}"
+. ./keyboard.sh
+luma_keyboard /etc/default/keyboard /etc/vconsole.conf
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Luma WGPU_BACKEND=vulkan
 # Only pass the display to D-Bus services in a dedicated lab bus.
 if [ "${LUMA_PRIVATE_BUS:-0}" = 1 ]; then
