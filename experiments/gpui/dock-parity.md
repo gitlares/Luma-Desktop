@@ -68,3 +68,27 @@ Both builds used the same compositor (SHA-256 prefix `705d9686`), physical 1920 
 | Compact executable bytes | 27,197,984 | 27,196,064 |
 
 Combined CPU percentages per motion run were 7.490, 5.993, 5.992 before and 6.492, 6.658, 5.993 after. Medians of separate processes need not sum to the median of paired totals. PSS fluctuated with shared pages. These short sequential trials cannot establish a memory saving or a sustained CPU regression. KMS measures display cadence, not input latency or unique panel frames. Repeat with interleaved builds before integration. Check additional scales and edges separately.
+
+## Depth and CPU follow-up · 1 January 2027
+
+The Dock now places each face directly, skips cosine work for distant items and sums visible expansion once. One size-aware shadow replaces the pair of default shadows for native Dock faces. Installed apps keep their artwork. A shaded transparent layer uses the existing compositor backdrop and the panel's light or dark appearance. No new framebuffer, service, dependency or compositor change was required. Shared pitch and shelf geometry remain unchanged.
+
+The initial series overlapped with another build and virtual sessions. We excluded the entire series and restarted the same HDMI lab in order B, A, C, C, A, B. A was the original build, B the first magnification trial and C the new compact GPUI build (SHA-256 prefix `6edc6fe8`). We sampled for other Luma sessions and Rust builds every half second during the six repeats. None were observed. Each boot had one six-second stationary sample and two six-second sweeps. The physical conditions and pointer curve matched the prior test. Run `python3 -I experiments/gpui/measurements/dock.py SESSION_LOG` in an isolated, timed lab with local lab input enabled. Magnolia required the optional privileged meter for restricted process memory data.
+
+| Median | Original A | Magnification B | Depth C |
+|---|---:|---:|---:|
+| GPUI motion CPU (% of one core) | 4.205 | 4.352 | 4.195 |
+| Compositor motion CPU (%) | 2.450 | 2.516 | 2.458 |
+| Combined motion CPU (%) | 6.654 | 6.910 | 6.685 |
+| Combined stationary CPU (%) | 0.011 | 0.037 | 0.011 |
+| Combined motion PSS (MiB) | 79.75 | 80.13 | 79.74 |
+| Combined reported VRAM (MiB) | 86.20 | 86.20 | 86.20 |
+| Combined graphics engine time per sweep (ms) | 159.62 | 162.72 | 162.27 |
+| Motion presentation interval p99 (ms) | 13.339 | 13.339 | 13.339 |
+| Motion intervals above 20 ms | 0 | 0 | 0 |
+| Stationary flips by boot | 0, 0 | 3, 0 | 0, 0 |
+| Executable bytes | 27,197,984 | 27,196,064 | 27,193,632 |
+
+The process CPU clocks include process threads and exclude reaped children. The earlier tick-based samples are coarser. The four paired CPU totals were A (6.902, 6.305, 7.372, 6.406), B (7.007, 6.660, 7.034, 6.812) and C (6.952, 6.353, 6.960, 6.418). Differences between A and C are small compared with run-to-run variation. No sustained speedup over A has been established. Whole-output KMS cadence can include cursor updates.
+
+Private physical captures cover first, middle, last, between tiles, hidden, dark, reduced motion and disabled magnification. The latter two Dock crops matched exactly. The raised Settings target opened and closed. Compared with the Mac reference, icon spacing and the shelf silhouette still differ. Side placement and fractional scaling remain unverified in this trial.

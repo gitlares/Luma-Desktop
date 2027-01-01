@@ -87,6 +87,10 @@ pub fn resolve_icon(roots: &[PathBuf], key: &str) -> Option<PathBuf> {
 }
 
 pub fn icon_for(code: char, n: f32) -> Div {
+    app_tile(code, n, false)
+}
+
+fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
     static CALCULATOR: OnceLock<Option<PathBuf>> = OnceLock::new();
     let tile = row().size(px(n)).justify_center();
     let cache = match code {
@@ -98,6 +102,16 @@ pub fn icon_for(code: char, n: f32) -> Div {
     {
         return tile.child(img(path.clone()).size_full().object_fit(ObjectFit::Contain));
     }
+    // Keep installed artwork's own silhouette. Only Luma tiles get a shadow.
+    let tile = if in_dock {
+        let depth = (n / 35.).clamp(1., 2.);
+        tile.rounded(px(n * 0.23)).shadow(vec![
+            BoxShadow::new(px(0.), px(1.2 * depth), rgba(0x12183046).into())
+                .blur_radius(px(3.4 * depth)),
+        ])
+    } else {
+        tile.rounded(px(n * 0.26)).shadow_sm()
+    };
     if code == 'F' || code == 'T' {
         let finder = code == 'F';
         let (top, bottom) = if finder {
@@ -106,10 +120,8 @@ pub fn icon_for(code: char, n: f32) -> Div {
             (0x3d445a, 0x10131f)
         };
         let face = tile
-            .rounded(px(n * 0.26))
             .border_1()
             .border_color(rgba(0xffffff77))
-            .shadow_sm()
             .bg(linear_gradient(
                 153.,
                 linear_color_stop(rgb(top), 0.),
@@ -136,16 +148,14 @@ pub fn icon_for(code: char, n: f32) -> Div {
         'C' => (CALC, 0x494d6c, 0x202038),
         _ => (LOGO, 0x7680a4, 0x393b66),
     };
-    tile.rounded(px(n * 0.26))
-        .bg(linear_gradient(
-            155.,
-            linear_color_stop(rgb(top), 0.),
-            linear_color_stop(rgb(bottom), 1.),
-        ))
-        .border_1()
-        .border_color(rgba(0xffffff64))
-        .shadow_sm()
-        .child(mark(glyph, n * 0.61))
+    tile.bg(linear_gradient(
+        155.,
+        linear_color_stop(rgb(top), 0.),
+        linear_color_stop(rgb(bottom), 1.),
+    ))
+    .border_1()
+    .border_color(rgba(0xffffff64))
+    .child(mark(glyph, n * 0.61))
 }
 
 #[path = "running.rs"]
@@ -344,6 +354,16 @@ impl Dock {
     }
 }
 
+fn shelf_colors(dark: bool, glass: bool, tint: u8) -> (u32, u32) {
+    let tint = u32::from(tint.min(100));
+    match (dark, glass) {
+        (false, true) => (0xffffff00 | (24 + tint / 2), 0x8895b000 | (6 + tint / 2)),
+        (true, true) => (0x34384900 | (110 + tint), 0x11131c00 | (134 + tint)),
+        (false, false) => (0xf5f8ffc0, 0xc0c9dda8),
+        (true, false) => (0x444857da, 0x22232ce0),
+    }
+}
+
 impl Render for Dock {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use settings::Edge;
@@ -410,6 +430,10 @@ impl Render for Dock {
         } else {
             (expansion, 0.)
         };
+        // A single shaded quad over the compositor backdrop. Keep contrast
+        // when the moving layer is outside the blur region.
+        let dark = desk.prefs.is_dark(window);
+        let (top, bottom) = shelf_colors(dark, desk.glass && self.slide == 1., desk.prefs.tint);
         let tile = div()
             .absolute()
             .left(px(x - ex))
@@ -417,14 +441,18 @@ impl Render for Dock {
             .w(px(sw as f32 + 2. * ex))
             .h(px(sh as f32 + 2. * ey))
             .rounded(px(RADIUS))
-            .bg(rgba(if desk.glass && self.slide == 1. {
-                0xa2acc800 | (6 + desk.prefs.tint.min(100) as u32 * 3 / 5)
-            } else {
-                0xe6eaf5a8
-            }))
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(rgba(top), 0.),
+                linear_color_stop(rgba(bottom), 1.),
+            ))
             .border_1()
-            .border_color(rgba(0xffffff96))
-            .shadow_sm();
+            .border_color(rgba(if dark { 0xffffff4c } else { 0xffffffba }))
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(2.), rgba(0x10132936).into())
+                    .blur_radius(px(7.))
+                    .spread_radius(px(-1.)),
+            ]);
         let mut stage = base().relative().child(tile);
         // The first rectangle describes the shelf. Raised icons add their own
         // hit targets without blocking the transparent space between them.
@@ -464,7 +492,7 @@ impl Render for Dock {
             };
             let face = external
                 .and_then(|item| item.entry.as_ref())
-                .map_or_else(|| icon_for(code, size), |e| e.face(size));
+                .map_or_else(|| app_tile(code, size, true), |e| e.face(size));
             stage = stage.child(face.absolute().left(px(x + dx)).top(px(y + dy)));
             if active && desk.prefs.indicators {
                 let edge_pos = if edge == Edge::Left { 5.5 } else { n + 14.5 };
@@ -480,7 +508,7 @@ impl Render for Dock {
                         .top(px(y + dy - 2.))
                         .size(px(4.))
                         .rounded_full()
-                        .bg(rgb(0x313746)),
+                        .bg(rgba(if dark { 0xffffffe0 } else { 0x202737bf })),
                 );
             }
             let bounce = desk.prefs.bounce;
@@ -621,7 +649,8 @@ impl Render for Dock {
                 .py(px(4.))
                 .text_size(px(13.))
                 .rounded(px(8.))
-                .bg(rgba(0xfffcfff2))
+                .text_color(rgb(if dark { 0xf9f9fc } else { INK }))
+                .bg(rgba(if dark { 0x272830f5 } else { 0xfffcfff2 }))
                 .shadow_sm()
                 .max_w(px(160.))
                 .truncate()
@@ -697,4 +726,19 @@ fn focus_is_continuous_and_reversible() {
         previous = current;
     }
     assert_eq!(previous, 5.);
+}
+
+#[::core::prelude::v1::test]
+fn glass_tint_preserves_transparency_and_fallback() {
+    for dark in [false, true] {
+        let (mut a, mut b) = (0, 0);
+        for tint in 0..=100 {
+            let (top, bottom) = shelf_colors(dark, true, tint);
+            let (x, y) = (top & 255, bottom & 255);
+            assert!(x >= a && y >= b && x < 255 && y < 255);
+            (a, b) = (x, y);
+        }
+        assert_eq!(shelf_colors(dark, true, 255), shelf_colors(dark, true, 100));
+        assert_eq!(shelf_colors(dark, false, 0), shelf_colors(dark, false, 100));
+    }
 }
