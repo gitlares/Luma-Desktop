@@ -256,3 +256,9 @@ Firefox showed no window because its AppArmor profile only permits `/run/user/UI
 The Dock hid when the pointer climbed more than 16 px above the shelf, although magnified icons rise further. It now stays anywhere in the input region it declares. With 54 px icons the pointer leaves 27 px above the shelf both with and without automatic hiding. The previous build fails that comparison.
 
 Magnolia has 66 accessibility bus daemons left by earlier lab sessions, and D-Bus reported that no inotify instance was available. An orderly exit does not leave one. Sessions stopped by force are the suspected source, not a confirmed one.
+
+## January 1, 2027 · Waking from sleep, virtual part
+
+A compositor asleep with a page flip in flight could wait forever for its confirmation. The [wake timer](../experiments/compositor/src/wake.rs) uses `timerfd` with `TFD_TIMER_CANCEL_ON_SET`, which the kernel also cancels on resume. Listening to logind over D-Bus was the alternative. It needs a bus client in the compositor and ties it to one service, and it will still be needed in some form to lock the screen before sleeping. That belongs to the lock work.
+
+Unit tests cover the clock comparison and a silent timer. An idle virtual compositor made no context switches in ten seconds with the timer armed. All earlier probes pass. The kernel event itself, the mode set after waking, USB input and network return need a real suspend on Magnolia, which interrupts every session on it and has not been run.

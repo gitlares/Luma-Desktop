@@ -98,6 +98,7 @@ mod remote;
 mod surfaces;
 #[cfg(feature = "vulkan-lab")]
 mod vulkan;
+mod wake;
 mod wallpaper;
 #[cfg(not(feature = "vulkan-lab"))]
 #[path = "../../wallpapers.rs"]
@@ -768,6 +769,7 @@ fn main() -> Result<()> {
     let mut first = true;
     #[cfg(not(feature = "vulkan-lab"))]
     let mut preview = preview::Preview::new(&runtime, width, height)?;
+    let mut wake = wake::Wake::new()?;
     loop {
         let (devices, ready) = ([-1; 4], true);
         #[cfg(feature = "monitor")]
@@ -783,6 +785,7 @@ fn main() -> Result<()> {
             devices[1],
             devices[2],
             devices[3],
+            wake.fd(),
         ]
         .map(|fd| libc::pollfd {
             fd,
@@ -813,6 +816,22 @@ fn main() -> Result<()> {
                 continue;
             }
             return Err(e.into());
+        }
+        let change = match fds[7].revents {
+            0 => None,
+            _ => wake.take()?,
+        };
+        if let Some(change) = change {
+            eprintln!("Time changed: {change:?}");
+            state.notify_panel("clock-changed");
+            if matches!(change, wake::Change::Slept(_)) {
+                state.notify_panel("network-changed");
+                #[cfg(feature = "monitor")]
+                if let Some(m) = monitor.as_mut() {
+                    m.woke();
+                }
+                state.dirty = true;
+            }
         }
         #[cfg(feature = "monitor")]
         if let Some(m) = monitor.as_mut() {

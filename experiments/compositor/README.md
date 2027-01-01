@@ -53,6 +53,12 @@ The compositor writes the codes of the open pinned apps to `open-apps` in the pr
 
 `python3 probe-recovery.py` kills the compositor in private virtual sessions and checks the restart, the reopened apps, the limit and the cleanup. It needs both release binaries and says when the Notes build does not keep its text. A hung compositor that never exits is not detected.
 
+### Sleep
+
+The lab does not put the computer to sleep. The power key, the lid and `systemctl suspend` follow the system policy. There is no lock yet, so the desktop is visible on wake.
+
+After waking, the compositor sets the mode again and redraws everything, which also recovers from a page flip lost by the driver. It learns about it from a kernel timer that is cancelled whenever the wall clock jumps, and compares two clocks to tell sleep from a clock adjustment. The panel receives `clock-changed` in both cases and `network-changed` after sleep. The panel does not use the first one yet, so its clock can be up to a minute late. No real suspend has been tested.
+
 ### Display name
 
 A physical session listens on the first free `wayland-N` in the user's runtime directory, with a link inside the private one. The AppArmor profile of Snap applications allows only that location. Virtual labs keep `wayland-luma` in their own directory, so confined applications cannot open there.

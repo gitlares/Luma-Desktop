@@ -442,6 +442,11 @@ impl Monitor {
         eprintln!("Seat resumed");
         Ok(())
     }
+    /// The driver may have dropped a flip or the picture while asleep. Input devices
+    /// need nothing, because the kernel releases held keys before it sleeps.
+    pub fn woke(&mut self) {
+        self.restart();
+    }
     fn restart(&mut self) {
         self.frames = 0;
         self.pending = false;
