@@ -45,6 +45,8 @@ F12 ends the experiment. The temporary Magnolia setup separately handled returni
 
 `python3 probe-dialogs.py` checks that dialogs stay above their parent, and that the group minimizes, changes desktop and enters full screen as one. A modal dialog keeps the keyboard when its parent is clicked. `python3 probe-autohide.py` compares how far the pointer can climb a raised Dock icon with and without automatic hiding. The second one also needs the GPUI binary from the same tree. `python3 probe-terminal.py` checks that `org.luma.Terminal` uses the Terminal icon like Ptyxis, and that the icon activates an open terminal instead of starting another.
 
+The physical session reads the keyboard layout from `/etc/default/keyboard` or `/etc/vconsole.conf`. `XKB_DEFAULT_LAYOUT` and its companions override it, and an unavailable layout falls back to US. `python3 probe-keyboard.py` checks this. Changing the layout during a session is not supported yet.
+
 ### Recovery after a compositor failure
 
 If the compositor stops with an error, `session.sh` starts it again with the panel, then reopens Notes, Finder and Settings if they were open. Other applications lose their display connection and close with any unsaved work. A clean exit or a termination signal ends the session as before. Four failures in a row also end it. Sixty seconds without one reset the count. A failure within ten seconds of starting does not reopen the apps, in case one of them is the cause. If another console is active, the new compositor waits for the return.
