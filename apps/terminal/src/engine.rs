@@ -66,6 +66,10 @@ impl Session {
             reader,
         ))
     }
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    pub fn exit_watch(&self) -> std::io::Result<exit_watch::Watch> {
+        exit_watch::Watch::new(self.master.as_ref(), self.child.as_ref())
+    }
     pub fn busy(&self) -> bool {
         #[cfg(unix)]
         if let (Some(group), Some(pid)) =
@@ -133,8 +137,12 @@ pub fn key(k: &gpui::Keystroke) -> Option<(KeyCode, KeyModifiers)> {
         _ => {
             let text = if m.control {
                 &k.key
-            } else {
+            } else if m.alt {
                 k.key_char.as_ref().unwrap_or(&k.key)
+            } else {
+                // During composition GPUI can report the physical key name
+                // before it has committed any text (e.g. the LATAM acute key).
+                k.key_char.as_ref()?
             };
             let mut chars = text.chars();
             let c = chars.next()?;
@@ -150,6 +158,17 @@ pub fn key(k: &gpui::Keystroke) -> Option<(KeyCode, KeyModifiers)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dead_key_waits_for_committed_text() {
+        let mut k = gpui::Keystroke::parse("a").unwrap();
+        k.key = "[".into();
+        k.key_char = None;
+        assert_eq!(key(&k), None);
+        for c in ['á', 'É', 'ü', 'ñ'] {
+            k.key_char = Some(c.to_string());
+            assert_eq!(key(&k), Some((KeyCode::Char(c), KeyModifiers::empty())));
+        }
+    }
     #[test]
     fn viewport() {
         let s = geometry(744., 532.);
@@ -228,3 +247,8 @@ mod tests {
         }
     }
 }
+
+// A descendant can inherit the slave PTY after the login shell exits.
+// Observe both descriptors on the existing reader thread, without a timer.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod exit_watch;

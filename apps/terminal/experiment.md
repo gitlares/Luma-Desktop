@@ -10,7 +10,8 @@ state in the shell itself.
 
 ## Run
 
-From this directory, using the Linux GPUI build prerequisites and Rust 1.101.0:
+From this directory, using Rust 1.101.0, the Linux GPUI build prerequisites,
+DejaVu Sans Mono and, on GNU/Linux, glibc 2.36 or later for pidfd_open:
 
 ```sh
 cargo fetch --locked --target x86_64-unknown-linux-gnu
@@ -63,11 +64,16 @@ in the XDG applications directory to make it discoverable.
   targets the whole window. Escape cancels the foreground process prompt.
 - Applications that request mouse tracking receive left-button events,
   motion and vertical wheel steps. Hold Shift to select text instead.
+- Drag to select. Double-click a word to select it within a physical row.
+  Copy joins soft wraps and preserves explicit line endings. Output keeps
+  the top stable row in view during selection or scrollback until history
+  eviction. Typing returns to the prompt.
 
 ## Scope
 
 - Bash through the user's default PTY shell, resize propagation, foreground
-  and background colors, reverse video, scrollback, mouse selection, copy,
+  and background colors, bold, dim, italic, underline, strikethrough,
+  conceal, reverse video, scrollback, mouse selection, copy,
   paste and a steady cursor. The initial window uses 80 columns by 24 rows.
 - Single-frame iTerm2 inline PNG and JPEG files when the emulator retains
   encoded bytes. The GPUI bridge rejects files above 4 MiB or 4 megapixels.
@@ -431,3 +437,106 @@ were changed. The production session launcher was outside this change.
 The regular Cargo binary also passed test_wayland.sh in an isolated GNOME
 Shell Wayland session with a virtual monitor. This checked buffer submission,
 interactive PTY geometry and exit. No physical GNOME measurement was taken.
+
+## Output and interaction follow-up · Magnolia, 1 January 2027
+
+The reader on GNU/Linux waits for PTY readiness and shell exit together
+using poll and a pidfd. A background process retaining the slave can no
+longer keep a tab alive after the login shell exits. There is no timer,
+additional reader thread or child enumeration. If the OS denies the pidfd,
+the reader falls back to PTY EOF and logs the limitation. Other targets
+still use EOF. Background jobs and programs ignoring SIGHUP may survive
+a close. The foreground warning cannot detect these jobs.
+
+The grid keeps at most one viewport of plain strings per tab. Stable row
+identifiers and nonzero line revisions must match before reuse. Geometry
+changes reset the cache. Alternate screens, styled rows and selection use
+the uncached path. All plain text retains GPUI shaping and glyph painting.
+Fractional scale keeps layout snapping.
+
+### Reproduction checks
+
+Use a disposable 1280 × 800 virtual Wayland session with XKB latam. Inspect
+raw PTY bytes after acute + a, acute + Shift + e and diaeresis + u. Expect
+á, É and ü with no preliminary bracket. Also check ñ, AltGr + q and Ctrl+C.
+At 80 columns select 152 consecutive characters and paste into cat. Expect
+one logical line. Repeat with two short lines separated by a newline.
+Double-click a word, then copy and paste it. Print one line every 100 ms,
+select the first word and copy after multiple writes. With 200 lines in
+history scroll back eight wheel steps and compare the viewport before and
+after appending 30 more lines. Start a short sleep in the background,
+then exit Bash and check the client exit status before sleep ends. Clean
+up only processes from the disposable test session.
+
+### Private Vulkan allocator trial
+
+The optional builder verifies the pinned gpu-allocator 0.28.0 archive
+before modifying a temporary copy. Its Vulkan pool normally rounds small
+block hints to 4 MiB. The final trial starts each host-visible pool at 1 MiB
+and each device-only pool at 2 MiB. Further general blocks use 4 MiB.
+Allocation alignment, dedicated storage for larger requests, atlas format,
+surface format, frame latency and output resolution remain unchanged.
+The Vulkan backend and allocator in the ordinary Cargo build are untouched.
+Review the patch again on any dependency update. The existing allocator
+is MIT OR Apache-2.0. For the MIT option retain the complete upstream
+LICENSE-MIT including the Traverse Research B.V. copyright with any
+redistribution. No new Cargo dependency or registry edit is needed.
+
+The first candidate requested one frame in flight. It had the same
+15.91 MiB text VRAM as the baseline on this GPU and its two CPU samples
+(5.063% and 5.396%) overlapped the baseline range. The second trial restored the upstream
+presentation queue, started both pools at 1 MiB and bypassed decoration
+processing for plain ASCII. Both boots used 13.92 MiB during text output,
+26.17 MiB with the PNG and 5.33% of a core. The device-only pool needed an
+additional 4 MiB block. A 2 MiB starting block also needed a second block.
+The final 2 MiB variant reduced both CPU and VRAM versus a67cbea
+in this sample. The special ASCII path was removed because
+the extra code did not yield a measurable CPU improvement. These are
+combined measurements.
+
+### Comparison with Ptyxis
+
+Physical HDMI, Magnolia, 1920 × 1080 at 74.973 Hz, same standalone lab,
+80 × 24 grid, 6 seconds idle and 840 lines over 15 seconds. Compare
+a67cbea, the final private Vulkan build and the installed Ptyxis with its
+agent. Each client keeps its own fonts and decorations. PSS is proportional
+resident memory. CPU is a percentage of one logical core. Output graphics
+time is accumulated DRM client work. Combined rows add Bash, the panel and
+the compositor. KMS timing covers the entire output, not keystroke latency.
+
+| Mean | Before | Final lab | Ptyxis |
+|---|---:|---:|---:|
+| Boots | 3 | 2 | 3 |
+| Launch to Bash marker (ms) | 105.98 | 106.01 | 335.72 |
+| Idle flips | 0 | 0 | 10 |
+| Idle CPU (%) | 0.06 | 0.00 | 0.06 |
+| Idle PSS (MiB) | 47.37 | 47.36 | 61.25 |
+| Output PSS (MiB) | 49.80 | 49.73 | 61.53 |
+| Output VRAM (MiB) | 15.91 | 14.92 | 12.88 |
+| PNG VRAM (MiB) | 29.91 | 27.17 | untested |
+| Output CPU (%) | 5.33 | 5.13 | 5.02 |
+| Client graphics (ms) | 204.57 | 204.21 | 350.57 |
+| Combined output CPU (%) | 8.22 | 7.79 | 7.77 |
+| Combined graphics (ms) | 357.62 | 354.61 | 421.77 |
+| Output interval p99 (ms) | 26.68 | 26.68 | 26.68 |
+
+Tests ran in blocks. Baseline, first candidate, Ptyxis, then reverse.
+Next came two boots with the 1 MiB pools, then the final build, Ptyxis,
+baseline and the final build. One tick in the six-second idle sample is about
+0.17 percentage points. File residency and launch times varied after builds.
+Small differences are inconclusive. Keep Ptyxis as the default.
+
+The 1 MiB device pool used less VRAM but offered no CPU improvement.
+Output CPU samples were 5.263, 5.330 and 5.396% before, 5.063 and
+5.196% in the final trial, and 4.930, 5.063 and 5.063% in Ptyxis.
+These short runs do not establish a sustained CPU advantage.
+
+The final HDMI captures matched baseline RGB across the 744 × 532
+window after output on both boots. The PNG and paste comparisons changed
+only within the deliberately bold heading at 1× and the 1.5× demo showed
+the same intended difference. They matched the first corrected candidate.
+The 20,000-line burst and second-tab input passed. Virtual checks of input,
+copy, scroll and shell exit ran on the corrected candidates before final
+allocator tuning. The final build passed all 13 tests. Private screenshots
+are retained outside the public history because the sessions include host
+details. No global session defaults or keyboard settings changed.
