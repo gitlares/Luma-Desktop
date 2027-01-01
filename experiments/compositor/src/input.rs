@@ -7,6 +7,9 @@ use smithay::{
     },
 };
 
+// Button mask bits and their evdev codes.
+const BUTTONS: [(u8, u32); 3] = [(1, 272), (2, 274), (4, 273)];
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Shortcut {
     Desktop(isize, bool),
@@ -19,9 +22,14 @@ enum Shortcut {
     Full,
     Hide,
     Quit,
+    Console(i32),
 }
 #[allow(non_upper_case_globals)] // XKB names, e.g. KEY_Tab
 fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
+    // XKB resolves Control + Option + F1-F12. The kernel ignores it while we own the seat.
+    if (KEY_XF86Switch_VT_1..=KEY_XF86Switch_VT_12).contains(&sym) {
+        return Some(Shortcut::Console((sym - KEY_XF86Switch_VT_1 + 1) as i32));
+    }
     if m.ctrl && !m.logo && !m.alt && !m.iso_level3_shift {
         return match sym {
             KEY_Left => Some(Shortcut::Desktop(-1, m.shift)),
@@ -135,7 +143,10 @@ impl App {
         }
         let Some(w) = self.front() else { return };
         match action {
-            Shortcut::Search | Shortcut::Desktop(..) | Shortcut::Switch(_) => unreachable!(),
+            Shortcut::Search
+            | Shortcut::Desktop(..)
+            | Shortcut::Switch(_)
+            | Shortcut::Console(_) => unreachable!(),
             Shortcut::Cancel => (),
             Shortcut::NextWindow => {
                 let next = self
@@ -180,9 +191,10 @@ impl App {
             }
         }
     }
-    pub(super) fn key(&mut self, code: u32, pressed: bool, time: u32) {
+    /// Returns the virtual terminal requested by this key. Only the seat owner can switch.
+    pub(super) fn key(&mut self, code: u32, pressed: bool, time: u32) -> Option<i32> {
         if !(8..=255).contains(&code) {
-            return;
+            return None;
         }
         let state = if pressed {
             KeyState::Pressed
@@ -204,6 +216,12 @@ impl App {
                     return FilterResult::Intercept(None);
                 }
                 if pressed {
+                    // Leaving must work even while a popup or the switcher owns the keyboard.
+                    if let Some(action @ Shortcut::Console(_)) = shortcut(m, k.modified_sym().raw())
+                    {
+                        app.down.push(code);
+                        return FilterResult::Intercept(Some(action));
+                    }
                     if app.cycle.is_some() && k.modified_sym().raw() == KEY_Escape {
                         app.down.push(code);
                         return FilterResult::Intercept(Some(Shortcut::Cancel));
@@ -229,8 +247,10 @@ impl App {
                 FilterResult::Forward
             },
         );
-        if let Some(Some(action)) = result {
-            self.execute(action)
+        match result {
+            Some(Some(Shortcut::Console(vt))) => return Some(vt),
+            Some(Some(action)) => self.execute(action),
+            _ => {}
         }
         if !pressed
             && self.cycle.is_some()
@@ -238,6 +258,46 @@ impl App {
         {
             self.finish_cycle();
         }
+        None
+    }
+    /// Forget held input before losing the seat. Its releases will never reach us.
+    /// Focus leaves first so clients see neither a stray release nor a completed click.
+    pub(super) fn suspend_input(&mut self, time: u32) {
+        self.cancel_cycle();
+        self.dismiss_popups();
+        self.drag = None;
+        self.move_button = false;
+        let keyboard = self.seat.get_keyboard().unwrap();
+        keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());
+        for key in keyboard.pressed_keys() {
+            self.key(key.raw(), false, time);
+        }
+        self.down.clear();
+        let ptr = self.seat.get_pointer().unwrap();
+        ptr.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
+        let motion = MotionEvent {
+            location: self.pointer,
+            serial: SERIAL_COUNTER.next_serial(),
+            time,
+        };
+        ptr.motion(self, None, &motion);
+        for (bit, button) in BUTTONS {
+            if self.buttons & bit != 0 {
+                let event = ButtonEvent {
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time,
+                    button,
+                    state: ButtonState::Released,
+                };
+                ptr.button(self, &event);
+            }
+        }
+        ptr.frame(self);
+        self.buttons = 0;
+    }
+    pub(super) fn resume_input(&mut self) {
+        self.focus(self.front());
+        self.refresh_pointer();
     }
     fn hit(&self) -> (Option<(WlSurface, Point<f64, Logical>)>, Option<Window>) {
         let p = self.pointer;
@@ -406,7 +466,7 @@ impl App {
                 self.focus(Some(w))
             }
         }
-        for (bit, button) in [(1, 272), (2, 274), (4, 273)] {
+        for (bit, button) in BUTTONS {
             if (mask ^ self.buttons) & bit != 0 {
                 let state = if mask & bit != 0 {
                     ButtonState::Pressed
@@ -448,15 +508,18 @@ impl App {
             Some("reset") => {
                 self.cancel_cycle();
                 for key in self.seat.get_keyboard().unwrap().pressed_keys() {
-                    self.key(key.raw(), false, time)
+                    self.key(key.raw(), false, time);
                 }
                 self.mouse(0, 0, 0, time);
             }
             Some("key") => {
                 if let (Some(c), Some(v)) = (it.next().and_then(|v| v.parse().ok()), it.next()) {
-                    self.key(c, v == "1", time)
+                    self.key(c, v == "1", time);
                 }
             }
+            // Virtual stand-ins for losing and regaining the seat.
+            Some("seat-pause") => self.suspend_input(time),
+            Some("seat-resume") => self.resume_input(),
             Some("pointer") => {
                 if let (Some(x), Some(y), Some(m)) = (
                     it.next().and_then(|v| v.parse().ok()),
@@ -566,4 +629,23 @@ fn command_tab_preserves_order_until_release() {
     cycle.step(true);
     assert_eq!(cycle.items[cycle.selected], "Notes");
     assert_eq!(cycle.items, ["Terminal", "Calculator", "Notes"]);
+}
+
+#[test]
+fn console_switch_is_exact_and_covers_every_terminal() {
+    let mods = ModifiersState {
+        ctrl: true,
+        alt: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        shortcut(&mods, KEY_XF86Switch_VT_1),
+        Some(Shortcut::Console(1))
+    );
+    assert_eq!(
+        shortcut(&mods, KEY_XF86Switch_VT_12),
+        Some(Shortcut::Console(12))
+    );
+    assert_eq!(shortcut(&mods, KEY_F1), None);
+    assert_eq!(shortcut(&ModifiersState::default(), KEY_F1), None);
 }

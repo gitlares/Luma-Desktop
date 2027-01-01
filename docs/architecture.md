@@ -8,7 +8,7 @@ The [physical launcher](../experiments/compositor/session.sh) supervises the com
 
 ### ADR 001 · Standalone display and input
 
-**Approved for the first physical experiment only.** Using another compositor simplifies prototyping but delegates input and window policy. Use the existing Smithay backend with optional GBM, libseat and libinput support on Ubuntu LTS. Keep Linux-specific access behind the backend. The seat provider controls device access. libinput supplies events and XKB handles layout and modifiers. Seat loss currently ends the experiment. Verify pause, resume and authorization before general deployment. [Original decision](es/adr/001-sesion-independiente.md).
+**Approved for the first physical experiment only.** Using another compositor simplifies prototyping but delegates input and window policy. Use the existing Smithay backend with optional GBM, libseat and libinput support on Ubuntu LTS. Keep Linux-specific access behind the backend. The seat provider controls device access. libinput supplies events and XKB handles layout and modifiers. Seat loss pauses output and input and the session resumes when the seat returns. The input half is tested virtually. Verify the output half and authorization on hardware before general deployment. [Original decision](es/adr/001-sesion-independiente.md).
 
 ### ADR 002 · One owner per action
 

@@ -315,10 +315,14 @@ impl Trial {
             engine,
         })
     }
-    pub fn draw(&mut self, app: &App, monitor: &mut monitor::Monitor) -> Result<()> {
+    /// Returns false when the output was lost and the scene must be drawn again.
+    pub fn draw(&mut self, app: &App, monitor: &mut monitor::Monitor) -> Result<bool> {
         let frame = Frame::read(app)?;
+        if monitor.starting() {
+            self.frames = Default::default();
+        }
         if self.frames[0].as_ref() == Some(&frame) {
-            return Ok(());
+            return Ok(true);
         }
         let damage = frame.damage(self.frames[1].as_ref());
         let output = monitor.back();
@@ -396,10 +400,10 @@ impl Trial {
                 &params,
             )?;
         }
-        monitor.present()?;
+        let shown = monitor.present()?;
         self.frames[1] = self.frames[0].take();
         self.frames[0] = Some(frame);
-        Ok(())
+        Ok(shown)
     }
 }
 

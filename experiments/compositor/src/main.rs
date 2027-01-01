@@ -855,7 +855,9 @@ fn main() -> Result<()> {
             layers.cleanup();
             drop(layers);
             #[cfg(feature = "vulkan-lab")]
-            trial.draw(&state, monitor.as_mut().unwrap())?;
+            if !trial.draw(&state, monitor.as_mut().unwrap())? {
+                state.dirty = true;
+            }
             #[cfg(not(feature = "vulkan-lab"))]
             {
                 let (width, height) = (width as i32, height as i32);
@@ -950,8 +952,8 @@ fn main() -> Result<()> {
                 drop(fb);
                 #[cfg(feature = "monitor")]
                 if let Some(m) = monitor.as_mut() {
-                    if result.damage.is_some() {
-                        m.present()?;
+                    if result.damage.is_some() && !m.present()? {
+                        state.dirty = true;
                     }
                 }
             }

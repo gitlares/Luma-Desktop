@@ -111,7 +111,7 @@ impl Controller {
                         continue;
                     }
                     self.keys[k as usize] = down;
-                    app.key(k as u32, down, time)
+                    app.key(k as u32, down, time);
                 }
                 Some(Event::Pointer(x, y, mask)) => {
                     if app.buttons & 7 != self.buttons {
@@ -127,6 +127,13 @@ impl Controller {
                 }
             }
         }
+    }
+    /// The seat is gone and the app has already released everything held.
+    pub fn suspend(&mut self) {
+        self.stream = None;
+        self.used = 0;
+        self.keys.fill(false);
+        self.buttons = 0;
     }
     fn disconnect(&mut self, app: &mut App, time: u32) {
         self.stream = None;

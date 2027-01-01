@@ -208,3 +208,11 @@ Validated external application identities and drag behavior on Magnolia. Added r
 See the [client matrix](external-windows.md), [resource regression](physical-desktops.md#running-applications-and-move-requests) and [protocol tests](gtk-bridge.md#optional-surface-address-lab). Direct optional protocol dependencies were approved for discovery only. The inventory of Linux package versions is unchanged.
 
 The strict preview comparison matched 1280 × 800 and 1920 × 1080 at 1× and the latter at 1.25×. At 1.5× the known one-level green difference at (646, 858) remains. It is the same byte as the previous application browser run.
+
+## January 1, 2027 · Surviving a console switch
+
+Any seat loss used to end the compositor with a success status, so the launcher closed every client. The lab also never handled Control + Option + F1 to F12, which the kernel leaves to the process that owns the seat. Both are addressed. Notifications are now recorded inside the libseat callback and applied afterwards, so the provider is acknowledged only once the devices are idle, and a loss followed by a return in the same dispatch is not missed. See [behavior and the physical checklist](../experiments/compositor/README.md#console-switching).
+
+Design notes from libseat 0.9.2, libinput 1.31.1 and Smithay 0.7.1. The DRM descriptor stays open because the provider restores master on it. Input devices are revoked, so libinput reopens them. A denied or busy presentation restarts with a mode set instead of ending the session, because master can disappear before the notification arrives. No dependency, process, timer or protocol was added.
+
+On Magnolia, [probe-seat.py](../experiments/compositor/probe-seat.py) ran against a real Wayland client in a private virtual session. Held Control + C, Command, Control + Option + F3 and a mouse button produced a leave without releases or a completed click. The client returned with no pressed keys and no modifiers, also after 100 consecutive cycles. Unit tests pass with the default and monitor features, and the Vulkan lab compiles. The physical display was in use, so mode setting, the hardware cursor, real console switches and CPU while away remain unverified. Color state left by another session, such as a night light ramp, is not reset and needs a check.
