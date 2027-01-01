@@ -215,4 +215,22 @@ Any seat loss used to end the compositor with a success status, so the launcher 
 
 Design notes from libseat 0.9.2, libinput 1.31.1 and Smithay 0.7.1. The DRM descriptor stays open because the provider restores master on it. Input devices are revoked, so libinput reopens them. A denied or busy presentation restarts with a mode set instead of ending the session, because master can disappear before the notification arrives. No dependency, process, timer or protocol was added.
 
-On Magnolia, [probe-seat.py](../experiments/compositor/probe-seat.py) ran against a real Wayland client in a private virtual session. Held Control + C, Command, Control + Option + F3 and a mouse button produced a leave without releases or a completed click. The client returned with no pressed keys and no modifiers, also after 100 consecutive cycles. Unit tests pass with the default and monitor features, and the Vulkan lab compiles. The physical display was in use, so mode setting, the hardware cursor, real console switches and CPU while away remain unverified. Color state left by another session, such as a night light ramp, is not reset and needs a check.
+On Magnolia, [probe-seat.py](../experiments/compositor/probe-seat.py) ran against a real Wayland client in a private virtual session. Held Control + C, Command, Control + Option + F3 and a mouse button produced a leave without releases or a completed click. The client returned with no pressed keys and no modifiers, also after 100 consecutive cycles. Unit tests pass with the default and monitor features, and the Vulkan lab compiles.
+
+The physical run used a fresh tty9 session with Notes on Magnolia, the HDMI output at 1920 × 1080 and 75 Hz, logind, and the GDM greeter drawing on tty1. A temporary input device pressed Control + Option + F1 through libinput, and `chvt` returned.
+
+- 20 round trips, half of them leaving with Command and a letter also held. All processes kept their PIDs. Notes accepted exactly one typed character afterwards.
+- The KMS capture after 20 trips matched the one before pixel for pixel, outside the live clock. So did the capture after a burst of 30 back-to-back switch requests. See the [frame after 20 trips](screenshots/2027-01-01-console/notes-after-20-switches.png).
+- From the `chvt` call to the confirmed mode set took 123 to 165 ms, median 143. This includes log polling every 20 ms and is not a display latency measurement.
+- Over ten seconds away, the compositor, panel and Notes each accrued no CPU ticks. Compositor PSS was 34.9 MiB before and 34.8 MiB after.
+- After the burst the kernel had settled on tty1, and the lab correctly stayed paused until tty9 was requested again.
+
+The first attempt used Command + A, which selected the text and changed the picture. The retest used Command + B. Color state left by another session, such as a night light ramp, is not reset. Night light, seatd, suspend and unplugging the display while away remain unverified.
+
+## January 1, 2027 · Dependency review
+
+Reviewed both lockfiles with `cargo tree` for Linux x86-64. Every direct dependency is used. The compositor has four in the monitor build, and its repeated rustix, linux-raw-sys, getrandom and syn versions come from Smithay and drm. The GPUI client also repeats zbus, ashpd, fontdb, skrifa, read-fonts, harfrust and others. All of those come from gpui_platform_linux, cosmic-text, usvg and oo7 inside GPUI 0.3.0, so Luma cannot unify them without a fork or an upstream release. Geometry and names used by both crates already live in shared files.
+
+Disabled the unused libseat log bridge and the libinput 1.21 and log features. This drops one C compilation and the need for `libseat.h`, and lowers the required libinput version. The monitor binary went from 4,713,720 to 4,709,032 bytes, so the benefit is build simplicity rather than size. The reviewed inventory still matches 541 versions. The physical run above predates this change.
+
+Stripping symbols would reduce the file to 3,440,320 bytes without changing resident memory, at the cost of readable crash traces. Thin LTO with stripping gave 3,542,680 bytes. Neither was adopted. Turning off the unused text parser in wasmi would remove five of 428 packages from the GPUI graph and is proposed separately.

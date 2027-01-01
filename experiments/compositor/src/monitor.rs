@@ -397,38 +397,49 @@ impl Monitor {
     }
     /// Act on recorded seat changes. Returns whether devices may be used.
     fn follow_seat(&mut self, app: &mut App, time: u32) -> Result<bool> {
-        let link = self.link.get();
-        if link.lost {
-            self.link.set(Link {
-                lost: false,
-                ..link
-            });
-            if !self.paused {
-                self.paused = true;
-                // Closes every input device. Discard the releases it synthesizes.
-                self.input.suspend();
-                self.input.by_ref().for_each(drop);
-                if let Some(r) = self.remote.as_mut() {
-                    r.suspend();
-                }
-                app.suspend_input(time);
-                eprintln!("Seat paused");
+        // Opening and closing devices talks to the provider, so the state can change here.
+        loop {
+            let link = self.link.get();
+            if link.lost {
+                self.link.set(Link {
+                    lost: false,
+                    ..link
+                });
+                self.pause(app, time)?;
+            } else if link.enabled && self.paused {
+                self.resume(app)?;
+            } else {
+                return Ok(!self.paused);
             }
-            // Only acknowledge once nothing uses the devices.
-            self.seat.borrow_mut().disable()?;
         }
-        if link.enabled && self.paused {
-            self.input.resume().map_err(|_| "libinput resume")?;
-            self.input.dispatch()?;
+    }
+    fn pause(&mut self, app: &mut App, time: u32) -> Result<()> {
+        if !self.paused {
+            self.paused = true;
+            // Closes every input device. Discard the releases it synthesizes.
+            self.input.suspend();
             self.input.by_ref().for_each(drop);
-            self.paused = false;
-            // Another session owned the output. Start over with a mode set and a full redraw.
-            self.restart();
-            app.resume_input();
-            app.dirty = true;
-            eprintln!("Seat resumed");
+            if let Some(r) = self.remote.as_mut() {
+                r.suspend();
+            }
+            app.suspend_input(time);
+            eprintln!("Seat paused");
         }
-        Ok(!self.paused)
+        // Only acknowledge once nothing uses the devices.
+        self.seat.borrow_mut().disable()?;
+        Ok(())
+    }
+    fn resume(&mut self, app: &mut App) -> Result<()> {
+        self.input.resume().map_err(|_| "libinput resume")?;
+        self.input.dispatch()?;
+        self.input.by_ref().for_each(drop);
+        self.paused = false;
+        // Another session owned the output. Start over with a mode set and a full redraw.
+        self.restart();
+        app.resume_input();
+        app.dirty = true;
+        eprintln!("Seat resumed");
+        Ok(())
     }
     fn restart(&mut self) {
         self.frames = 0;
