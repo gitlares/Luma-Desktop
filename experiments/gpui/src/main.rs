@@ -5,6 +5,9 @@ mod dock_layout;
 mod network;
 mod session;
 mod settings;
+mod wallpaper;
+#[path = "../../wallpapers.rs"]
+mod wallpapers;
 use session::Role;
 mod locale;
 use locale::ui;

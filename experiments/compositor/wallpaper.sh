@@ -1,28 +1,63 @@
-# Sourced by the launchers from experiments/compositor. Originals stay unchanged.
+# Sourced by both launchers. Settings calls the same renderer on a worker.
+luma_source() {
+    case "$1" in
+        default) wall_file="$XDG_RUNTIME_DIR/wall.png" ;;
+        magnolia|eclipse|indigo) wall_file="$LUMA_WALLPAPER_DIR/$1.png" ;;
+        *) return 1 ;;
+    esac
+    test -r "$wall_file"
+}
+
+luma_render() {
+    luma_source "$1" &&
+        magick "$wall_file" -filter Lanczos -resize "$2^" -gravity center -extent "$2" -alpha off -depth 8 "rgba:$3" &&
+        [ "$(wc -c <"$3")" -eq "$((${2%x*} * ${2#*x} * 4))" ]
+}
+
 luma_prepare_wallpaper() {
     case "$2" in
         1280x800|1920x1080|2560x1440|3840x2160) ;;
         *) echo 'Unsupported wallpaper size' >&2; return 1 ;;
     esac
-    unset LUMA_BACKGROUND_RGBA LUMA_WALLPAPER
-    case "${LUMA_WALLPAPER_NAME:-default}" in
-        default) wall_file= ;;
-        magnolia|eclipse|indigo) wall_file="$PWD/../../assets/wallpapers/$LUMA_WALLPAPER_NAME.png" ;;
-        *) echo 'Unknown wallpaper' >&2; return 1 ;;
-    esac
-    if [ -n "$wall_file" ] && [ ! -r "$wall_file" ]; then
-        echo "Local wallpaper unavailable $LUMA_WALLPAPER_NAME" >&2
-        return 1
+    unset LUMA_BACKGROUND_RGBA LUMA_WALLPAPER LUMA_WALLPAPER_TOOL
+    export LUMA_WALLPAPER_DIR="$PWD/../../assets/wallpapers"
+    export LUMA_WALLPAPER_SIZE="$2"
+    name=${LUMA_WALLPAPER_NAME:-}
+    if [ -z "$name" ]; then
+        saved="${XDG_CONFIG_HOME:-$HOME/.config}/luma/wallpaper"
+        if [ -f "$saved" ]; then
+            IFS= read -r name <"$saved" || name=default
+        fi
+        name=${name:-default}
     fi
-    if [ -z "$wall_file" ]; then
-        wall_file="$1/wall.png"
-        GIO_USE_VFS=local rsvg-convert -w "${2%x*}" -h "${2#*x}" ../extensions/wallpaper.svg -o "$wall_file"
+    GIO_USE_VFS=local rsvg-convert -w "${2%x*}" -h "${2#*x}" ../extensions/wallpaper.svg -o "$1/wall.png" || return 1
+    if ! luma_source "$name"; then
+        if [ -n "${LUMA_WALLPAPER_NAME:-}" ]; then
+            echo 'Unknown or unavailable wallpaper' >&2
+            return 1
+        fi
+        name=default
+        luma_source "$name" || return 1
     fi
     if [ "${LUMA_WALLPAPER_MODE:-auto}" != gpui ] && command -v magick >/dev/null &&
-       magick "$wall_file" -filter Lanczos -resize "$2^" -gravity center -extent "$2" -alpha off -depth 8 "rgba:$1/wall.rgba" &&
-       [ "$(wc -c <"$1/wall.rgba")" -eq "$((${2%x*} * ${2#*x} * 4))" ]; then
-        export LUMA_BACKGROUND_RGBA="$1/wall.rgba"
+       luma_render "$name" "$2" "$1/wall.rgba"; then
+        export LUMA_BACKGROUND_RGBA="$1/wall.rgba" LUMA_WALLPAPER_TOOL="$PWD/wallpaper.sh"
+        printf '%s\n' "$name" > "$1/wall-active"
     else
         export LUMA_WALLPAPER="$wall_file"
     fi
 }
+
+case "${1:-}" in
+    --luma-preview)
+        set -eu
+        luma_source "$2"
+        tmp="$XDG_RUNTIME_DIR/preview-$2-$$.png"
+        magick "$wall_file" -thumbnail '512x288^' -gravity center -extent 512x288 -strip "$tmp"
+        mv "$tmp" "$XDG_RUNTIME_DIR/preview-$2.png"
+        ;;
+    --luma-prepare)
+        set -eu
+        luma_render "$2" "$LUMA_WALLPAPER_SIZE" "$XDG_RUNTIME_DIR/next-$2.rgba"
+        ;;
+esac

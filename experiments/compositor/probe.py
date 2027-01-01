@@ -39,6 +39,45 @@ def click(x,y):
 def move(x, y):
     s.sendall(struct.pack('!BBHH', 5, 0, x, y))
 
+if sys.argv[1:] == ["--wallpapers"]:
+    # Only the disposable lab places its config inside the preview runtime.
+    from pathlib import Path
+    rt=Path(os.environ["XDG_RUNTIME_DIR"])
+    saved=rt/"config/luma/wallpaper"
+    assert (w,h)==(1920,1080) and (rt/"config").is_dir() and not saved.exists()
+    assert (rt/"wall-active").read_text().strip()=="default"
+    click(1059,1025)
+    time.sleep(1)
+    click(672,522)
+    for _ in range(60):
+        if (rt/"preview-indigo.png").is_file():
+            break
+        time.sleep(.1)
+    assert len(list(rt.glob("preview-*.png")))==4, "Install the three local wallpaper samples first"
+    def sky(name):
+        return screen(name)[w*100*4:w*120*4]
+    original=sky("original")
+    previous=original
+    for name,arrow in [("magnolia",None),("indigo",0xff54),("eclipse",0xff51),("default",0xff52)]:
+        if arrow:
+            chord(arrow)
+            chord(0xff0d)
+        else:
+            click(1196,435)
+        for _ in range(50):
+            if saved.is_file() and saved.read_text().strip()==name:
+                break
+            time.sleep(.1)
+        assert saved.read_text().strip()==name
+        assert (rt/"wall-active").read_text().strip()==name
+        current=sky(name)
+        assert previous!=current and not list(rt.glob("*.rgba"))
+        previous=current
+    assert current==original
+    print("Four wallpaper changes, saved selection and identical original pixels verified")
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--dock"]:
     assert (w,h)==(1920,1080)
     def dock(name):

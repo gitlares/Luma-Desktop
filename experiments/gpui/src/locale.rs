@@ -6,6 +6,16 @@ use std::sync::OnceLock;
 #[serde(deny_unknown_fields)]
 pub struct Messages {
     pub settings: String,
+    pub wallpaper: String,
+    pub original: String,
+    pub magnolia: String,
+    pub eclipse: String,
+    pub indigo: String,
+    pub wall_loading: String,
+    pub wall_unavailable: String,
+    pub wall_applying: String,
+    pub wall_error: String,
+    pub wall_scope: String,
     pub search: String,
     pub desktop_dock: String,
     pub menu_bar: String,

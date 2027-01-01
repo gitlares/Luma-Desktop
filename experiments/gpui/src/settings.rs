@@ -40,7 +40,7 @@ impl Preferences {
             DockSize::Large => 66.,
         }
     }
-    fn path() -> io::Result<PathBuf> {
+    pub(super) fn path() -> io::Result<PathBuf> {
         let base = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
@@ -64,7 +64,8 @@ impl Preferences {
         fs::rename(tmp, path)
     }
 }
-struct Settings {
+pub(super) struct Settings {
+    pub(super) picker: wallpaper::Picker,
     focus: FocusHandle,
     page: usize,
     query: String,
@@ -94,6 +95,7 @@ pub fn run(network: bool) {
                     let focus = cx.focus_handle();
                     w.focus(&focus, cx);
                     let mut view = Settings {
+                        picker: wallpaper::Picker::default(),
                         focus,
                         page: if network { 2 } else { 0 },
                         query: String::new(),
@@ -148,14 +150,20 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 3] {
-        [&ui().desktop_dock, &ui().menu_bar, &ui().network]
+    fn categories() -> [&'static str; 4] {
+        [
+            &ui().desktop_dock,
+            &ui().menu_bar,
+            &ui().network,
+            &ui().wallpaper,
+        ]
     }
     fn matches(&self, i: usize) -> bool {
         let q = self.query.to_lowercase();
         let terms: [&str; 3] = match i {
             0 => [&ui().dock_size, &ui().reduce_motion, &ui().desktop_dock],
             1 => [&ui().clock, &ui().date, &ui().day],
+            wallpaper::PAGE => [&ui().magnolia, &ui().eclipse, &ui().indigo],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
         Self::categories()[i].to_lowercase().contains(&q)
@@ -163,6 +171,9 @@ impl Settings {
     }
     fn select(&mut self, i: usize, cx: &mut Context<Self>) {
         self.page = i;
+        if i == wallpaper::PAGE {
+            self.load_gallery(cx);
+        }
         if i == 2 {
             self.refresh(cx)
         }
@@ -181,7 +192,13 @@ impl Settings {
             }
             return;
         }
-        if !self.searching || k.modifiers.control || k.modifiers.alt {
+        if k.modifiers.control || k.modifiers.alt {
+            return;
+        }
+        if !self.searching {
+            if self.page == wallpaper::PAGE {
+                self.gallery_key(&k.key, cx);
+            }
             return;
         }
         match k.key.as_str() {
@@ -203,7 +220,7 @@ impl Settings {
             }
         }
         if !self.matches(self.page) {
-            if let Some(i) = (0..3).find(|&i| self.matches(i)) {
+            if let Some(i) = (0..Self::categories().len()).find(|&i| self.matches(i)) {
                 self.select(i, cx)
             }
         }
@@ -291,6 +308,7 @@ impl Render for Settings {
             (MONITOR, 0x4576e2),
             (BAR, 0x7778a0),
             (network::WIFI, 0x109af7),
+            (wallpaper::SYMBOL, 0x685bdc),
         ]
         .into_iter()
         .enumerate()
@@ -422,6 +440,7 @@ impl Render for Settings {
                                 .child(self.toggle(&ui().day, |p| &mut p.day, cx)),
                         )
                 }
+                wallpaper::PAGE => content = content.child(self.gallery_view(cx)),
                 _ => {
                     content = content
                         .child(

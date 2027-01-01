@@ -80,6 +80,9 @@ mod effects;
 #[cfg(feature = "monitor")]
 mod monitor;
 mod preview;
+mod wallpaper;
+#[path = "../../wallpapers.rs"]
+mod wallpapers;
 use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::{Kind, memory::MemoryRenderBufferRenderElement};
 use smithay::backend::renderer::gles::element::{PixelShaderElement, TextureShaderElement};
@@ -541,31 +544,14 @@ fn main() -> Result<()> {
     } else {
         Some(renderer.create_buffer(Fourcc::Abgr8888, (width, height).into())?)
     };
-    // Optional single native texture. The CPU staging bytes are dropped after upload.
-    let wallpaper = std::env::var_os("LUMA_BACKGROUND_RGBA")
-        .map(|path| -> Result<_> {
-            use std::io::Read;
-            let length = width as usize * height as usize * 4;
-            let mut bytes = Vec::with_capacity(length + 1);
-            std::fs::File::open(path)?
-                .take(length as u64 + 1)
-                .read_to_end(&mut bytes)?;
-            if bytes.len() != length || bytes.chunks_exact(4).any(|px| px[3] != 255) {
-                return Err("Expected opaque RGBA at output resolution".into());
-            }
-            let texture = TextureBuffer::from_memory(
-                &mut renderer,
-                &bytes,
-                Fourcc::Abgr8888,
-                (width, height),
-                false,
-                1,
-                Transform::Normal,
-                Some(vec![Rectangle::from_size((width, height).into())]),
-            )?;
-            Ok(texture)
-        })
+    let mut wallpaper = std::env::var_os("LUMA_BACKGROUND_RGBA")
+        .map(|path| wallpaper::load(&mut renderer, &PathBuf::from(path), width, height))
         .transpose()?;
+    let switchable = std::env::var_os("LUMA_WALLPAPER_TOOL").is_some() && wallpaper.is_some();
+    if switchable {
+        // The launcher owns this temporary staging copy in the private runtime directory.
+        let _ = std::fs::remove_file(runtime.join("wall.rgba"));
+    }
     let mut effects = effects::Effects::default();
     let mut mode =
         effects::Mode::parse(&std::env::var("LUMA_EFFECTS").unwrap_or_else(|_| "both".into()))
@@ -679,6 +665,12 @@ fn main() -> Result<()> {
         let mut data = [0u8; 96];
         while let Ok(n) = control.recv(&mut data) {
             let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
+            if let Some(name) = msg.strip_prefix("wallpaper ") {
+                let ok = switchable
+                    && wallpaper::replace(&mut state, &mut wallpaper, name, width, height).is_ok();
+                let _ = control.send_to(if ok { b"ok" } else { b"no" }, runtime.join("wall-reply"));
+                continue;
+            }
             if msg == "status" {
                 state.notify_panel(if state.effects.glass {
                     "glass-on"
