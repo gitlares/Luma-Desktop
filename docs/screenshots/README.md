@@ -44,3 +44,7 @@ Magnolia on Ubuntu 26.04.1 LTS, Radeon RX 6500 XT, original Luma wallpaper, 1920
 - The final [desktop](a0e4296/desktop-hdmi.png), [hover](a0e4296/hover.png), [pointer exit](a0e4296/exit.png) and [Settings](a0e4296/settings.png) show the Wayland-only client build.
 - With Notes crossing the Dock, compare [plain](a0e4296/off.png), [shadows](a0e4296/shadows.png), [glass](a0e4296/glass.png) and [both](a0e4296/both.png).
 - See [asset provenance](../../THIRD_PARTY.md#locally-resolved-dock-artwork) before external distribution. Diagnostic builds with identical runtime code share their corresponding runtime capture.
+
+## Wallpaper selection · ab4525c and db3dceb
+
+The physical HDMI captures from Magnolia (1920 × 1080 at 75 Hz and 100% scale, English) include the three private wallpapers, even when only shown as previews. Originals remain in the ignored local archive under `docs/.local/hdmi/ab4525c/` and `docs/.local/hdmi/db3dceb/`. See the [recorded checks](../development-log.md#wallpaper-selection-on-magnolia). External distribution requires review of the artwork.

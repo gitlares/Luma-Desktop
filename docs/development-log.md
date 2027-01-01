@@ -110,3 +110,19 @@ Replaying the same paths on a0e4296 produced 600 flips in each 10-second window 
 The corrected Dock run recorded 242 presentations with 2.997% CPU over ten seconds, 92.02 ms of graphics time for the panel and 29.09 ms for the compositor. The lower 180 rows of the HDMI capture matched pixel for pixel before hover and after exit. The lab also exercised panel recovery after an on-demand Notes launch, the Dock exit probe and the workspace movement probe on isolated Wayland displays. See [original frames](screenshots/README.md#physical-hdmi-lab--33e5fd8-and-a0e4296).
 
 On a0e4296, all seven compositor and six GPUI tests passed. The English and Spanish catalogs each passed four private visual comparisons at 1280 × 800 (100%) and 1920 × 1080 (100%, 125% and 150%). These check equivalence between wallpaper paths. The physical tests above used the single native wallpaper texture.
+
+### Wallpaper selection on Magnolia
+
+The native compositor accepts an allowlisted background after Settings prepares an opaque, full-resolution frame with the existing ImageMagick tool. A worker creates 512 × 288 thumbnails when the category opens. The picker shows a confirmation mark after the compositor acknowledges the new image. The saved name is shared across desktops. Settings uses a separate XDG file so the shell launcher can restore a name without parsing the GUI preference format. The GPUI fallback still supports only startup selection.
+
+[Raw HDMI samples](../experiments/compositor/measurements/hdmi/wallpapers/) are single 60-second idle intervals at 1920 × 1080 and 75 Hz. Each includes the compositor, panel, Notes and Settings. Compare these rows to one another separately from the empty desktop target. The first row uses the original Settings page. Both gallery rows show the same four thumbnails after switching backgrounds and end on Magnolia. The samples exclude conversion peaks, screenshot capture and unrelated services. GPU counters can count shared allocations more than once.
+
+| Scene | PSS MiB | Reported VRAM MiB | Presentations |
+|---|---:|---:|---:|
+| a0e4296 · Desktop & Dock settings | 128.33 | 189.14 | 2 |
+| ab4525c · Wallpaper, texture replacement | 139.27 | 197.61 | 2 |
+| db3dceb · Wallpaper, texture reuse | 132.38 | 189.13 | 2 |
+
+The final gallery sample used 4.05 MiB more PSS than the older general Settings page. The final compositor updates the existing texture, invalidates its damaged region and releases temporary pages after a successful upload on glibc. Compared with the initial picker run, the four-process sum fell by 6.89 MiB PSS and 8.48 MiB reported VRAM. Observed CPU totals were 0.017%, 0.067% and 0.051% of one core respectively. Treat these single samples as indicative. The builds had different startup histories and the final session started on the saved wallpaper. An earlier interval overlapping the final screenshot of ab4525c was discarded.
+
+On HDMI the saved Magnolia selection survived a full lab session restart. Keyboard selection through libinput applied all four choices. The private Wayland probe verified pointer and keyboard activation, exact restoration of the original sky pixels and cleanup of full-resolution staging files. Spanish selection was also checked at 150% scale on a private output. The startup helper restored the saved value, rejected an unknown name and honored a launch override. All 14 Rust tests passed and the license inventory remained at 541 package versions.

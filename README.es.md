@@ -46,6 +46,8 @@ Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los se
 
 ## Vidrio y rendimiento
 
+En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todos los escritorios. La sesión física recuerda tu elección. La [guía de configuración](experiments/compositor/README.md) explica cómo añadir las tres imágenes opcionales.
+
 El compositor calcula las sombras en la GPU y limita el efecto de vidrio a la barra superior y el Dock. Al mover Notas detrás del Dock, ambos efectos añadieron unos 0,13 ms de trabajo de GPU por presentación. En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora y la Terminal usan sus iconos instalados.
 
 El objetivo es llegar a **50 MiB de RAM proporcional**. En el monitor de Magnolia medimos **79,01 MiB** al arrancar y **104,85 MiB** al abrir Notas. La memoria gráfica se mide aparte. Consulta las [mediciones y sus límites](docs/development-log.md#physical-benchmark).

@@ -37,6 +37,8 @@ See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [me
 
 The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The shell resolves installed icons for Calculator and Ptyxis from their desktop entries and uses original Luma artwork for its own apps.
 
+Open **System Settings → Wallpaper** to change the background across desktops. The physical session remembers the selection. [Local image setup](experiments/compositor/README.md) explains how to add the three optional images.
+
 Luma reuses application surfaces, computes shadows on the GPU and filters only the regions behind the Dock and menu bar. The two effects are independently switchable. On Magnolia, moving Notes behind the Dock with both effects enabled added about **0.13 ms of GPU work per presentation** in a ten-second comparison. All four variants recorded 600 presentations each. Input latency requires a separate test.
 
 Our target is **50 MiB of proportional RAM** for the desktop. We measured **79.01 MiB** before opening Notes and **104.85 MiB** with Notes open on a Ryzen 5 5500 and Radeon RX 6500 XT. Graphics memory is tracked separately. See the [physical tests, regressions and limits](docs/development-log.md#physical-benchmark) and [build inventory tool](tools/measure_build.py).

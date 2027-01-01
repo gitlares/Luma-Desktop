@@ -42,7 +42,10 @@ F12 ends the experiment. The temporary Magnolia setup separately handled returni
 - Notes handles Command+N/A/X/C/V/Z and Shift+Command+Z. The temporary editor supports whole-text selection and appending text. Linux client translation remains experimental in design.
 - `LUMA_LANGUAGE=en` or `es` overrides LC_ALL, LC_MESSAGES and LANG for shell strings. Unsupported locales fall back to English. See [catalogs](../gpui/locales/).
 - Output size and scale are selected at startup. The compositor advertises wl_output, xdg-output, viewporter and fractional scale. Check client buffers and pointer coordinates separately. Dynamic mode switching and per-monitor scaling remain open.
-- `LUMA_WALLPAPER_NAME=default` uses the bundled SVG. For local testing place your own PNG in assets/wallpapers as eclipse.png, magnolia.png or indigo.png and use the matching name without the extension. ImageMagick 7 prepares a centered cover texture once at launch. The GPUI fallback is also available with `LUMA_WALLPAPER_MODE=gpui`.
+- **System Settings → Wallpaper** applies a background to every desktop. Click a tile, or use the arrow keys and Return or Space. The native compositor path requires ImageMagick 7 for live changes. The GPUI wallpaper fallback (`LUMA_WALLPAPER_MODE=gpui`) supports startup selection only.
+- The original design is bundled. For private tests install your own images under `assets/wallpapers/` as `magnolia.png`, `eclipse.png` and `indigo.png`. Only available images get tiles. No optional artwork is embedded in the executable.
+- The physical session remembers the last successfully applied name in `$XDG_CONFIG_HOME/luma/wallpaper` (default `~/.config/luma/wallpaper`). A missing local image falls back to the original. Use `LUMA_WALLPAPER_NAME=default` or the local image name without extension to override the initial selection for one launch. Virtual labs use disposable configuration.
+- For a four-image test, use a fresh private lab with the optional PNGs, original background, English UI, preview enabled, 1920 × 1080 at scale 1. From this directory, run `XDG_RUNTIME_DIR=/path/from/launcher python3 probe.py --wallpapers`. The probe checks live changes, saved state, staging file cleanup and exact restoration of the original sky.
 
 ## Measurement and visual checks
 
