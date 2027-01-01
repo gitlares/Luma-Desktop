@@ -245,6 +245,13 @@ impl App {
         for kind in [Layer::Overlay, Layer::Top] {
             if let Some(l) = map.layer_under(kind, p) {
                 if let Some(r) = map.layer_geometry(l) {
+                    let local_y = p.y - f64::from(r.loc.y);
+                    if l.namespace() == "luma-dock"
+                        && (local_y < f64::from(dock_layout::HEADROOM)
+                            || local_y >= f64::from(r.size.h - dock_layout::GUTTER))
+                    {
+                        continue;
+                    }
                     if let Some((s, offset)) =
                         l.surface_under(p - r.loc.to_f64(), WindowSurfaceType::ALL)
                     {

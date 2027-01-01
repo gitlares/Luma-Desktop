@@ -1,3 +1,7 @@
+mod dock;
+use dock::Dock;
+#[path = "../../dock_layout.rs"]
+mod dock_layout;
 mod network;
 mod session;
 mod settings;
@@ -87,7 +91,12 @@ fn main() {
         .detach_and_log_err(cx);
         let dock = desk.clone();
         cx.open_window(
-            layer("luma-dock", Anchor::BOTTOM, 190., 92.),
+            layer(
+                "luma-dock",
+                Anchor::BOTTOM,
+                dock_layout::width(54) as f32,
+                92.,
+            ),
             move |_, cx| cx.new(|cx| Dock::new(dock, cx)),
         )
         .detach_and_log_err(cx);
@@ -186,6 +195,7 @@ enum Action {
     Settings,
     Network,
     Show,
+    Terminal,
     Calculator,
     New,
     Read,
@@ -205,6 +215,7 @@ struct Desk {
     current: usize,
     total: usize,
     app: String,
+    opened: String,
     glass: bool,
     prefs: settings::Preferences,
     network: network::Network,
@@ -233,6 +244,7 @@ impl Desk {
             current: 1,
             total: 1,
             app: String::new(),
+            opened: String::new(),
             glass: false,
             prefs: settings::Preferences::load(),
             network: network::Network::Unknown,
@@ -374,10 +386,10 @@ impl Desk {
             })
             .detach();
     }
-    fn launch_calculator(cx: &mut Context<Self>) {
+    fn launch_external(command: &'static str, cx: &mut Context<Self>) {
         cx.background_executor()
-            .spawn(async {
-                if let Ok(mut app) = Command::new("gnome-calculator").spawn() {
+            .spawn(async move {
+                if let Ok(mut app) = Command::new(command).spawn() {
                     let _ = app.wait();
                 }
             })
@@ -411,7 +423,8 @@ impl Desk {
             }
             Action::Settings => window_command("settings", ""),
             Action::Network => window_command("settings-network", ""),
-            Action::Calculator => Self::launch_calculator(cx),
+            Action::Calculator => Self::launch_external("gnome-calculator", cx),
+            Action::Terminal => Self::launch_external("ptyxis", cx),
             Action::Fault => self.time(true, cx),
             Action::Restart => self.time(false, cx),
             Action::New => {
@@ -484,23 +497,6 @@ fn window_command(action: &'static str, cmd: &'static str) {
 }
 struct Surface {
     desk: Entity<Desk>,
-}
-struct Dock(Surface);
-impl Dock {
-    fn new(desk: Entity<Desk>, cx: &mut Context<Self>) -> Self {
-        // Clock, menus and focus changes belong to the panel alone.
-        let appearance = |d: &Desk| (d.prefs.pixels(), d.glass);
-        let mut last = appearance(desk.read(cx));
-        cx.observe(&desk, move |_, desk, cx| {
-            let next = appearance(desk.read(cx));
-            if last != next {
-                last = next;
-                cx.notify();
-            }
-        })
-        .detach();
-        Self(Surface { desk })
-    }
 }
 struct Notes {
     surface: Surface,
@@ -741,42 +737,6 @@ impl Render for Surface {
     }
 }
 
-impl Render for Dock {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let desk = self.0.desk.read(cx);
-        let n = desk.prefs.pixels();
-        // Include the 18 point bottom gutter in the layer, outside the lens.
-        let bounds = size(px(n * 2. + 32.), px(n + 38.));
-        if window.viewport_size() != bounds {
-            window.resize(bounds);
-        }
-        let mut dock = row()
-            .p(px(9.))
-            .gap(px(12.))
-            .bg(rgba(if desk.glass { 0xfaf6ff30 } else { 0xfaf6ffb8 }))
-            .border_1()
-            .border_color(rgba(0xffffffcb))
-            .rounded(px(25.));
-        for (id, act, asset, color) in [
-            (ui().notes.as_str(), Action::Show, PEN, 0x744bea),
-            (ui().calculator.as_str(), Action::Calculator, CALC, 0x29283c),
-        ] {
-            dock = dock.child(
-                self.0
-                    .control(id, act)
-                    .p_0()
-                    .size(px(n))
-                    .rounded(px(16.))
-                    .justify_center()
-                    .bg(rgb(color))
-                    .hover(|s| s.bg(rgb(PURPLE)).border_2().border_color(white()))
-                    .text_color(white())
-                    .child(mark(asset, n * 0.59)),
-            );
-        }
-        base().flex().justify_center().items_start().child(dock)
-    }
-}
 impl Notes {
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;

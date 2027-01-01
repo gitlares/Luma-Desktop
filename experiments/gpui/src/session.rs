@@ -98,7 +98,8 @@ impl Desk {
                     self.menu = None;
                 }
             }
-            "launch-calculator" => Self::launch_calculator(cx),
+            "launch-calculator" => Self::launch_external("gnome-calculator", cx),
+            "launch-terminal" => Self::launch_external("ptyxis", cx),
             _ => {
                 let mut parts = msg.split_whitespace();
                 if parts.next() != Some("state") {
@@ -116,12 +117,15 @@ impl Desk {
                 let app = parts.next();
                 let active = app == Some("notes");
                 let name = app.unwrap_or_default();
+                let opened = parts.next().unwrap_or_default();
                 if (self.current, self.total, self.active, self.app.as_str())
                     == (index, total, active, name)
+                    && self.opened == opened
                     && self.menu.is_none()
                 {
                     return;
                 }
+                self.opened = opened.to_owned();
                 self.active = active;
                 self.app = name.to_owned();
                 self.menu = None;
@@ -141,6 +145,7 @@ impl Desk {
             Action::Read => "read",
             Action::Sidebar => "sidebar",
             Action::Calculator => "calculator",
+            Action::Terminal => "terminal",
             _ => return false,
         };
         window_command(verb, "");
@@ -148,7 +153,6 @@ impl Desk {
     }
 }
 pub fn switcher(selected: usize, apps: &str) -> Div {
-    const TERM:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round"><path d="M4 6l6 6-6 6m9-1h7"/></svg>"#;
     let mut strip = row()
         .p(px(13.))
         .gap(px(6.))
@@ -158,13 +162,7 @@ pub fn switcher(selected: usize, apps: &str) -> Div {
         .border_color(white())
         .shadow_lg();
     for (i, code) in apps.chars().enumerate() {
-        let (glyph, color, label) = match code {
-            'N' => (PEN, 0x744bea, ui().notes.as_str()),
-            'C' => (CALC, 0x29283c, ui().calculator.as_str()),
-            'T' => (TERM, 0x212128, "Terminal"),
-            'S' => (CLOCK, 0x767888, ui().settings.as_str()),
-            _ => (LOGO, 0x626574, "App"),
-        };
+        let label = dock::label(code);
         strip = strip.child(
             div()
                 .w(px(118.))
@@ -175,14 +173,7 @@ pub fn switcher(selected: usize, apps: &str) -> Div {
                 .gap(px(8.))
                 .rounded(px(20.))
                 .when(i == selected, |v| v.bg(rgba(0x27224024)))
-                .child(
-                    row()
-                        .size(px(66.))
-                        .rounded(px(18.))
-                        .justify_center()
-                        .bg(rgb(color))
-                        .child(mark(glyph, 40.)),
-                )
+                .child(dock::icon_for(code, 66.))
                 .child(div().text_size(px(13.)).child(label)),
         );
     }

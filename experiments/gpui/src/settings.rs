@@ -20,6 +20,7 @@ pub struct Preferences {
     pub dock: DockSize,
     pub date: bool,
     pub day: bool,
+    pub reduce_motion: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -27,6 +28,7 @@ impl Default for Preferences {
             dock: DockSize::Medium,
             date: true,
             day: true,
+            reduce_motion: false,
         }
     }
 }
@@ -152,7 +154,7 @@ impl Settings {
     fn matches(&self, i: usize) -> bool {
         let q = self.query.to_lowercase();
         let terms: [&str; 3] = match i {
-            0 => [&ui().dock_size, "Dock", &ui().desktop_dock],
+            0 => [&ui().dock_size, &ui().reduce_motion, &ui().desktop_dock],
             1 => [&ui().clock, &ui().date, &ui().day],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
@@ -207,15 +209,16 @@ impl Settings {
         }
         cx.notify();
     }
-    fn toggle(&self, date: bool, cx: &Context<Self>) -> Div {
-        let (label, on) = if date {
-            (&ui().date, self.prefs.date)
-        } else {
-            (&ui().day, self.prefs.day)
-        };
+    fn toggle(
+        &self,
+        label: &'static str,
+        field: fn(&mut Preferences) -> &mut bool,
+        cx: &Context<Self>,
+    ) -> Div {
+        let on = *field(&mut self.prefs.clone());
         line(label).child(
             row()
-                .id(if date { "date" } else { "day" })
+                .id(label)
                 .w(px(38.))
                 .h(px(23.))
                 .p(px(2.))
@@ -224,9 +227,7 @@ impl Settings {
                 .bg(rgb(if on { BLUE } else { 0xc8c8cf }))
                 .when(on, |s| s.justify_end())
                 .child(div().size(px(19.)).rounded_full().bg(white()).shadow_sm())
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.save(|p| if date { p.date = !on } else { p.day = !on }, cx)
-                })),
+                .on_click(cx.listener(move |s, _, _, cx| s.save(|p| *field(p) = !on, cx))),
         )
     }
 }
@@ -375,15 +376,8 @@ impl Render for Settings {
                         .border_1()
                         .border_color(rgba(0xffffffcb))
                         .shadow_md();
-                    for (glyph, color) in [(PEN, 0x744bea), (CALC, 0x29283c)] {
-                        preview = preview.child(
-                            row()
-                                .size(px(n))
-                                .rounded(px(n * 0.29))
-                                .bg(rgb(color))
-                                .justify_center()
-                                .child(mark(glyph, n * 0.59)),
-                        );
+                    for (code, _) in dock_layout::PINS {
+                        preview = preview.child(dock::icon_for(code, n));
                     }
                     content = content
                         .child(strong().mb(px(10.)).child("Dock"))
@@ -394,7 +388,7 @@ impl Render for Settings {
                                         .mt(px(15.))
                                         .justify_center()
                                         .w_full()
-                                        .h(px(132.))
+                                        .h(px(105.))
                                         .rounded(px(10.))
                                         .bg(linear_gradient(
                                             128.,
@@ -403,7 +397,12 @@ impl Render for Settings {
                                         ))
                                         .child(preview),
                                 )
-                                .child(line(&ui().dock_size).child(sizes)),
+                                .child(line(&ui().dock_size).child(sizes))
+                                .child(self.toggle(
+                                    &ui().reduce_motion,
+                                    |p| &mut p.reduce_motion,
+                                    cx,
+                                )),
                         )
                         .child(strong().mt(px(26.)).mb(px(10.)).child(ui().keys.as_str()))
                         .child(
@@ -418,9 +417,9 @@ impl Render for Settings {
                         .child(strong().mb(px(10.)).child(ui().clock.as_str()))
                         .child(
                             group()
-                                .child(self.toggle(true, cx))
+                                .child(self.toggle(&ui().date, |p| &mut p.date, cx))
                                 .child(div().h(px(1.)).bg(rgb(0xededf1)))
-                                .child(self.toggle(false, cx)),
+                                .child(self.toggle(&ui().day, |p| &mut p.day, cx)),
                         )
                 }
                 _ => {

@@ -66,8 +66,14 @@ impl App {
             | "org.gnome.Ptyxis.Devel" => "terminal",
             _ => "other",
         };
+        let mut opened = String::with_capacity(dock_layout::PINS.len());
+        for (code, id) in dock_layout::PINS {
+            if self.current.has(id) || self.desktops.slots.iter().any(|s| s.has(id)) {
+                opened.push(code);
+            }
+        }
         self.notify_panel(&format!(
-            "state {} {} {focus}",
+            "state {} {} {focus} {opened}",
             self.desktops.index + 1,
             self.desktops.slots.len()
         ));
@@ -230,6 +236,11 @@ impl App {
             "show" => {
                 if !self.activate_app("org.luma.Notes") {
                     self.notes_command("show")
+                }
+            }
+            "terminal" => {
+                if !self.activate_app("org.gnome.Ptyxis") {
+                    self.notify_panel("launch-terminal")
                 }
             }
             "calculator" => {

@@ -41,6 +41,8 @@ pub struct Messages {
     pub minimize: String,
     pub fullscreen: String,
     pub calculator: String,
+    pub terminal: String,
+    pub reduce_motion: String,
     pub close: String,
     pub zoom: String,
     pub read: String,

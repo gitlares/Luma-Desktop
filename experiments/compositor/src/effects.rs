@@ -118,7 +118,7 @@ impl Effects {
         let map = layer_map_for_output(&app.output);
         for (name, lens, radius) in [
             ("luma-panel", &mut self.bar, 0.0),
-            ("luma-dock", &mut self.dock, 25.0),
+            ("luma-dock", &mut self.dock, dock_layout::RADIUS),
         ] {
             let Some(layer) = map.layers().find(|l| l.namespace() == name) else {
                 *lens = Lens::default();
@@ -136,10 +136,15 @@ impl Effects {
             if name == "luma-panel" {
                 rect.size.h = rect.size.h.min(36);
             } else {
-                if rect.size.w > 190 || rect.size.h > 104 || rect.size.h <= 18 {
+                use dock_layout::*;
+                if ![40, 54, 66]
+                    .iter()
+                    .any(|&n| rect.size.w == width(n) && rect.size.h == height(n))
+                {
                     continue;
                 }
-                rect.size.h -= 18;
+                rect.loc.y += HEADROOM;
+                rect.size.h -= HEADROOM + GUTTER;
             }
             let glass = lens.update(
                 &mut app.renderer,

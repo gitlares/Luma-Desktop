@@ -74,6 +74,8 @@ mod delegates;
 mod input;
 mod workspaces;
 use workspaces::{Desktops, Workspace};
+#[path = "../../dock_layout.rs"]
+mod dock_layout;
 mod effects;
 #[cfg(feature = "monitor")]
 mod monitor;
@@ -318,6 +320,7 @@ impl XdgShellHandler for App {
             self.focus(self.front());
         }
         self.current.hidden.retain(|(w, _)| top(w) != &surface);
+        self.publish();
         if self.drag.as_ref().is_some_and(|(w, _)| top(w) == &surface) {
             self.drag = None;
         }
