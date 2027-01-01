@@ -2,6 +2,7 @@
 use super::*;
 use std::{fs, io::Read, os::unix::fs::OpenOptionsExt, path::Path};
 
+#[cfg(not(feature = "vulkan-lab"))]
 pub(super) fn load(
     renderer: &mut GlesRenderer,
     path: &Path,
@@ -31,7 +32,7 @@ pub(super) fn release_staging_pages() {
     }
 }
 
-fn pixels(path: &Path, width: i32, height: i32) -> Result<Vec<u8>> {
+pub(super) fn pixels(path: &Path, width: i32, height: i32) -> Result<Vec<u8>> {
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -49,6 +50,7 @@ fn pixels(path: &Path, width: i32, height: i32) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+#[cfg(not(feature = "vulkan-lab"))]
 pub(super) fn replace(
     app: &mut App,
     current: &mut Option<TextureRenderBuffer<GlesTexture>>,

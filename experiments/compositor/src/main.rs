@@ -2,14 +2,7 @@
 use smithay::{
     backend::{
         allocator::{Fourcc, dmabuf::Dmabuf},
-        egl::{EGLContext, EGLDevice, EGLDisplay},
-        renderer::{
-            Bind, ExportMem, ImportDma, Offscreen,
-            damage::OutputDamageTracker,
-            element::surface::WaylandSurfaceRenderElement,
-            gles::{GlesRenderbuffer, GlesRenderer, GlesTexture},
-            utils::on_commit_buffer_handler,
-        },
+        renderer::utils::on_commit_buffer_handler,
     },
     delegate_compositor, delegate_data_device, delegate_dmabuf, delegate_fractional_scale,
     delegate_layer_shell, delegate_output, delegate_seat, delegate_shm, delegate_viewporter,
@@ -17,7 +10,6 @@ use smithay::{
     desktop::{
         LayerSurface, PopupKind, PopupManager, Space, Window, WindowSurfaceType,
         layer_map_for_output,
-        space::{SpaceRenderElements, space_render_elements},
     },
     input::{
         Seat, SeatHandler, SeatState,
@@ -60,6 +52,19 @@ use smithay::{
         viewporter::ViewporterState,
     },
 };
+#[cfg(not(feature = "vulkan-lab"))]
+use smithay::{
+    backend::{
+        egl::{EGLContext, EGLDevice, EGLDisplay},
+        renderer::{
+            Bind, ExportMem, ImportDma, Offscreen,
+            damage::OutputDamageTracker,
+            element::surface::WaylandSurfaceRenderElement,
+            gles::{GlesRenderbuffer, GlesRenderer, GlesTexture},
+        },
+    },
+    desktop::space::{SpaceRenderElements, space_render_elements},
+};
 use std::os::fd::AsFd;
 use std::{
     os::unix::{
@@ -76,17 +81,28 @@ mod workspaces;
 use workspaces::{Desktops, Workspace};
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
+#[cfg(not(feature = "vulkan-lab"))]
 mod effects;
+mod mode;
 #[cfg(feature = "monitor")]
 mod monitor;
+#[cfg(not(feature = "vulkan-lab"))]
 mod preview;
+#[cfg(feature = "vulkan-lab")]
+mod vulkan;
 mod wallpaper;
+#[cfg(not(feature = "vulkan-lab"))]
 #[path = "../../wallpapers.rs"]
 mod wallpapers;
+#[cfg(not(feature = "vulkan-lab"))]
 use smithay::backend::renderer::element::texture::{TextureRenderBuffer, TextureRenderElement};
+#[cfg(not(feature = "vulkan-lab"))]
 use smithay::backend::renderer::element::{Kind, memory::MemoryRenderBufferRenderElement};
+#[cfg(not(feature = "vulkan-lab"))]
 use smithay::backend::renderer::gles::element::{PixelShaderElement, TextureShaderElement};
+#[cfg(not(feature = "vulkan-lab"))]
 type Scene = SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>;
+#[cfg(not(feature = "vulkan-lab"))]
 smithay::backend::renderer::element::render_elements! {
     Draw<='a, GlesRenderer>;
     Shadow=PixelShaderElement,
@@ -109,7 +125,8 @@ struct App {
     seat: Seat<Self>,
     layers: WlrLayerShellState,
     dma: DmabufState,
-    effects: effects::Mode,
+    effects: mode::Mode,
+    #[cfg(not(feature = "vulkan-lab"))]
     renderer: GlesRenderer,
     output: Output,
     scale: f64,
@@ -431,7 +448,11 @@ impl DmabufHandler for App {
         &mut self.dma
     }
     fn dmabuf_imported(&mut self, _: &DmabufGlobal, buf: Dmabuf, n: ImportNotifier) {
-        if self.renderer.import_dmabuf(&buf, None).is_ok() {
+        #[cfg(not(feature = "vulkan-lab"))]
+        let accepted = self.renderer.import_dmabuf(&buf, None).is_ok();
+        #[cfg(feature = "vulkan-lab")]
+        let accepted = vulkan::supported(&buf);
+        if accepted {
             let _ = n.successful::<Self>();
         } else {
             n.failed()
@@ -453,24 +474,35 @@ fn main() -> Result<()> {
     control.set_nonblocking(true)?;
     let direct = std::env::var_os("LUMA_DIRECT").is_some();
     let render_path = std::env::var_os("LUMA_RENDER_NODE").map(PathBuf::from);
-    let device = EGLDevice::enumerate()?
-        .find(|d| {
-            d.render_device_path()
-                .is_ok_and(|p| render_path.as_ref().is_none_or(|wanted| *wanted == p))
-        })
-        .ok_or("Missing EGL render device")?;
-    let render_node = device.render_device_path()?;
-    #[cfg(feature = "monitor")]
-    let primary = device.drm_device_path();
-    // EGL owns the device for the display lifetime. All GL use stays on this thread.
-    let egl = unsafe { EGLDisplay::new(device)? };
-    let mut renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
+    #[cfg(not(feature = "vulkan-lab"))]
+    #[allow(unused_variables)]
+    let (mut renderer, render_node, primary) = {
+        let device = EGLDevice::enumerate()?
+            .find(|d| {
+                d.render_device_path()
+                    .is_ok_and(|p| render_path.as_ref().is_none_or(|wanted| *wanted == p))
+            })
+            .ok_or("Missing EGL render device")?;
+        let render_node = device.render_device_path()?;
+        #[cfg(feature = "monitor")]
+        let primary = device.drm_device_path();
+        // EGL owns the device for the display lifetime. All GL use stays on this thread.
+        let egl = unsafe { EGLDisplay::new(device)? };
+        let renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
+        #[cfg(not(feature = "monitor"))]
+        let primary = ();
+        (renderer, render_node, primary)
+    };
+    #[cfg(feature = "vulkan-lab")]
+    let (render_node, primary) = vulkan::nodes(direct, render_path)?;
     let mut dma = DmabufState::new();
     use std::os::unix::fs::MetadataExt;
     let node = std::fs::metadata(&render_node)?.rdev();
-    let feedback =
-        smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(node, renderer.dmabuf_formats())
-            .build()?;
+    #[cfg(not(feature = "vulkan-lab"))]
+    let formats = renderer.dmabuf_formats();
+    #[cfg(feature = "vulkan-lab")]
+    let formats = vulkan::formats();
+    let feedback = smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(node, formats).build()?;
     let _global = dma.create_global_with_default_feedback::<App>(&dh, &feedback);
     let mut seat_state = SeatState::new();
     let mut seat = seat_state.new_wl_seat(&dh, "Luma");
@@ -528,6 +560,7 @@ fn main() -> Result<()> {
     let _global = output.create_global::<App>(&dh);
     let mut space = Space::default();
     space.map_output(&output, (0, 0));
+    #[cfg(not(feature = "vulkan-lab"))]
     let mut tracker = OutputDamageTracker::from_output(&output);
     #[cfg(not(feature = "monitor"))]
     if direct {
@@ -539,27 +572,36 @@ fn main() -> Result<()> {
     } else {
         None
     };
+    #[cfg(not(feature = "vulkan-lab"))]
     let mut buffer: Option<GlesRenderbuffer> = if direct {
         None
     } else {
         Some(renderer.create_buffer(Fourcc::Abgr8888, (width, height).into())?)
     };
+    #[cfg(not(feature = "vulkan-lab"))]
     let mut wallpaper = std::env::var_os("LUMA_BACKGROUND_RGBA")
         .map(|path| wallpaper::load(&mut renderer, &PathBuf::from(path), width, height))
         .transpose()?;
+    #[cfg(not(feature = "vulkan-lab"))]
     let switchable = std::env::var_os("LUMA_WALLPAPER_TOOL").is_some() && wallpaper.is_some();
+    #[cfg(not(feature = "vulkan-lab"))]
     if switchable {
         // The launcher owns this temporary staging copy in the private runtime directory.
         let _ = std::fs::remove_file(runtime.join("wall.rgba"));
     }
+    #[cfg(not(feature = "vulkan-lab"))]
     let mut effects = effects::Effects::default();
+    #[allow(unused_mut)]
     let mut mode =
-        effects::Mode::parse(&std::env::var("LUMA_EFFECTS").unwrap_or_else(|_| "both".into()))
+        mode::Mode::parse(&std::env::var("LUMA_EFFECTS").unwrap_or_else(|_| "both".into()))
             .ok_or("Unknown effects mode")?;
+    #[cfg(not(feature = "vulkan-lab"))]
     if let Err(e) = effects.prepare(&mut renderer, mode) {
         eprintln!("Disabling effects: {e}");
-        mode = effects::Mode::parse("off").unwrap();
+        mode = mode::Mode::parse("off").unwrap();
     }
+    #[cfg(feature = "vulkan-lab")]
+    let mut trial = vulkan::Trial::new(&render_node, width, height, scale)?;
     let effects_lab = std::env::var("LUMA_EFFECTS_LAB").as_deref() == Ok("1");
     let mut state = App {
         effects: mode,
@@ -572,6 +614,7 @@ fn main() -> Result<()> {
         seat,
         dh,
         dma,
+        #[cfg(not(feature = "vulkan-lab"))]
         renderer,
         current: Workspace {
             space,
@@ -598,7 +641,9 @@ fn main() -> Result<()> {
     let epoch = Instant::now();
     let period = Duration::from_nanos(1_000_000_000 / 75);
     let mut next = epoch;
+    #[cfg(not(feature = "vulkan-lab"))]
     let mut first = true;
+    #[cfg(not(feature = "vulkan-lab"))]
     let mut preview = preview::Preview::new(&runtime, width, height)?;
     loop {
         let (devices, ready) = ([-1; 3], true);
@@ -665,6 +710,7 @@ fn main() -> Result<()> {
         let mut data = [0u8; 96];
         while let Ok(n) = control.recv(&mut data) {
             let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
+            #[cfg(not(feature = "vulkan-lab"))]
             if let Some(name) = msg.strip_prefix("wallpaper ") {
                 let ok = switchable
                     && wallpaper::replace(&mut state, &mut wallpaper, name, width, height).is_ok();
@@ -693,8 +739,12 @@ fn main() -> Result<()> {
                     }
                     continue;
                 }
-                if let Some(mode) = msg.strip_prefix("effects ").and_then(effects::Mode::parse) {
-                    if effects.prepare(&mut state.renderer, mode).is_ok() {
+                if let Some(mode) = msg.strip_prefix("effects ").and_then(mode::Mode::parse) {
+                    #[cfg(not(feature = "vulkan-lab"))]
+                    let ready = effects.prepare(&mut state.renderer, mode).is_ok();
+                    #[cfg(feature = "vulkan-lab")]
+                    let ready = true;
+                    if ready {
                         state.effects = mode;
                         state.notify_panel(if mode.glass { "glass-on" } else { "glass-off" });
                         state.dirty = true;
@@ -726,6 +776,7 @@ fn main() -> Result<()> {
                 continue;
             }
             match msg {
+                #[cfg(not(feature = "vulkan-lab"))]
                 "capture" => {
                     preview.request();
                     state.dirty = true
@@ -746,100 +797,105 @@ fn main() -> Result<()> {
             let mut layers = layer_map_for_output(&state.output);
             layers.cleanup();
             drop(layers);
-            let (width, height) = (width as i32, height as i32);
-            let age = if first { 0 } else { 1 };
-            #[cfg(feature = "monitor")]
-            let age = monitor.as_ref().map_or(age, |m| m.age());
-            #[allow(unused_mut)]
-            let mut extra: Vec<Draw> = Vec::new();
-            #[cfg(feature = "monitor")]
-            if let Some(m) = monitor.as_ref() {
-                extra.push(
-                    MemoryRenderBufferRenderElement::from_buffer(
-                        &mut state.renderer,
-                        state.pointer.to_physical(state.scale),
-                        &m.cursor,
-                        None,
-                        None,
-                        None,
-                        Kind::Cursor,
-                    )?
-                    .into(),
-                );
-            }
-            if let Some((win, _, _)) = &state.current.full {
-                use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
-                let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-                    render_elements_from_surface_tree(
-                        &mut state.renderer,
-                        top(win).wl_surface(),
-                        (0, 0),
-                        state.scale,
-                        1.,
-                        Kind::Unspecified,
-                    );
-                extra.extend(elements.into_iter().map(Draw::from));
-            } else {
-                let scene = space_render_elements(
-                    &mut state.renderer,
-                    [&state.current.space],
-                    &state.output,
-                    1.,
-                )?;
-                extra.extend(scene.into_iter().map(Draw::from));
-                if let Some(bg) = &wallpaper {
-                    let src = Rectangle::from_size((width as f64, height as f64).into());
+            #[cfg(feature = "vulkan-lab")]
+            trial.draw(&state, monitor.as_mut().unwrap())?;
+            #[cfg(not(feature = "vulkan-lab"))]
+            {
+                let (width, height) = (width as i32, height as i32);
+                let age = if first { 0 } else { 1 };
+                #[cfg(feature = "monitor")]
+                let age = monitor.as_ref().map_or(age, |m| m.age());
+                #[allow(unused_mut)]
+                let mut extra: Vec<Draw> = Vec::new();
+                #[cfg(feature = "monitor")]
+                if let Some(m) = monitor.as_ref() {
                     extra.push(
-                        TextureRenderElement::from_texture_render_buffer(
-                            (0., 0.),
-                            bg,
+                        MemoryRenderBufferRenderElement::from_buffer(
+                            &mut state.renderer,
+                            state.pointer.to_physical(state.scale),
+                            &m.cursor,
                             None,
-                            Some(src),
-                            Some(state.extent()),
-                            Kind::Unspecified,
-                        )
+                            None,
+                            None,
+                            Kind::Cursor,
+                        )?
                         .into(),
                     );
                 }
-                if let Err(err) = effects.decorate(&mut state, &mut extra) {
-                    eprintln!("Disabling effects: {err}");
-                    state.effects = effects::Mode::parse("off").unwrap();
-                    state.notify_panel("glass-off");
-                    state.dirty = true;
-                    continue;
+                if let Some((win, _, _)) = &state.current.full {
+                    use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
+                    let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+                        render_elements_from_surface_tree(
+                            &mut state.renderer,
+                            top(win).wl_surface(),
+                            (0, 0),
+                            state.scale,
+                            1.,
+                            Kind::Unspecified,
+                        );
+                    extra.extend(elements.into_iter().map(Draw::from));
+                } else {
+                    let scene = space_render_elements(
+                        &mut state.renderer,
+                        [&state.current.space],
+                        &state.output,
+                        1.,
+                    )?;
+                    extra.extend(scene.into_iter().map(Draw::from));
+                    if let Some(bg) = &wallpaper {
+                        let src = Rectangle::from_size((width as f64, height as f64).into());
+                        extra.push(
+                            TextureRenderElement::from_texture_render_buffer(
+                                (0., 0.),
+                                bg,
+                                None,
+                                Some(src),
+                                Some(state.extent()),
+                                Kind::Unspecified,
+                            )
+                            .into(),
+                        );
+                    }
+                    if let Err(err) = effects.decorate(&mut state, &mut extra) {
+                        eprintln!("Disabling effects: {err}");
+                        state.effects = mode::Mode::parse("off").unwrap();
+                        state.notify_panel("glass-off");
+                        state.dirty = true;
+                        continue;
+                    }
                 }
-            }
-            let mut fb = match buffer.as_mut() {
-                Some(b) => state.renderer.bind(b)?,
-                #[cfg(feature = "monitor")]
-                None => state.renderer.bind(monitor.as_mut().unwrap().back())?,
-                #[cfg(not(feature = "monitor"))]
-                None => unreachable!(),
-            };
-            let result = tracker.render_output(
-                &mut state.renderer,
-                &mut fb,
-                age,
-                &extra,
-                [0.14, 0.12, 0.26, 1.],
-            )?;
-            if first {
-                wallpaper::release_staging_pages();
-            }
-            first = false;
-            if preview.needed(result.damage.is_some()) {
-                let map = state.renderer.copy_framebuffer(
-                    &fb,
-                    Rectangle::from_size((width, height).into()),
-                    Fourcc::Abgr8888,
+                let mut fb = match buffer.as_mut() {
+                    Some(b) => state.renderer.bind(b)?,
+                    #[cfg(feature = "monitor")]
+                    None => state.renderer.bind(monitor.as_mut().unwrap().back())?,
+                    #[cfg(not(feature = "monitor"))]
+                    None => unreachable!(),
+                };
+                let result = tracker.render_output(
+                    &mut state.renderer,
+                    &mut fb,
+                    age,
+                    &extra,
+                    [0.14, 0.12, 0.26, 1.],
                 )?;
-                preview.send(state.renderer.map_texture(&map)?);
-            }
-            drop(fb);
-            #[cfg(feature = "monitor")]
-            if let Some(m) = monitor.as_mut() {
-                if result.damage.is_some() {
-                    m.present()?;
+                if first {
+                    wallpaper::release_staging_pages();
+                }
+                first = false;
+                if preview.needed(result.damage.is_some()) {
+                    let map = state.renderer.copy_framebuffer(
+                        &fb,
+                        Rectangle::from_size((width, height).into()),
+                        Fourcc::Abgr8888,
+                    )?;
+                    preview.send(state.renderer.map_texture(&map)?);
+                }
+                drop(fb);
+                #[cfg(feature = "monitor")]
+                if let Some(m) = monitor.as_mut() {
+                    if result.damage.is_some() {
+                        m.present()?;
+                    }
                 }
             }
             let time = epoch.elapsed();

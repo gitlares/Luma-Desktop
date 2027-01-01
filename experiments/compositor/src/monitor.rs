@@ -10,12 +10,9 @@ use ::input::{
     },
 };
 use smithay::{
-    backend::{
-        allocator::{
-            dmabuf::AsDmabuf,
-            gbm::{GbmBuffer, GbmBufferFlags, GbmDevice},
-        },
-        renderer::element::memory::MemoryRenderBuffer,
+    backend::allocator::{
+        dmabuf::AsDmabuf,
+        gbm::{GbmBuffer, GbmDevice},
     },
     reexports::drm::{
         self,
@@ -30,6 +27,8 @@ use std::{
     rc::Rc,
 };
 
+#[cfg(not(feature = "vulkan-lab"))]
+use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 type SeatHandle = Rc<RefCell<libseat::Seat>>;
 struct Access {
     seat: SeatHandle,
@@ -84,10 +83,11 @@ pub struct Monitor {
     submitted: Instant,
     pending: bool,
     point: (f64, f64),
+    #[cfg(not(feature = "vulkan-lab"))]
     pub cursor: MemoryRenderBuffer,
 }
 
-fn arrow() -> MemoryRenderBuffer {
+pub(super) fn cursor_pixels() -> Vec<u8> {
     let mut rgba = vec![0u8; 24 * 28 * 4];
     let inside = |x: i32, y: i32| {
         (y >= 1 && y <= 21 && x >= 1 && x * 5 <= 4 * y + 2 && (x <= 7 || y <= 15))
@@ -103,8 +103,12 @@ fn arrow() -> MemoryRenderBuffer {
             }
         }
     }
+    rgba
+}
+#[cfg(not(feature = "vulkan-lab"))]
+fn arrow() -> MemoryRenderBuffer {
     MemoryRenderBuffer::from_slice(
-        &rgba,
+        &cursor_pixels(),
         Fourcc::Abgr8888,
         (24, 28),
         1,
@@ -164,12 +168,25 @@ impl Monitor {
             })
             .ok_or("No CRTC")?;
         let make = || -> Result<Scanout> {
+            #[cfg(feature = "vulkan-lab")]
+            let bo = GbmBuffer::from_bo(
+                gbm.create_buffer_object_with_modifiers::<()>(
+                    size.0 as u32,
+                    size.1 as u32,
+                    Fourcc::Xrgb8888,
+                    std::iter::once(smithay::backend::allocator::Modifier::Linear),
+                )?,
+                false,
+            );
+            #[cfg(not(feature = "vulkan-lab"))]
             let bo = GbmBuffer::from_bo(
                 gbm.create_buffer_object::<()>(
                     size.0 as u32,
                     size.1 as u32,
                     Fourcc::Xrgb8888,
-                    GbmBufferFlags::SCANOUT | GbmBufferFlags::RENDERING | GbmBufferFlags::LINEAR,
+                    smithay::backend::allocator::gbm::GbmBufferFlags::SCANOUT
+                        | smithay::backend::allocator::gbm::GbmBufferFlags::RENDERING
+                        | smithay::backend::allocator::gbm::GbmBufferFlags::LINEAR,
                 )?,
                 false,
             );
@@ -224,6 +241,7 @@ impl Monitor {
             submitted: Instant::now(),
             pending: false,
             point: (size.0 as f64 / 2., size.1 as f64 / 2.),
+            #[cfg(not(feature = "vulkan-lab"))]
             cursor: arrow(),
         })
     }
@@ -322,6 +340,7 @@ impl Monitor {
     pub fn ready(&self) -> bool {
         !self.pending
     }
+    #[cfg(not(feature = "vulkan-lab"))]
     pub fn age(&self) -> usize {
         if self.frames < 2 { 0 } else { 2 }
     }

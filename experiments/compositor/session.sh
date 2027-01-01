@@ -17,7 +17,13 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
-target/release/luma-compositor & server=$!
+# Mesa device selection may otherwise connect back to our unserviced socket.
+if [[ "${LUMA_VULKAN_LAB:-}" == 1 ]]; then
+    env -u WAYLAND_DISPLAY target/release/luma-compositor &
+else
+    target/release/luma-compositor &
+fi
+server=$!
 for ((i=0; i<200; i++)); do
     kill -0 "$server" || exit 1
     [[ -S "$rt/luma-control" && -S "$rt/wayland-luma" ]] && break

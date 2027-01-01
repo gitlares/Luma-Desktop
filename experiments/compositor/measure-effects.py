@@ -59,8 +59,12 @@ def play(mode, seconds=10):
 
 
 try:
-    for name in ("off", "shadows", "glass", "both", "dock"):
-        play(name)
+    if sys.argv[2:] == ["--compare-renderers"]:
+        for name in ("both", "dock") * 3:
+            play(name, 5)
+    else:
+        for name in ("off", "shadows", "glass", "both", "dock"):
+            play(name)
 finally:
     send("effects both")
     send("bench-dock 4")

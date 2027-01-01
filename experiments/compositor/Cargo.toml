@@ -11,6 +11,8 @@ libc = "0.2"
 
 [features]
 monitor = ["smithay/backend_gbm", "dep:libseat", "dep:input"]
+vulkan-lab = ["monitor", "dep:ash", "dep:naga"]
+wgpu-lab = ["vulkan-lab", "dep:wgpu"]
 
 [dependencies.libseat]
 version = "0.2.3"
@@ -20,3 +22,19 @@ optional = true
 version = "0.9"
 optional = true
 features = ["libinput_1_19"]
+
+[dependencies.ash]
+version = "=0.38.0"
+optional = true
+
+[build-dependencies.naga]
+version = "=31.0.1"
+default-features = false
+features = ["wgsl-in", "spv-out"]
+optional = true
+
+[dependencies.wgpu]
+version = "=31.0.1"
+default-features = false
+features = ["std", "vulkan", "wgsl"]
+optional = true
