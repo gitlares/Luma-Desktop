@@ -13,17 +13,39 @@ sys.path.insert(0, str(project.parents[2] / "tools"))
 import build_gpui_lab as lab
 
 
-def build(root, target):
-    locked = lab.packages(project / "Cargo.lock")
-    (_, version, checksum), = [p for p in locked if p[0] == lab.name]
+def unpack(root, locked, name):
+    (_, version, checksum), = [p for p in locked if p[0] == name]
     if version != "0.3.0":
         raise ValueError("Review the renderer trial for this GPUI version")
-    package = f"{lab.name}-{version}"
+    package = f"{name}-{version}"
     archive = next(p for p in lab.cache.glob(f"*/{package}.crate")
                    if hashlib.sha256(p.read_bytes()).hexdigest() == checksum)
     with tarfile.open(archive) as source:
         source.extractall(root, filter="data")
-    renderer = root / package
+    return root / package, (name, version, None)
+
+
+def build(root, target):
+    locked = lab.packages(project / "Cargo.lock")
+    renderer, renderer_key = unpack(root, locked, lab.name)
+    platform, platform_key = unpack(root, locked, "gpui_platform_linux")
+    # Single-window process. One worker can block on PTY input. Leave up
+    # to three others for fonts, images and clipboard work.
+    lab.change(platform / "src/linux/dispatcher.rs",
+               "i.get().max(MIN_THREADS)", "i.get().clamp(MIN_THREADS, 4)")
+    # The terminal paints a solid background with 15 px rounded corners.
+    # Leave an extra logical pixel for fractional scaling and antialiasing.
+    lab.change(platform / "src/linux/wayland/window.rs",
+               """    } else {
+        state.surface.set_opaque_region(None);""",
+               """    } else if state.app_id.as_deref() == Some("org.luma.Terminal")
+        && area.size.width > 32 && area.size.height > 32
+    {
+        region.add(area.origin.x + 16, area.origin.y + 16,
+                   area.size.width - 32, area.size.height - 32);
+        state.surface.set_opaque_region(Some(&region));
+    } else {
+        state.surface.set_opaque_region(None);""")
     src = renderer / "src"
     lab.change(renderer / "Cargo.toml", '    "gles",\n', "")
     lab.change(src / "wgpu_context.rs",
@@ -42,9 +64,10 @@ def build(root, target):
     (root / "src").symlink_to(project.parent / "src", target_is_directory=True)
     shutil.copy(project / "Cargo.lock", app)
     (app / "Cargo.toml").write_text((project / "Cargo.toml").read_text()
-        + f'\n[patch.crates-io]\n{lab.name} = {{ path = "../{package}" }}\n')
+        + f'\n[patch.crates-io]\n{lab.name} = {{ path = "../{renderer.name}" }}\n'
+        + f'gpui_platform_linux = {{ path = "../{platform.name}" }}\n')
     subprocess.run(["cargo", "tree", "--offline"], cwd=app, check=True, stdout=subprocess.DEVNULL)
-    if lab.packages(app / "Cargo.lock") - locked != {(lab.name, version, None)}:
+    if lab.packages(app / "Cargo.lock") - locked != {renderer_key, platform_key}:
         raise ValueError("Unexpected dependency change")
     for command in ("test", "build"):
         subprocess.run(["cargo", command, "--offline", "--locked", "-j4",

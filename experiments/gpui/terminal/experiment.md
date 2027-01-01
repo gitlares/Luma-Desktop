@@ -44,8 +44,8 @@ and session in a private checkout. Never replace a running executable.
 - Missing tabs, marks, profiles, full accessibility, IME composition, complete
   keyboard and mouse reporting, and exact glyph metrics across fonts. A single
   click currently selects one cell. Command+K uses the engine's clear operation.
-  The compositor still needs to associate org.luma.Terminal with the pinned
-  Terminal slot. Test full-screen programs and remote shells separately.
+  Use a compositor with commit 731f2ee for the shared Terminal slot.
+  Test full-screen programs and remote shells separately.
 
 ## Dependencies and redistribution
 
@@ -205,3 +205,120 @@ running, cleared the prompt with Control+L, selected and pasted text, then
 closed both processes with exit. The session bus logged an inotify
 resource warning on startup across variants. The test did not exercise
 file watching. No session defaults or system limits were changed.
+
+## Terminal and Dock · physical follow-up, 1 January 2027
+
+One diagnostic shared the panel’s one-shot startup cleanup with Terminal.
+On glibc it returned unused allocator pages from a background task after
+two seconds. All trials kept the 2,000-line history,
+glyph cache, image resolution and visible grid unchanged.
+
+The Vulkan lab build also changes the Wayland backend in a temporary
+directory. The Terminal paints a solid background and rounds the corners
+at 15 logical pixels. Declare only the interior rectangle opaque, leaving
+a conservative 16 logical pixels on each edge. Small windows get no hint.
+Keep this contract in sync with the root fill, radius and any future
+translucency or client shadows. Never apply it to the transparent panel.
+The backend is the existing Apache-2.0 gpui_platform_linux 0.3.0 from the
+locked archive. Preserve its license, change notice and applicable upstream
+notices alongside the renderer if distributing a modified build.
+
+### Reproduction
+
+Use the same hardware and measurement driver as above with compositor
+70f26c5 and the same rebuilt panel across comparisons. Use separate boots,
+wait 2.5 seconds after the Bash marker, sample idle for six seconds, then
+sample for 15 seconds using 840 lines at 60 Hz instead of 300. Keep the
+PNG and interaction checks outside the timed output phase. Compare the
+previous speed binary (b1a461c), startup cleanup alone (diagnostic), both
+changes (cleanup and opaque interior) and Ptyxis with its agent. For the
+cleanup trial, call the panel’s finish_startup once after activating the
+client. Use the original b1a461c builder for cleanup alone. Do not mix
+these sums with the shorter six-second graphics counters above.
+
+Terminal PSS includes the Ptyxis agent when applicable and excludes Bash.
+Combined figures add Bash, the panel and compositor. Graphics counters
+measure accumulated device work per DRM client. Their sum is not wall time,
+energy consumption or VRAM. The clients use their own window decorations
+and fonts at the same 80 × 24 grid size.
+
+The first short pair overlapped a second graphical session and was
+discarded. A longer baseline also showed simultaneous changes in PSS
+across all clients (panel 47 MiB instead of 58 MiB idle). Repeat the
+baseline twice. Retained order: Ptyxis, cleanup only, both changes, both
+changes, Ptyxis, previous, previous. A simulated HDMI reconnect preceded
+sampling on the second combined boot. It had one active KMS initialization
+and the same 849 output flips as the first. The session bus still logged
+an inotify warning. File monitoring was outside the test.
+
+| Mean | Previous | Cleanup only | Both changes | Ptyxis |
+|---|---:|---:|---:|---:|
+| Boots | 2 | 1 | 2 | 2 |
+| Bash ready (ms) | 106.05 | 114.21 | 106.01 | 257.17 |
+| Client idle PSS (MiB) | 45.69 | 46.64 | 47.29 | 57.69 |
+| Client output PSS (MiB) | 47.29 | 49.08 | 49.70 | 57.93 |
+| Client output VRAM (MiB) | 15.91 | 15.91 | 15.91 | 12.88 |
+| Client output CPU (%) | 5.40 | 5.46 | 5.40 | 5.36 |
+| Client graphics (ms) | 205.23 | 204.44 | 204.10 | 351.73 |
+| Compositor graphics (ms) | 235.63 | 227.77 | 152.68 | 72.17 |
+| Combined graphics (ms) | 441.05 | 432.21 | 357.14 | 423.90 |
+| Combined CPU (%) | 8.16 | 8.33 | 8.13 | 8.43 |
+| Combined PSS during output (MiB) | 154.90 | 156.55 | 157.11 | 164.70 |
+| Idle flips in six seconds | 0 | 0 | 0 | 10 |
+
+The previous client ranged from 43.75 to 47.62 MiB idle. The cleanup
+alone did not establish a RAM saving. The combined trial reduced the
+compositor's measured graphics work while keeping client work similar.
+All p99 flip intervals were 26.677 ms. Small CPU differences are within
+run-to-run variation. Do not infer a battery or frame latency result.
+
+Physical 1× RGB comparisons matched for output, inline PNG and selected
+text with paste. At 1.5× the PNG demo matched below the menu bar. The
+Dock launched the real client, the yellow button minimized it and another
+click restored the original Terminal and Bash PIDs. The same prompt
+accepted typed input and exit closed the client. The panel ignores legacy
+dynamic pins for org.luma.Terminal to avoid duplicating the built-in slot.
+
+### Allocator checks
+
+A separate set of boots sampled Pss_Anon and Pss_File from smaps_rollup
+immediately before idle and after the same output. Previous anonymous
+memory was 13,140 and 13,180 KiB idle. With cleanup and opaque interior it
+was 13,140 KiB. Limiting glibc to two arenas in the disposable test
+environment yielded 13,072 and 13,068 KiB. Most of the apparent difference
+in total PSS was file-backed. Neither the allocator override nor the extra
+cleanup timer is in the final Terminal. No change to the shell environment
+is needed.
+
+### Final lab build · opaque interior and bounded worker pool
+
+Only the temporary Linux Terminal build caps GPUI background workers at
+four (upstream minimum two). One worker can block on PTY reads. This
+single-window experiment does not change the panel or the default Cargo
+build. Retest concurrency before adding tabs or other blocking tasks.
+
+The two instrumented previous boots above and two final boots also used
+the 840-line workload. The final panel was rebuilt after removing the
+cleanup experiment. The Ptyxis column repeats the two earlier measurements,
+not a third pair. Keep the earlier PSS range in mind when interpreting
+small total memory differences.
+
+| Mean | Previous | Final | Ptyxis |
+|---|---:|---:|---:|
+| Client idle PSS (MiB) | 47.39 | 46.99 | 57.69 |
+| Client idle anonymous PSS (KiB) | 13,160 | 12,688 | unavailable |
+| Client output PSS (MiB) | 49.83 | 49.48 | 57.93 |
+| Client output CPU (%) | 5.53 | 5.53 | 5.36 |
+| Client VRAM, text (MiB) | 15.91 | 15.91 | 12.88 |
+| Client graphics (ms) | 205.41 | 204.81 | 351.73 |
+| Compositor graphics (ms) | 238.76 | 150.97 | 72.17 |
+| Combined graphics (ms) | 444.17 | 355.78 | 423.90 |
+| Combined output CPU (%) | 8.43 | 8.46 | 8.43 |
+| Combined output PSS (MiB) | 157.40 | 157.14 | 164.70 |
+
+The final executable was 26,379,504 bytes. The final build phase took
+46.85 s on a populated cache with four Cargo jobs. No dependency changes.
+Both idle runs recorded zero flips and zero CPU ticks in the client.
+PNG VRAM stayed at 29.91 MiB. Output, PNG, paste, fractional demo and
+restored window RGB comparisons passed again, as did the physical Dock
+sequence, Control+C and shell exit. This remains an opt-in lab profile.
