@@ -264,3 +264,17 @@ The ball appeared 2.01 s after input at 1× and 2.04 s at 1.5×, and left as soo
 The theme gained two larger renderings of the same vectors, 128 and 256 pixels. It grew from 3.9 to 15 MB on disk. The compositor reads only the size it needs, keeps one animation frame in memory and releases enlarged images when the pointer returns to rest. Reading frames on demand raised the cost of the visible ball to 12.20 and 14.12 ms of CPU per second and about 93 wakeups, in two labs running at once. The earlier version kept every frame and used 8.16 ms.
 
 Shaking used 7.81 and 9.16 ms of CPU per second at 1× and 1.5×. After it ended both labs returned to no CPU use and no wakeups. Captures before and after were identical. Sizes, disabled shaking and the return to rest are covered by the [probe](../experiments/compositor/probe-cursor.py). Apple does not publish its shake thresholds, so ours need tuning by hand on the physical mouse.
+
+### Pointers on the physical display
+
+Magnolia drove HDMI at 1920 × 1080, 75 Hz and 100% scale with Notes open. The build was a local test merge of this branch with 273732c. The baseline was the compositor already built on Magnolia from that branch, without the pointer work, and both used the same app binary. A virtual USB mouse sent 500 events per second through libinput. Each row is one three-second sample of the compositor process.
+
+| Scene | Before, ms CPU/s | After, ms CPU/s |
+| --- | ---: | ---: |
+| Still | 0.36 | 0.00 |
+| Moving over Notes | 26.57 | 25.30 |
+| Moving over the desktop | 20.55 | 22.52 |
+| Shaking, enlarged | n/a | 21.85 |
+| Waiting ball over a stopped Notes | n/a | 17.78 |
+
+These single samples do not separate the moving costs. Compositor PSS was 34.8 MiB before and 34.9 MiB after. The pointer enlarged during shaking, returned to its size and then used no CPU and had no wakeups. The ball appeared over the stopped app and left when it resumed. One capture taken during motion mixed several frames. Six captures with the compositor paused mid-shake showed a single clean pointer, so the fragments came from the capture tool. Graphics memory, presentation cadence and a hardware cursor plane were not measured. Shake sensitivity still needs a person with a real mouse.
