@@ -87,6 +87,8 @@ mod display;
 mod dock_layout;
 #[cfg(not(feature = "vulkan-lab"))]
 mod effects;
+#[cfg(feature = "monitor")]
+mod hotplug;
 mod mode;
 #[cfg(feature = "monitor")]
 mod monitor;
@@ -793,7 +795,7 @@ fn main() -> Result<()> {
     #[cfg(not(feature = "vulkan-lab"))]
     let mut preview = preview::Preview::new(&runtime, width, height)?;
     loop {
-        let (devices, ready) = ([-1; 4], true);
+        let (devices, ready) = ([-1; 5], true);
         #[cfg(feature = "monitor")]
         let (devices, ready) = match monitor.as_mut() {
             Some(m) => (m.fds()?, m.ready()),
@@ -807,6 +809,7 @@ fn main() -> Result<()> {
             devices[1],
             devices[2],
             devices[3],
+            devices[4],
         ]
         .map(|fd| libc::pollfd {
             fd,
