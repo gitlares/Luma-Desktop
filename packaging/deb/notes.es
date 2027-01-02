@@ -1,1 +1,1 @@
-Actualiza y restaura desde Ajustes. | Elige Stable o Development. | Explora Files en cuatro vistas y recupera archivos de la Papelera. | Abre apps sin duplicar la ventana principal.
+Notas guarda en este equipo y confirma cuando termina. | Busca y reemplaza en Trazo sin distinguir mayúsculas o solo por palabras completas. | Se actualizaron el icono y las esquinas de Trazo.
