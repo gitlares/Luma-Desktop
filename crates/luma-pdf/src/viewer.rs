@@ -6,6 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 
 pub struct Viewer {
     path: PathBuf,
+    source: Option<Arc<std::fs::File>>,
     viewport: (f32, f32),
     spanish: bool,
     index: u32,
@@ -22,6 +23,7 @@ impl Viewer {
             cx.on_release(|s, cx| s.clear(cx)).detach();
             Self {
                 path,
+                source: None,
                 viewport,
                 spanish: language == "es",
                 index: 0,
@@ -32,6 +34,20 @@ impl Viewer {
                 frame: None,
             }
         })
+    }
+    /// Keep an anonymous portal file alive while the worker reopens it with
+    /// an independent offset, including when the view closes during dispatch.
+    pub fn open_file(
+        file: Arc<std::fs::File>,
+        viewport: (f32, f32),
+        language: &str,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        use std::os::fd::AsRawFd;
+        let path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+        let view = Self::open(path, viewport, language, cx);
+        view.update(cx, |v, _| v.source = Some(file));
+        view
     }
     /// Forward unhandled navigation shortcuts from a containing window.
     pub fn key(&mut self, k: &Keystroke, cx: &mut Context<Self>) -> bool {
@@ -75,12 +91,14 @@ impl Viewer {
         self.clear(cx);
         self.requested = Some(key);
         let path = self.path.clone();
+        let source = self.source.clone();
         let request = Request::default();
         self.pending = Some(request.clone());
         let render = request.clone();
-        let task = cx
-            .background_executor()
-            .spawn(async move { render.render(&path, index, width, height) });
+        let task = cx.background_executor().spawn(async move {
+            let _keep_open = source;
+            render.render(&path, index, width, height)
+        });
         cx.spawn(async move |this, cx| {
             let page = task.await;
             let _ = this.update(cx, move |s, cx| {

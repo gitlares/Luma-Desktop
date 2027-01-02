@@ -108,6 +108,7 @@ fn deliver(target: Target, fd: zbus::OwnedFd, cancel: &Cancel) -> io::Result<()>
     use std::io::Seek;
     file.rewind()?;
     match target {
+        Target::Review(_) => Err(io::ErrorKind::PermissionDenied.into()),
         Target::Pdf(dest) => dest.save(file, m.len(), true, || cancel.stopped()),
         Target::Printer(name) => {
             let mut header = [0; 5];
@@ -132,12 +133,19 @@ fn deliver(target: Target, fd: zbus::OwnedFd, cancel: &Cancel) -> io::Result<()>
 }
 
 impl Server {
-    async fn ask(&self, name: String, cancel: Arc<Cancel>) -> Option<Target> {
+    async fn ask(&self, name: String, cancel: Arc<Cancel>, preview: Preview) -> Option<Target> {
         let list = self.executor.spawn(async { printers() }).await;
         if cancel.stopped() {
             return None;
         }
-        choose(&self.inbox, luma_pdf::delivery::title(&name), list, cancel).await
+        choose(
+            &self.inbox,
+            luma_pdf::delivery::title(&name),
+            list,
+            cancel,
+            preview,
+        )
+        .await
     }
     fn prepare(
         &self,
@@ -158,7 +166,7 @@ impl Server {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
         let printer = match &target {
-            Target::Pdf(_) => "Luma-PDF",
+            Target::Pdf(_) | Target::Review(_) => "Luma-PDF",
             Target::Printer(name) => name.as_str(),
         };
         settings.remove("output-uri");
@@ -221,7 +229,7 @@ impl Server {
                 .and_then(|s| <&str>::try_from(s).ok())
                 .map(String::from)
                 .unwrap_or(title);
-            match self.ask(name, cancel.clone()).await {
+            match self.ask(name, cancel.clone(), Preview::Prepare).await {
                 Some(target) if !cancel.stopped() => self
                     .prepare(owner, target, settings, page_setup)
                     .map(|data| (0, data))
@@ -249,16 +257,50 @@ impl Server {
         #[zbus(header)] hdr: Header<'_>,
     ) -> fdo::Result<(u32, Dict)> {
         let (owner, cancel) = begin(conn, &hdr, &handle, &app_id).await?;
-        let prepared = options.contains_key("token");
+        let ticket = options.remove("token");
+        let prepared = ticket.is_some();
         let allowed = permits_pdf(&mut options);
-        let target = if !allowed {
+        let saved = ticket
+            .and_then(|t| u32::try_from(t).ok())
+            .and_then(|t| self.consume(&owner, t));
+        let invalid = !allowed || (prepared && saved.is_none());
+        let target = if invalid {
             None
-        } else if let Some(token) = options.remove("token") {
-            u32::try_from(token)
-                .ok()
-                .and_then(|t| self.consume(&owner, t))
         } else {
-            self.ask(title, cancel.clone()).await
+            match saved {
+                Some(t @ (Target::Pdf(_) | Target::Printer(_))) => Some(t),
+                draft => {
+                    let folder = match draft {
+                        Some(Target::Review(path)) => Some(path),
+                        _ => None,
+                    };
+                    let preview = std::os::fd::AsFd::as_fd(&fd)
+                        .try_clone_to_owned()
+                        .ok()
+                        .map(File::from)
+                        .filter(|f| {
+                            f.metadata()
+                                .is_ok_and(|m| m.is_file() && (6..=MAX_JOB).contains(&m.len()))
+                        });
+                    match preview {
+                        Some(file) => {
+                            self.ask(
+                                title,
+                                cancel.clone(),
+                                Preview::Ready(Arc::new(file), folder),
+                            )
+                            .await
+                        }
+                        None => {
+                            let _ = conn
+                                .object_server()
+                                .remove::<Request, _>(handle.as_str())
+                                .await;
+                            return Ok((2, Dict::new()));
+                        }
+                    }
+                }
+            }
         };
         let response = match target {
             Some(target) => {
@@ -273,7 +315,7 @@ impl Server {
                     2
                 }
             }
-            None if prepared || !allowed => 2,
+            None if invalid => 2,
             None => 1,
         };
         let _ = conn

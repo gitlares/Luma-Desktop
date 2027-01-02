@@ -478,6 +478,8 @@ tags_in_sidebar = "Mostrar etiquetas en la barra lateral"
 tag_names = ["Rojo", "Naranja", "Amarillo", "Verde", "Azul", "Morado", "Gris"]
 
 [pdf]
+preview = "Vista previa"
+back = "Volver"
 title = "Guardar como PDF"
 name = "Guardar como"
 where_label = "Ubicación"

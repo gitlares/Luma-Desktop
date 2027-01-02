@@ -2,6 +2,10 @@
 
 **Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
 
+## January 2, 2027 · XDG print preview
+
+[Virtual session tests](screenshots/pdf-review-0b38cfa/README.md) cover direct Print cancellation and two-stage PDF preview using the shared viewer. An application must keep its portal request alive through the review.
+
 ## January 2, 2027 · Luma PDF destination dialog
 
 The [shared dialog](luma-pdf.md#printing-from-other-applications) uses luma-ui and Files' XDG locations. The panel serves XDG Print and receives authenticated local queue output after the backend drops privileges. [Magnolia checks](screenshots/pdf-portal-188572e/README.md) covered GTK 3, request cancellation, byte preservation, replacement and rounding at two scales. Package installation and physical printer testing remain open.

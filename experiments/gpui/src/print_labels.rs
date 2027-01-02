@@ -2,6 +2,8 @@
 #[serde(deny_unknown_fields)]
 pub struct Labels {
     pub title: String,
+    pub preview: String,
+    pub back: String,
     pub name: String,
     pub where_label: String,
     pub parent: String,

@@ -43,6 +43,7 @@ fn leaf(text: &str, pdf: bool) -> Option<String> {
 }
 
 struct Dialog {
+    viewer: Option<Entity<luma_pdf::Viewer>>,
     prefs: settings::Preferences,
     focus: FocusHandle,
     prompt: Prompt,
@@ -106,10 +107,21 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
             } else {
                 &prompt.name
             };
+            let mut folder = home.clone();
+            let mut filename = format!("{name}.pdf");
+            let mut review = false;
+            if let Preview::Ready(_, Some(path)) = &prompt.preview {
+                if let (Some(dir), Some(leaf)) = (path.parent(), path.file_name()) {
+                    folder = dir.to_owned();
+                    filename = leaf.to_string_lossy().into_owned();
+                    review = true;
+                }
+            }
             let mut view = Dialog {
+                viewer: None,
                 prefs: settings::Preferences::load(),
                 focus,
-                name: Field::naming(format!("{name}.pdf"), false),
+                name: Field::naming(filename, false),
                 folder: home.clone(),
                 places: vec![(ui().home.clone(), home.clone())],
                 menu: None,
@@ -151,7 +163,10 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
                 });
             })
             .detach();
-            view.browse(home, false, cx);
+            view.browse(folder, false, cx);
+            if review {
+                view.review(w, cx)
+            }
             view
         })
     });
@@ -214,6 +229,28 @@ impl Dialog {
         }
         w.remove_window()
     }
+    fn review(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        match &self.prompt.preview {
+            Preview::Unavailable => (),
+            Preview::Prepare => {
+                if let Some(name) = leaf(&self.name.text, true) {
+                    self.finish(Some(Target::Review(self.folder.join(name))), w);
+                } else {
+                    self.error = true;
+                    cx.notify()
+                }
+            }
+            Preview::Ready(file, _) => {
+                self.viewer = Some(luma_pdf::Viewer::open_file(
+                    file.clone(),
+                    (548., 284.),
+                    crate::locale::language(),
+                    cx,
+                ));
+                cx.notify()
+            }
+        }
+    }
     fn accept(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.loading || self.prompt.cancel.stopped() {
             return;
@@ -275,7 +312,8 @@ impl Dialog {
         .detach()
     }
     fn back(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.menu.take().is_none()
+        if self.viewer.take().is_none()
+            && self.menu.take().is_none()
             && self.confirm.take().is_none()
             && self.creating.take().is_none()
         {
@@ -288,6 +326,16 @@ impl Dialog {
         let k = &e.keystroke;
         cx.stop_propagation();
         w.prevent_default();
+        if let Some(viewer) = &self.viewer {
+            match k.key.as_str() {
+                "escape" | "enter" => self.back(w, cx),
+                "w" if k.modifiers.platform => self.finish(None, w),
+                _ => {
+                    viewer.update(cx, |v, cx| v.key(k, cx));
+                }
+            }
+            return;
+        }
         match k.key.as_str() {
             "escape" => self.back(w, cx),
             "w" if k.modifiers.platform => self.finish(None, w),
@@ -535,6 +583,37 @@ impl Render for Dialog {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .child(titlebar);
+        if let Some(viewer) = &self.viewer {
+            return frame
+                .child(
+                    div()
+                        .mx(px(18.))
+                        .flex_1()
+                        .min_h(px(0.))
+                        .bg(c.side)
+                        .rounded(px(8.))
+                        .overflow_hidden()
+                        .child(viewer.clone()),
+                )
+                .child(
+                    row()
+                        .px(px(18.))
+                        .h(px(61.))
+                        .flex_none()
+                        .gap(px(12.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(self.name.text.clone()),
+                        )
+                        .child(
+                            button("return", &t.back, true)
+                                .on_click(cx.listener(|s, _, w, cx| s.back(w, cx))),
+                        ),
+                );
+        }
         if !self.prompt.printers.is_empty() && self.confirm.is_none() && self.creating.is_none() {
             frame = frame.child(
                 row()
@@ -672,6 +751,15 @@ impl Render for Dialog {
                 .px(px(18.))
                 .h(px(61.))
                 .gap(px(8.))
+                .when(
+                    !locked && !self.error && !matches!(self.prompt.preview, Preview::Unavailable),
+                    |d| {
+                        d.child(
+                            button("preview", &t.preview, false)
+                                .on_click(cx.listener(|s, _, w, cx| s.review(w, cx))),
+                        )
+                    },
+                )
                 .when(!locked && !self.error, |d| {
                     d.child(
                         button("new", &t.folder, false).on_click(cx.listener(|s, _, _, cx| {

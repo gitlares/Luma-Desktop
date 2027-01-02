@@ -15,7 +15,14 @@ use std::{
 mod dialog;
 mod portal;
 
+enum Preview {
+    Unavailable,
+    Prepare,
+    Ready(Arc<fs::File>, Option<PathBuf>),
+}
 enum Target {
+    // A draft only. It never grants permission to write.
+    Review(PathBuf),
     Pdf(Destination),
     Printer(String),
 }
@@ -39,6 +46,7 @@ impl Cancel {
     }
 }
 struct Prompt {
+    preview: Preview,
     name: String,
     printers: Vec<String>,
     cancel: Arc<Cancel>,
@@ -51,11 +59,13 @@ async fn choose(
     name: String,
     printers: Vec<String>,
     cancel: Arc<Cancel>,
+    preview: Preview,
 ) -> Option<Target> {
     let reply = Slot::new();
     inbox
         .send(Prompt {
             name,
+            preview,
             printers,
             cancel,
             reply: Arc::new({
@@ -158,6 +168,7 @@ fn cups(mut stream: UnixStream, inbox: &Inbox) -> io::Result<()> {
         .send(Prompt {
             name,
             printers: vec![],
+            preview: Preview::Unavailable,
             cancel: cancel.clone(),
             reply: Arc::new(move |value| {
                 let _ = tx.send(value);

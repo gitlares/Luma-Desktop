@@ -478,6 +478,8 @@ tags_in_sidebar = "Show tags in sidebar"
 tag_names = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"]
 
 [pdf]
+preview = "Preview"
+back = "Back"
 title = "Save as PDF"
 name = "Save As"
 where_label = "Where"
