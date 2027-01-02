@@ -701,7 +701,7 @@ impl Monitor {
         }
         Ok(())
     }
-    pub fn dispatch(&mut self, poll: &[libc::pollfd], app: &mut App, time: u32) -> Result<bool> {
+    pub fn dispatch(&mut self, poll: &[libc::pollfd], app: &mut App, time: u32) -> Result<()> {
         if poll[..3]
             .iter()
             .any(|p| p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0)
@@ -712,7 +712,7 @@ impl Monitor {
             self.seat.borrow_mut().dispatch(0)?;
         }
         if !self.follow_seat(app, time)? {
-            return Ok(true);
+            return Ok(());
         }
         if poll[4].revents != 0 {
             self.recheck |= self.hotplug.take()?;
@@ -734,15 +734,16 @@ impl Monitor {
             self.input.dispatch()?;
             for event in &mut self.input {
                 match event {
+                    Event::Device(::input::event::DeviceEvent::Removed(_)) => {
+                        app.media = Default::default();
+                    }
                     Event::Keyboard(KeyboardEvent::Key(k)) => {
                         let pressed = k.key_state() == KeyState::Pressed;
                         if let Some(vt) = app.key(k.key() + 8, pressed, time) {
                             if let Err(e) = self.seat.borrow_mut().switch_session(vt) {
                                 eprintln!("Console {vt} unavailable: {e}");
                             }
-                        } else if k.key() == 88 && pressed {
-                            return Ok(false);
-                        } // F12
+                        }
                     }
                     Event::Pointer(p) => {
                         let mut mask = app.buttons;
@@ -783,7 +784,7 @@ impl Monitor {
         }
         // Switching consoles may already have delivered the loss.
         self.follow_seat(app, time)?;
-        Ok(true)
+        Ok(())
     }
     fn flips(&mut self) -> std::io::Result<()> {
         for event in self.card.receive_events()? {

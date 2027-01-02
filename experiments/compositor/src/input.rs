@@ -27,7 +27,7 @@ pub(super) enum Shortcut {
 #[allow(non_upper_case_globals)] // XKB names, e.g. KEY_Tab
 fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
     // XKB resolves Control + Option + F1-F12. The kernel ignores it while we own the seat.
-    if (KEY_XF86Switch_VT_1..=KEY_XF86Switch_VT_12).contains(&sym) {
+    if m.ctrl && m.alt && (KEY_XF86Switch_VT_1..=KEY_XF86Switch_VT_12).contains(&sym) {
         return Some(Shortcut::Console((sym - KEY_XF86Switch_VT_1 + 1) as i32));
     }
     if m.ctrl && !m.logo && !m.alt && !m.iso_level3_shift {
@@ -239,6 +239,15 @@ impl App {
         if !(8..=255).contains(&code) {
             return None;
         }
+        if let Some(action) = self
+            .media
+            .event(code - 8, pressed, std::time::Instant::now())
+        {
+            if let Some(message) = action {
+                self.notify_panel(message);
+            }
+            return None;
+        }
         let state = if pressed {
             KeyState::Pressed
         } else {
@@ -309,6 +318,7 @@ impl App {
     /// Forget held input before losing the seat. Its releases will never reach us.
     /// Focus leaves first so clients see neither a stray release nor a completed click.
     pub(super) fn suspend_input(&mut self, time: u32) {
+        self.media = Default::default();
         self.cancel_cycle();
         self.dismiss_popups();
         self.drag = None;
@@ -585,6 +595,7 @@ impl App {
         let mut it = s.split_whitespace();
         match it.next() {
             Some("reset") => {
+                self.media = Default::default();
                 self.cancel_cycle();
                 for key in self.seat.get_keyboard().unwrap().pressed_keys() {
                     self.key(key.raw(), false, time);
@@ -725,6 +736,9 @@ fn console_switch_is_exact_and_covers_every_terminal() {
         shortcut(&mods, KEY_XF86Switch_VT_12),
         Some(Shortcut::Console(12))
     );
+    for m in [ModifiersState::default(), ModifiersState { alt: false, ..mods }, ModifiersState { ctrl: false, ..mods }] {
+        assert_eq!(shortcut(&m, KEY_XF86Switch_VT_7), None);
+    }
     assert_eq!(shortcut(&mods, KEY_F1), None);
     assert_eq!(shortcut(&ModifiersState::default(), KEY_F1), None);
 }

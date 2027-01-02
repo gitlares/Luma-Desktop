@@ -93,6 +93,7 @@ impl Desk {
             return;
         }
         match msg {
+            key if key.starts_with("media ") => return self.media_key(&key[6..], cx),
             "dock-show" => self.dock_visible = true,
             "dock-hide" => self.dock_visible = false,
             "glass-on" => self.glass = true,

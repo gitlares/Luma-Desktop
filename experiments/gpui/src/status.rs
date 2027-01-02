@@ -63,7 +63,25 @@ impl Sound {
             muted: words.next() == Some("[MUTED]"),
         })
     }
-    fn read() -> Option<Self> {
+    pub(super) fn write(&self, level_changed: bool, mute_changed: bool) -> Option<()> {
+        let set = |verb: &str, value: &str| {
+            Command::new("wpctl")
+                .args([verb, SINK, value])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .ok()?
+                .success()
+                .then_some(())
+        };
+        if level_changed {
+            set("set-volume", &format!("{}%", self.level))?;
+        }
+        if mute_changed {
+            set("set-mute", if self.muted { "1" } else { "0" })?;
+        }
+        Some(())
+    }
+    pub(super) fn read() -> Option<Self> {
         let out = Command::new("wpctl")
             .args(["get-volume", SINK])
             .stderr(std::process::Stdio::null())
@@ -131,34 +149,6 @@ impl Desk {
                     cx.notify();
                 }
             });
-        })
-        .detach();
-    }
-    /// Apply the value on screen, one command at a time so a drag ends where it stopped.
-    pub fn apply_sound(&mut self, cx: &mut Context<Self>) {
-        if std::mem::replace(&mut self.sound_busy, true) {
-            return;
-        }
-        cx.spawn(async move |desk, cx| {
-            let mut applied = None;
-            loop {
-                let next = desk.update(cx, |d, _| {
-                    let next = d.sound.clone().filter(|s| applied.as_ref() != Some(s));
-                    d.sound_busy = next.is_some();
-                    next
-                });
-                let Ok(Some(sound)) = next else { return };
-                applied = Some(sound.clone());
-                cx.background_executor()
-                    .spawn(async move {
-                        let level = format!("{}%", sound.level);
-                        let mute = if sound.muted { "1" } else { "0" };
-                        for args in [["set-volume", SINK, &level], ["set-mute", SINK, mute]] {
-                            let _ = Command::new("wpctl").args(args).status();
-                        }
-                    })
-                    .await;
-            }
         })
         .detach();
     }

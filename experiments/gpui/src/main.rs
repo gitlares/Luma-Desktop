@@ -9,6 +9,7 @@ mod dock_layout;
 mod finder;
 mod hardware;
 mod launcher;
+mod media;
 mod menubar;
 mod network;
 mod notifications;
@@ -286,7 +287,7 @@ struct Desk {
     wifi_busy: bool,
     battery: Option<status::Battery>,
     sound: Option<status::Sound>,
-    sound_busy: bool,
+    media: media::Controls,
     /// Light menu bar text, or none when the wallpaper could not be sampled.
     light: Option<bool>,
     /// Whether a newer version waits, or nothing without luma-update.
@@ -345,7 +346,7 @@ impl Desk {
             wifi_busy: false,
             battery: None,
             sound: None,
-            sound_busy: false,
+            media: Default::default(),
             light: None,
             update: None,
             about: false,

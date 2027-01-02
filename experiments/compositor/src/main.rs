@@ -80,6 +80,7 @@ mod cursor;
 mod delegates;
 mod dialogs;
 mod input;
+mod media;
 #[cfg(feature = "menu-lab")]
 mod menu;
 mod workspaces;
@@ -166,6 +167,7 @@ struct App {
     move_button: bool,
     buttons: u8,
     down: Vec<u32>,
+    media: media::Keys,
     cycle: Option<input::Cycle<Window>>,
 }
 fn top(w: &Window) -> &ToplevelSurface {
@@ -792,6 +794,7 @@ fn main() -> Result<()> {
         cursor: cursor::Cursor::new(direct, scale),
         buttons: 0,
         down: vec![],
+        media: media::Keys::default(),
         cycle: None,
     };
     eprintln!(
@@ -847,6 +850,7 @@ fn main() -> Result<()> {
             .map(|(_, c)| c.next)
             .chain(state.cursor.wake().filter(|_| any))
             .chain(choices.wake())
+            .chain(state.media.wake())
             .min();
         let ts = wake.map(|t| {
             let left = t.saturating_duration_since(Instant::now());
@@ -874,9 +878,10 @@ fn main() -> Result<()> {
         state.dirty |= any && state.cursor.due(Instant::now());
         #[cfg(feature = "monitor")]
         if let Some(m) = monitor.as_mut() {
-            if !m.dispatch(&fds[3..], &mut state, epoch.elapsed().as_millis() as u32)? {
-                return Ok(());
-            }
+            m.dispatch(&fds[3..], &mut state, epoch.elapsed().as_millis() as u32)?;
+        }
+        if let Some(message) = state.media.tick(Instant::now()) {
+            state.notify_panel(message);
         }
         while let Some(stream) = listen.accept()? {
             display

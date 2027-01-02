@@ -750,6 +750,53 @@ fn badge(icon: &'static [u8], active: bool, c: &settings::Colors) -> Div {
         ))
 }
 
+fn media_hud(kind: media::Kind, level: u8) -> impl IntoElement {
+    use media::Kind;
+    const SUN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="1.8" stroke-linecap="round" fill="none"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2m11.6 11.6L20 20M4 20l2.2-2.2M17.8 6.2L20 4"/></svg>"#;
+    const KEYS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="1.7" stroke-linecap="round" fill="none"><rect x="1" y="10" width="22" height="11" rx="2"/><path d="M12 2v4M5 4l2 3m12-3-2 3M5 14h1m3 0h1m4 0h1m3 0h1M7 17.5h10"/></svg>"#;
+    let icon = match kind {
+        Kind::Display => SUN,
+        Kind::Keyboard => KEYS,
+        _ => speaker_icon(&status::Sound {
+            level,
+            muted: kind == Kind::Muted,
+        }),
+    };
+    let fill = if kind == Kind::Muted { 0 } else { level };
+    div()
+        .absolute()
+        .top(px(BAR + 9.))
+        .w_full()
+        .flex()
+        .justify_center()
+        .child(
+            row()
+                .h(px(44.))
+                .px(px(16.))
+                .gap(px(12.))
+                .rounded_full()
+                .bg(rgba(0x202027e8))
+                .border_1()
+                .border_color(rgba(0xffffff40))
+                .shadow_md()
+                .child(glyph(icon, 20., 20., rgb(0xffffff)))
+                .child(
+                    div()
+                        .w(px(156.))
+                        .h(px(6.))
+                        .rounded_full()
+                        .bg(rgba(0xffffff48))
+                        .child(
+                            div()
+                                .h_full()
+                                .w(px(1.56 * f32::from(fill)))
+                                .rounded_full()
+                                .bg(rgb(0xffffff)),
+                        ),
+                ),
+        )
+}
+
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let d = self.desk.read(cx);
@@ -771,6 +818,7 @@ impl Render for MenuBar {
             display * 0.5 + 86.
         } else {
             match open {
+                None if d.media.hud.is_some() => BAR + 74.,
                 None => BAR,
                 Some(notifications::MENU) => display.clamp(160., 720.),
                 Some(NETWORK | SOUND | BATTERY) => display.clamp(160., 620.),
@@ -780,6 +828,12 @@ impl Render for MenuBar {
         if window.viewport_size().height != px(height) {
             window.resize(size(window.viewport_size().width, px(height)))
         }
+        let hud = d.media.hud.filter(|_| open.is_none() && d.cycle.is_none());
+        let input = [Bounds::new(
+            point(px(0.), px(0.)),
+            size(window.viewport_size().width, px(BAR)),
+        )];
+        window.set_input_region(hud.map(|_| input.as_slice()));
         let c = d.prefs.colors(window);
         let ink = rgb(if d.light == Some(true) {
             0xffffff
@@ -862,6 +916,9 @@ impl Render for MenuBar {
             );
         }
         root = root.child(bar);
+        if let Some((kind, level)) = hud {
+            return root.child(media_hud(kind, level));
+        }
         if let Some((index, apps)) = &d.cycle {
             return root.child(session::switcher(*index, apps));
         }
