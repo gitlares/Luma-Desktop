@@ -18,9 +18,9 @@ Luma is also for Macs that Apple no longer supports. Many of them still work wel
 
 ## What we are building
 
-We use [Apple’s Human Interface Guidelines for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/) to guide the implementation of menus, typography, window controls, shortcuts and accessible interaction. The details matter. Closing a window should be different from quitting an app. In a terminal, Command+C should copy and Control+C should still reach the foreground program.
+We use [Apple’s Human Interface Guidelines for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/) as a reference for navigation, keyboard access and accessibility. Luma builds its own controls in Rust with luma-ui and GPUI. We use Inter and require original or compatibly licensed artwork, sounds and fonts. Closing a window should be different from quitting an app. In a terminal, Command+C should copy and Control+C should still reach the foreground program.
 
-Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Mission Control and App Exposé interactions, hot corners, an application grid, keyboard search, full-screen spaces and gestures. We want to make these workflows feel familiar while keeping idle CPU and memory use low.
+Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Overview and App Windows, hot corners, an application grid, keyboard search, full-screen spaces and gestures. We want to make these workflows feel familiar while keeping idle CPU and memory use low.
 
 ### A second life for older Macs
 
@@ -30,13 +30,13 @@ This is a goal, not a compatibility promise. We do not list any Mac as supported
 
 ## What works today
 
-**Experimental prototype.** Luma has driven a physical monitor on Ubuntu LTS without GNOME Shell or Sway hosting it. The lab has no secure lock or session recovery. Notes are temporary. Use test data only.
+**Experimental prototype.** Luma has driven a physical monitor on Ubuntu LTS without GNOME Shell or Sway hosting it. The packaged session supports [manual screen locking](docs/screenshots/28bd8c2/lock.png) with Control+Command+Q and PAM authentication. Do not rely on automatic locking or full recovery after a crash. Notes are temporary. Use test data only.
 
 | Area | Demonstrated | Still needed |
 |---|---|---|
 | Compositor | Rust and Smithay, several displays with their own mode, scale and position, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, repeated HDMI reconnects and seat recovery |
 | Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus and notification actions, global search and document recovery |
-| Applications | Files with file management, four views, search and Trash ([parity list](docs/finder-parity.md)), Notes, Luma Terminal with Ptyxis as the fallback, Luma Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
+| Applications | Files with file management, four views, search and Trash ([parity list](docs/finder-parity.md)), Notes, Luma Terminal, Trazo, Luma Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly reading time example | Broader extension points, stronger isolation and resource limits |
 
 Ubuntu LTS is the first platform. We aim to remain independent of any specific init system. [Architecture and compatibility](docs/architecture.md) explains the tradeoffs. Our [measurements](docs/development-log.md) distinguish physical sessions from virtual tests and report graphics memory alongside CPU and PSS.
@@ -64,8 +64,8 @@ Use two fingers to scroll and three to change desktops. Choose four fingers in *
 | Terminal | Applications |
 |---|---|
 | ![Luma Terminal with demo files](docs/screenshots/2027-01-01-tour/terminal.webp) | ![Application grid with search and categories](docs/screenshots/2027-01-01-tour/launcher.webp) |
-| **Finder** | **System Settings** |
-| ![Finder showing a demo home folder](docs/screenshots/2027-01-01-tour/finder.webp) | ![Appearance page in System Settings](docs/screenshots/2027-01-01-tour/settings.webp) |
+| **Files** | **System Settings** |
+| ![Files showing a demo home folder](docs/screenshots/2027-01-01-tour/finder.webp) | ![Appearance page in System Settings](docs/screenshots/2027-01-01-tour/settings.webp) |
 | **Luma menu** | **About This Computer** |
 | ![Open Luma menu with Restart, Shut Down and Log Out](docs/screenshots/2027-01-01-tour/menu.webp) | ![About window on the Magnolia test computer](docs/screenshots/2027-01-01-tour/about.webp) |
 
@@ -74,8 +74,9 @@ Luma draws its own pointers, including a waiting ball for apps that stop respond
 <img src="docs/screenshots/2027-01-01-pointers/shapes.png" width="544" alt="Luma pointer shapes, enlarged">
 
 - [External windows](docs/external-windows.md) appear in the Dock. Right-click a matched app to **Keep in Dock**. Click to focus or restore. Hold **Control + Command** and drag inside a window to move it without a title bar.
-- Click **Applications** next to Finder in the Dock, or press **⌘Space** and type part of an app name. **⌘1** opens the grid. Tab and Shift+Tab cycle categories. Use the arrows and Return to launch, or Escape to dismiss. This first search covers applications only.
-- Open **Finder → Applications** or press **⌘⇧A** in Finder. Browse installed launchers, move with the arrow keys and press Return to open one. Finder reads desktop entries on demand and uses local icons when available.
+- Click **Applications** next to Files in the Dock, or press **⌘Space** and type part of an app name. **⌘1** opens the grid. Tab and Shift+Tab cycle categories. Use the arrows and Return to launch, or Escape to dismiss. This first search covers applications only.
+- Open **Files → Applications** or press **⌘⇧A** in Files. Browse installed launchers, move with the arrow keys and press Return to open one. Files reads desktop entries on demand and uses local icons when available.
+- On Luma OS, open **System Settings** for Wi-Fi and [Software Update](docs/screenshots/c170632/update.png). Updates and rollback still run in Luma Terminal. Claude Code retains its own launcher.
 - Open **[System Settings → Appearance](docs/screenshots/2027-01-01-tour/settings.webp)** to change the native theme, adjust glass tint and choose an accent color. Back and forward arrows revisit previous pages. [Design notes](docs/native-appearance.md) describe which applications follow these choices.
 - In **System Settings → Desktop & Dock**, choose the left, bottom or right edge. Adjust the icon size and magnification, or have the Dock hide until the pointer reaches its edge.
 - Open **Notes** to try the revised Inter typography. The editor uses 17 px text with 25 px line spacing at 1×. The Dock uses a translucent material with highlights along the edges.

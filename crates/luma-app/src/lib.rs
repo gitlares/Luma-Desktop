@@ -30,7 +30,7 @@ impl Drop for Primary {
 fn encode(args: &Request) -> io::Result<Vec<u8>> {
     let mut data = Vec::new();
     for arg in args {
-        if arg.is_empty() || arg.as_bytes().contains(&0) || data.len() + arg.len() + 1 > LIMIT {
+        if arg.as_bytes().contains(&0) || data.len() + arg.len() + 1 > LIMIT {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         data.extend(arg.as_bytes());
@@ -46,9 +46,12 @@ fn receive(stream: &mut UnixStream) -> io::Result<Request> {
     if data.len() > LIMIT || (!data.is_empty() && data.last() != Some(&0)) {
         return Err(io::ErrorKind::InvalidData.into());
     }
+    if data.is_empty() {
+        return Ok(Vec::new());
+    }
+    data.pop(); // Remove only the final separator, preserving empty program arguments.
     Ok(data
         .split(|c| *c == 0)
-        .filter(|s| !s.is_empty())
         .map(|s| OsString::from_vec(s.to_vec()))
         .collect())
 }
@@ -174,7 +177,11 @@ mod tests {
     #[test]
     fn route_then_restart() {
         let path = std::env::temp_dir().join(format!("app-{}.sock", std::process::id()));
-        let args = vec![OsString::from_vec(vec![255]), "two words".into()];
+        let args = vec![
+            OsString::from_vec(vec![255]),
+            "two words".into(),
+            OsString::new(),
+        ];
         let owner = claim(path.clone(), &args).unwrap().unwrap();
         let p = path.clone();
         let a = args.clone();

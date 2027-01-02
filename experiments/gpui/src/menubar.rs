@@ -88,7 +88,7 @@ fn app_name(d: &Desk) -> Option<String> {
 }
 
 /// Whether a newer version waits, or nothing without the updater.
-fn waiting(updater: &str, note: &str) -> Option<bool> {
+pub(super) fn waiting(updater: &str, note: &str) -> Option<bool> {
     let exists = |path| std::path::Path::new(path).exists();
     exists(updater).then(|| exists(note))
 }

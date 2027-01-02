@@ -141,6 +141,8 @@ categories = ["All", "Developer Tools", "Social", "Productivity", "Utilities", "
 
 clock_format = "%-I:%M %p"
 software_update = "Software Update…"
+update_detail = "Luma Terminal handles updates and rollback."
+update_check = "Check for Updates…"
 update_ready = "1 update"
 about_luma = "About This Luma"
 restart_computer = "Restart…"

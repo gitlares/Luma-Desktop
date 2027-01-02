@@ -60,7 +60,7 @@ fn order<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
         }
         if !matches!(
             id,
-            "org.luma.About" | "org.luma.Alert" | "org.luma.Terminal" | "org.luma.Calculator"
+            "org.luma.About" | "org.luma.Alert" | "org.luma.Calculator"
         ) && valid_id(id)
             && !list.iter().any(|p| p == id)
         {
@@ -72,7 +72,12 @@ fn order<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
 fn decode(text: &str) -> Vec<String> {
     let legacy = text.lines().next() != Some(HEADER);
     let defaults = PINS.iter().filter(move |_| legacy).map(|p| p.1);
-    let mut pins = order(defaults.chain(text.lines().take(MAX_ITEMS + 1)));
+    // Upgrade the old built-in pin without changing live Wayland identities.
+    let saved = text.lines().take(MAX_ITEMS + 1).map(|id| match id {
+        "org.gnome.Ptyxis" => "org.luma.Terminal",
+        _ => id,
+    });
+    let mut pins = order(defaults.chain(saved));
     if !pins.iter().any(|id| id == LAUNCHER) {
         pins.truncate(MAX_ITEMS - 1);
         pins.insert(0, LAUNCHER.into());
@@ -247,6 +252,18 @@ fn reorder(previous: &[String], id: &str, keep: bool, before: Option<&str>) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[::core::prelude::v1::test]
+    fn terminal_upgrade_keeps_position_and_deduplicates() {
+        let saved = format!("{HEADER}\nblender\norg.gnome.Ptyxis\n{LAUNCHER}\norg.luma.Terminal");
+        let pins = decode(&saved);
+        assert_eq!(pins, ["blender", "org.luma.Terminal", LAUNCHER]);
+        assert_eq!(decode(&encode(&pins)), pins);
+        assert_eq!(
+            order(["org.gnome.Ptyxis"].into_iter()),
+            ["org.gnome.Ptyxis"]
+        );
+    }
+
     #[::core::prelude::v1::test]
     fn legacy_migration_and_reload() {
         let mut pins = decode("blender\norg.luma.Terminal\nblender\ninvalid id\norg.luma.About");

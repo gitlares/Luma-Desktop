@@ -141,6 +141,8 @@ categories = ["Todas", "Desarrollo", "Social", "Productividad", "Utilidades", "M
 
 clock_format = "%H:%M"
 software_update = "Actualización de software…"
+update_detail = "Luma Terminal permite actualizar o volver a la versión anterior."
+update_check = "Buscar actualizaciones…"
 update_ready = "1 actualización"
 about_luma = "Acerca de Luma"
 restart_computer = "Reiniciar…"

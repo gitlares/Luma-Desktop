@@ -12,6 +12,7 @@ pub use appearance::{Colors, Theme};
 
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
+const UPDATE_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9a8.5 8.5 0 1 0 0 6 M20 4v5h-5 M12 16V8m-3 3 3-3 3 3"/></svg>"#;
 const BLUE: u32 = 0x0878ea;
 const MONITOR:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M7 14h10M9 21h6"/></svg>"#;
 const BAR:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 10h20M14 7h4"/></svg>"#;
@@ -122,6 +123,7 @@ pub(super) struct Settings {
     pending: Option<network::Choice>,
     busy: bool,
     password: String,
+    updates: Option<bool>,
     net_message: Option<&'static str>,
 }
 pub fn run(network: bool) {
@@ -198,6 +200,7 @@ pub fn run(network: bool) {
                         pending: None,
                         busy: false,
                         password: String::new(),
+                        updates: menubar::waiting(UPDATER, UPDATE_READY),
                         net_message: None,
                     };
                     // Only the elected owner may replace a stale section endpoint.
@@ -501,7 +504,7 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 8] {
+    fn categories() -> [&'static str; 9] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
@@ -511,11 +514,31 @@ impl Settings {
             &ui().displays,
             &ui().trackpad,
             &ui().mouse,
+            ui().software_update.trim_end_matches('…'),
         ]
+    }
+    fn update_page() -> usize {
+        Self::categories().len() - 1
+    }
+    fn update_view(&self) -> Div {
+        let t = ui();
+        self.group()
+            .py(px(14.))
+            .child(row().gap(px(10.)).child(strong().child("Luma Desktop"))
+                .when(self.updates == Some(true), |r| r.child(div().text_color(self.colors.accent).child(t.update_ready.as_str()))))
+            .child(div().mt(px(7.)).text_color(self.colors.muted).child(t.update_detail.as_str()))
+            .child(row().justify_end().mt(px(14.)).child(
+                div().id("check-updates").rounded(px(8.)).px(px(14.)).py(px(6.))
+                    .cursor_pointer().bg(self.colors.accent).text_color(white())
+                    .child(t.update_check.as_str())
+                    .on_click(|_, _, cx| {
+                        cx.background_executor().spawn(async { terminal::update() }).detach();
+                    })))
     }
     /// Pages about a device are only listed while there is one.
     fn present(&self, i: usize) -> bool {
         match i {
+            page if page == Self::update_page() => self.updates.is_some(),
             trackpad::PAGE => self.pointing.trackpad,
             mouse::PAGE => self.pointing.mouse,
             _ => true,
@@ -524,6 +547,7 @@ impl Settings {
     fn matches(&self, i: usize) -> bool {
         let q = self.query.to_lowercase();
         let terms: [&str; 3] = match i {
+            page if page == Self::update_page() => [&ui().update_check, &ui().update_ready, "Luma"],
             0 => [&ui().dock_size, &ui().reduce_motion, &ui().desktop_dock],
             1 => [&ui().clock, &ui().date, &ui().day],
             appearance::PAGE => [&ui().theme, &ui().glass_label, &ui().color],
@@ -573,6 +597,9 @@ impl Settings {
     fn show(&mut self, i: usize, cx: &mut Context<Self>) {
         self.cancel_join();
         self.page = i;
+        if i == Self::update_page() {
+            self.updates = menubar::waiting(UPDATER, UPDATE_READY);
+        }
         if i == wallpaper::PAGE {
             self.load_gallery(cx);
         }
@@ -806,6 +833,7 @@ impl Render for Settings {
         }
         for (i, glyph, color) in [
             (2, network::WIFI, 0x078dff),
+            (Self::update_page(), UPDATE_ICON, 0x858994),
             (appearance::PAGE, appearance::SYMBOL, 0x151515),
             (0, MONITOR, 0x171719),
             (displays::PAGE, displays::SYMBOL, 0x1e8bfa),
@@ -968,6 +996,7 @@ impl Render for Settings {
                 displays::PAGE => content = content.child(self.displays_view(cx)),
                 trackpad::PAGE => content = content.child(self.trackpad_view(cx)),
                 mouse::PAGE => content = content.child(self.mouse_view(cx)),
+                page if page == Self::update_page() => content = content.child(self.update_view()),
                 _ => content = content.child(self.network_view(cx)),
             }
         }

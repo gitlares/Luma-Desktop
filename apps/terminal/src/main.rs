@@ -43,23 +43,76 @@ struct View {
     drag: Option<usize>,
     focus: FocusHandle,
     labels: [&'static str; 3],
+    initial_title: String,
+}
+
+// Only the first tab may run a program. Never interpret a command string as shell code.
+fn launch(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+) -> Option<(String, Vec<std::ffi::OsString>)> {
+    let mut title = String::from("Terminal");
+    let Some(mut flag) = args.next() else {
+        return Some((title, Vec::new()));
+    };
+    if flag == "--title" {
+        title = args.next()?.into_string().ok()?;
+        flag = args.next()?;
+    }
+    if flag != "--" && flag != "-e" {
+        return None;
+    }
+    let argv: Vec<_> = args.collect();
+    if argv.first()?.is_empty() {
+        return None;
+    }
+    Some((title, argv))
+}
+
+#[test]
+fn launcher_keeps_argument_boundaries() {
+    let parse = |args: &[&str]| launch(args.iter().map(std::ffi::OsString::from));
+    assert!(parse(&[]).unwrap().1.is_empty());
+    let (title, args) = parse(&[
+        "--title",
+        "Software Update",
+        "--",
+        "/usr/bin/demo",
+        "a b",
+        "$HOME",
+    ])
+    .unwrap();
+    assert_eq!(title, "Software Update");
+    assert_eq!(args, ["/usr/bin/demo", "a b", "$HOME"]);
+    assert!(parse(&["--"]).is_none());
+    assert!(parse(&["--title", "Missing command"]).is_none());
+    assert!(parse(&["unexpected"]).is_none());
+    assert_eq!(parse(&["-e", "demo"]).unwrap().1, ["demo"]);
 }
 
 fn main() -> std::io::Result<()> {
-    let Some(owner) = luma_app::activate("org.luma.Terminal", &vec![])? else {
+    let request: luma_app::Request = std::env::args_os().skip(1).collect();
+    let (title, argv) = launch(request.iter().cloned()).unwrap_or_else(|| {
+        eprintln!("Usage: luma-terminal [--title NAME] [-- PROGRAM [ARG...]]");
+        std::process::exit(2)
+    });
+    let Some(owner) = luma_app::activate("org.luma.Terminal", &request)? else {
         return Ok(());
     };
     gpui_platform::application().run(move |cx| {
-        owner.listen(cx, |_, cx| open(cx));
-        open(cx);
+        owner.listen(cx, |args, cx| {
+            if let Some((title, argv)) = launch(args.into_iter()) {
+                open(title, argv, cx);
+            }
+        });
+        open(title, argv, cx);
         cx.activate(true);
     });
     Ok(())
 }
-fn open(cx: &mut gpui::App) {
+fn open(title: String, argv: luma_app::Request, cx: &mut gpui::App) {
     let (tx, rx) = tabs::channel();
     let default = Profile::load();
-    let Ok(tab) = Tab::open(1, default, geometry(WIDTH, HEIGHT), tx.clone()) else {
+    let Ok(tab) = Tab::open(1, default, geometry(WIDTH, HEIGHT), tx.clone(), argv) else {
         eprintln!("Luma Terminal: PTY unavailable");
         if cx.windows().is_empty() {
             cx.quit()
@@ -79,7 +132,7 @@ fn open(cx: &mut gpui::App) {
             ..Default::default()
         },
         move |w, cx| {
-            w.set_window_title("Terminal");
+            w.set_window_title(&title);
             cx.new(|cx| {
                 let focus = cx.focus_handle();
                 w.focus(&focus, cx);
@@ -109,6 +162,7 @@ fn open(cx: &mut gpui::App) {
                     drag: None,
                     focus,
                     labels: labels(&lang),
+                    initial_title: title,
                 }
             })
         },
@@ -199,7 +253,7 @@ impl View {
         if (cmd || linux) && !e.is_held {
             match name {
                 "t" => return self.new_tab(w, cx),
-                "n" => return cx.defer(open),
+                "n" => return cx.defer(|cx| open("Terminal".into(), vec![], cx)),
                 "," => {
                     self.overlay = Some(Overlay::Profiles);
                     cx.notify();
@@ -280,7 +334,11 @@ impl View {
         for (i, t) in self.tabs.iter().enumerate() {
             let title = t.session.term.get_title();
             let label = if title.is_empty() || title.eq_ignore_ascii_case("wezterm") {
-                "Terminal"
+                if t.id == 1 {
+                    &self.initial_title
+                } else {
+                    "Terminal"
+                }
             } else {
                 title
             };
