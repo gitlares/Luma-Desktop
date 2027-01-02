@@ -22,7 +22,7 @@
 </radialGradient>
 </defs>
 <path d="M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z" fill="url(#base)" />
-<path d="M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z" fill="url(#glow)" stroke="#ffffff" stroke-width=".9" stroke-opacity=".21"/>
+<path d="M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z" fill="url(#glow)"/>
 <g>
 <path d="M20 25Q29 22 35 28L53 46Q57 50 53 54L46 61L20 35Z" fill="url(#blue)" />
 <path d="M20 65L47 39L54 46Q58 50 53 55L34 73Q29 78 20 75Z" fill="url(#ice)" />

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Trazo
+Name[es]=Trazo
+Comment=Edit plain text and basic rich text documents
+Comment[es]=Edita texto plano y documentos con formato básico
+Exec=luma-trazo %f
+TryExec=luma-trazo
+Icon=org.luma.Trazo
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;application/rtf;text/rtf;

@@ -80,19 +80,38 @@ pub fn preview(n: i32) -> Div {
     shelf
 }
 
-// GPUI's svg() is a tinted mask. Share full-color images across surfaces and
-// magnification frames, with one lazy asset per native application.
-fn native_icon(code: char) -> Option<Arc<Image>> {
+// Rasterize near the actual output size. One large texture loses curved edges
+// when sampled at Dock sizes. Bound the cache even during magnification.
+const ICON_SIZES: [i32; 12] = [20, 24, 28, 33, 42, 48, 60, 66, 80, 96, 128, 192];
+struct Artwork {
+    svg: &'static [u8],
+    frames: [OnceLock<Arc<RenderImage>>; ICON_SIZES.len()],
+}
+impl Artwork {
+    fn frame(&self, pixels: f32, renderer: &SvgRenderer) -> Option<Arc<RenderImage>> {
+        let index = ICON_SIZES
+            .partition_point(|&side| side < pixels.round() as i32)
+            .min(ICON_SIZES.len() - 1);
+        let side = ICON_SIZES[index];
+        let slot = &self.frames[index];
+        if let Some(cached) = slot.get() {
+            return Some(cached.clone());
+        }
+        let parsed = renderer.parse_svg(self.svg).ok()?;
+        let frame = renderer
+            .render_parsed(&parsed, SvgSize::ExactSize(size(side.into(), side.into())))
+            .ok()?;
+        Some(slot.get_or_init(|| frame).clone())
+    }
+}
+fn native_icon(code: char) -> Option<&'static Artwork> {
     macro_rules! artwork {
         ($file:literal) => {{
-            static ICON: OnceLock<Arc<Image>> = OnceLock::new();
-            ICON.get_or_init(|| {
-                Arc::new(Image::from_bytes(
-                    ImageFormat::Svg,
-                    include_bytes!($file).to_vec(),
-                ))
-            })
-            .clone()
+            static ICON: Artwork = Artwork {
+                svg: include_bytes!($file),
+                frames: [const { OnceLock::new() }; ICON_SIZES.len()],
+            };
+            &ICON
         }};
     }
     Some(match code {
@@ -118,7 +137,13 @@ fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
         tile.rounded(px(n * 0.26)).shadow_sm()
     };
     if let Some(icon) = native_icon(code) {
-        return tile.child(img(icon).size_full().object_fit(ObjectFit::Contain));
+        return tile.child(
+            img(move |w: &mut Window, cx: &mut App| {
+                icon.frame(n * w.scale_factor(), &cx.svg_renderer()).map(Ok)
+            })
+            .size_full()
+            .object_fit(ObjectFit::Contain),
+        );
     }
     tile.bg(linear_gradient(
         155.,
@@ -760,20 +785,26 @@ fn native_icons_render_in_color_and_reuse_their_source() {
     let mut ids = std::collections::HashSet::new();
     for (code, _) in PINS {
         let icon = native_icon(code).unwrap();
-        assert!(Arc::ptr_eq(&icon, &native_icon(code).unwrap()));
-        assert!(ids.insert(icon.id()));
-        let rendered = icon.to_image_data(renderer.clone()).unwrap();
-        let pixels = rendered.as_bytes(0).unwrap();
-        assert_eq!(
-            pixels.len(),
-            192 * 192 * 4,
-            "unexpected texture size for {code}"
-        );
-        assert_eq!(pixels[3], 0, "opaque corner in {code}");
+        let svg = std::str::from_utf8(icon.svg).unwrap();
         assert!(
-            pixels.chunks_exact(4).any(|p| p[3] == 255 && p[0] != p[2]),
-            "{code}"
+            !svg.lines()
+                .any(|line| line.contains("url(#glow)") && line.contains("stroke="))
         );
+        for side in ICON_SIZES {
+            let rendered = icon.frame(side as f32, &renderer).unwrap();
+            assert!(Arc::ptr_eq(
+                &rendered,
+                &icon.frame(side as f32, &renderer).unwrap()
+            ));
+            assert!(ids.insert(rendered.id));
+            let pixels = rendered.as_bytes(0).unwrap();
+            assert_eq!(pixels.len(), (side * side * 4) as usize);
+            assert_eq!(pixels[3], 0, "opaque corner in {code}");
+            assert!(
+                pixels.chunks_exact(4).any(|p| p[3] == 255 && p[0] != p[2]),
+                "{code}"
+            );
+        }
     }
     assert!(native_icon('A').is_none());
 }
