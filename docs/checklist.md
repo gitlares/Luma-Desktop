@@ -55,7 +55,7 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 ## Settings and session safety
 
 - [ ] L21 · Use one Settings process, window and Dock entry across concurrent section requests.
-- [ ] L22 · Move signed updates, progress, errors and rollback into Settings. Keep privileged operations outside the UI.
+- [x] L22 · Manage signed updates, activity states, errors and rollback in [Settings](../packaging/deb/updates.md). Keep privileged operations outside the UI.
 - [ ] L23 · Show the current account in Settings. Allow editing the display name without changing the login, UID or home folder. Validate account creation, authorization and login recovery in a disposable installation.
 - [ ] L26 · Verify window movement, popups, focus and Dock pinning with GTK, Qt, Electron, browsers and Blender.
 
@@ -68,7 +68,7 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 - [ ] L32 · Implement interruptible minimize and restore effects with correct Dock targets across displays.
 - [ ] L33 · Validate [Trazo](../apps/trazo/README.md), the standalone Rust editor using luma-ui and GPDoc, on Magnolia. Check document fidelity, keyboard behavior, recovery and resource use.
 - [ ] L34 · Ship one checksummed **Stable** ISO with two clear choices, **Try Luma** and **Install Luma**.
-  - [ ] Match the [Ubuntu Desktop 26.04 LTS installer](https://documentation.ubuntu.com/desktop/en/latest/tutorial/install-ubuntu-desktop/) capabilities on supported hardware. Record each feature as verified, pending or unavailable with its reason. Compare Calamares with the Ubuntu installer backend before committing to a long-term installer.
+  - [ ] Match the [Ubuntu Desktop 26.04 LTS installer](https://documentation.ubuntu.com/desktop/en/latest/tutorial/install-ubuntu-desktop/) capabilities on supported hardware. Record each feature as verified, pending or unavailable with its reason. Start with the existing Calamares integration. Review calamares-settings-ubuntu-common against the [Kubuntu](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04-desktop-amd64.manifest) and [Lubuntu](https://cdimage.ubuntu.com/lubuntu/releases/26.04/release/lubuntu-26.04-desktop-amd64.manifest) image manifests and review licenses before reuse. If gaps remain, compare [Ubuntu Desktop Provision](https://github.com/canonical/ubuntu-desktop-provision) and Subiquity for those requirements, particularly TPM-backed encryption and automated installation. Confirm offline setup and boot without installer services in the installed session.
   - [ ] Include accessibility from the first screen, keyboard detection and testing, optional Wi-Fi/Ethernet, offline setup, interactive and automated installation, default and extended app sets, optional media codecs and installation updates.
   - [ ] Match storage options for the target Ubuntu LTS release. Cover whole-disk installation, resizing and installation alongside another OS, multiple disks, mount points, swap and supported advanced layouts. Validate LVM and ZFS availability against the actual Ubuntu image. Detect BitLocker and Intel RST constraints without modifying protected volumes.
   - [ ] Offer hardware-backed encryption only on qualified hardware after validating TPM, Secure Boot, recovery keys and updates against the [Ubuntu LTS requirements](https://documentation.ubuntu.com/release-notes/26.04/summary-for-lts-users/). Keep passphrase encryption available independently.

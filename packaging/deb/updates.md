@@ -24,3 +24,9 @@ Run the integration test in a disposable Linux container, never on a workstation
 ```sh
 docker run --rm --network none -v "$PWD:/src:ro" -w /src luma-image bash packaging/test-native-update.sh
 ```
+
+## Interface verification
+
+[English](../../docs/screenshots/0b798ed/native.png) · [Spanish](../../docs/screenshots/0b798ed/native-es.png)
+
+The packaged Settings client ran in a private 1280 × 800 Wayland session on Magnolia. A fixture returned the release notes and three example versions, and recorded the commands issued by Settings. The signed APT installation and offline restore tests ran separately in disposable containers.
