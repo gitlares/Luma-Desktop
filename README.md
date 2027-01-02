@@ -8,6 +8,8 @@
 
 Linux has sophisticated, capable desktops. Some of their workflows feel unfamiliar to those of us who spend our days on macOS. We started Luma to see how much of that everyday experience we can bring to Linux while preserving the behavior of Linux applications and UNIX tools.
 
+Luma is also for Macs that Apple no longer supports. Many of them still work well. We want to give them a second life on Linux, with a desktop where their owners feel at home.
+
 ![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
 
 *Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
@@ -17,6 +19,12 @@ Linux has sophisticated, capable desktops. Some of their workflows feel unfamili
 We use [Apple’s Human Interface Guidelines for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/) to guide the implementation of menus, typography, window controls, shortcuts and accessible interaction. The details matter. Closing a window should be different from quitting an app. In a terminal, Command+C should copy and Control+C should still reach the foreground program.
 
 Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Mission Control and App Exposé interactions, hot corners, an application grid, keyboard search, full-screen spaces and gestures. We want to make these workflows feel familiar while keeping idle CPU and memory use low.
+
+### A second life for older Macs
+
+Our first real case is a 13-inch MacBook Pro from 2015 (`MacBookPro12,1`). Luma has started on it from a USB drive. That first trial also exposed problems with the keyboard layout and an external monitor, described in the [development log](docs/development-log.md#january-1-2027--terminal-icon-and-two-findings-from-a-macbook).
+
+This is a goal, not a compatibility promise. We do not list any Mac as supported yet, and there is no installer for everyday use. The [roadmap](docs/roadmap.md#older-macs) lists what we need to check first.
 
 ## What works today
 
