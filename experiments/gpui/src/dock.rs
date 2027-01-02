@@ -117,12 +117,32 @@ fn native_icon(code: char) -> Option<&'static Artwork> {
     Some(match code {
         'F' => artwork!("../../../assets/brand/finder.svg"),
         'L' => artwork!("../../../assets/brand/applications.svg"),
+        'E' => artwork!("../../../assets/brand/concepts/text-editor.svg"),
         'N' => artwork!("../../../assets/brand/notes.svg"),
         'T' => artwork!("../../../assets/brand/terminal.svg"),
         'C' => artwork!("../../../apps/calculator/org.luma.Calculator.svg"),
         'S' => artwork!("../../../assets/brand/settings.svg"),
         _ => return None,
     })
+}
+
+// Trazo is installed through XDG, independently of the default Dock pins.
+pub(super) fn catalog_icon(id: &str) -> Option<char> {
+    match id {
+        "org.luma.Trazo" => Some('E'),
+        "org.luma.Terminal" => Some('T'),
+        CALCULATOR_ID => Some('C'),
+        _ => None,
+    }
+}
+
+fn dock_face(item: &running::Item, side: f32) -> Div {
+    if let Some(code) = catalog_icon(&item.id) {
+        return app_tile(code, side, true);
+    }
+    item.entry
+        .as_ref()
+        .map_or_else(|| app_tile(item.code, side, true), |e| e.face(side))
 }
 
 fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
@@ -532,10 +552,7 @@ impl Render for Dock {
             } else {
                 (along, cross)
             };
-            let face = item
-                .entry
-                .as_ref()
-                .map_or_else(|| app_tile(code, size, true), |e| e.face(size));
+            let face = dock_face(item, size);
             if drag.is_none_or(|d| d.source != i) {
                 stage = stage.child(face.absolute().left(px(x + dx)).top(px(y + dy)));
             }
@@ -665,10 +682,7 @@ impl Render for Dock {
                 };
             let left = (f32::from(drag.at.x) - side / 2.).clamp(0., w as f32 - side);
             let top = (f32::from(drag.at.y) - side / 2.).clamp(0., h as f32 - side);
-            let face = item
-                .entry
-                .as_ref()
-                .map_or_else(|| app_tile(item.code, side, true), |e| e.face(side));
+            let face = dock_face(item, side);
             stage = stage.child(
                 face.absolute()
                     .left(px(left))
@@ -783,7 +797,9 @@ impl Render for Dock {
 fn native_icons_render_in_color_and_reuse_their_source() {
     let renderer = SvgRenderer::new(Arc::new(()));
     let mut ids = std::collections::HashSet::new();
-    for (code, _) in PINS {
+    let trazo = catalog_icon("org.luma.Trazo").unwrap();
+    assert_eq!(catalog_icon("org.example.Trazo"), None);
+    for code in PINS.map(|(code, _)| code).into_iter().chain([trazo]) {
         let icon = native_icon(code).unwrap();
         let svg = std::str::from_utf8(icon.svg).unwrap();
         assert!(
@@ -800,6 +816,12 @@ fn native_icons_render_in_color_and_reuse_their_source() {
             let pixels = rendered.as_bytes(0).unwrap();
             assert_eq!(pixels.len(), (side * side * 4) as usize);
             assert_eq!(pixels[3], 0, "opaque corner in {code}");
+            if code == trazo {
+                assert!(
+                    pixels.chunks_exact(4).any(|p| (1..255).contains(&p[3])),
+                    "missing edge antialiasing at {side}px"
+                );
+            }
             assert!(
                 pixels.chunks_exact(4).any(|p| p[3] == 255 && p[0] != p[2]),
                 "{code}"
