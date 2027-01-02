@@ -215,3 +215,11 @@ Magnolia, virtual session, 1920×1080 at scale 1, demo files.
 - `cde42a7/desktop-menu.png`: desktop icons and their menu.
 
 The Applications panel is not archived because it shows third party icons.
+
+## 074244d · Files toolbar and Quick Look
+
+Magnolia, virtual session, 1920×1080 at scale 1, demo files.
+
+- `074244d/icons-before.png`: toolbar and status bar before this change.
+- `074244d/icons.png`: grouped toolbar buttons, status bar hidden.
+- `074244d/quick-look.png`: the preview without dimming, with Close and Open.
