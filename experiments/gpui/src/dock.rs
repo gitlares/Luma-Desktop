@@ -15,6 +15,8 @@ pub fn label(code: char) -> &'static str {
         'C' => &ui().calculator,
         'T' => &ui().terminal,
         'S' => &ui().settings,
+        'd' => &ui().files.downloads,
+        'b' => &ui().files.trash,
         _ => "App",
     }
 }
@@ -117,6 +119,8 @@ fn native_icon(code: char) -> Option<&'static Artwork> {
     Some(match code {
         'F' => artwork!("../../../assets/brand/finder.svg"),
         'L' => artwork!("../../../assets/brand/applications.svg"),
+        'd' => artwork!("../../../assets/brand/downloads.svg"),
+        'b' => artwork!("../../../assets/brand/trash.svg"),
         'E' => artwork!("../../../assets/brand/concepts/text-editor.svg"),
         'N' => artwork!("../../../assets/brand/notes.svg"),
         'T' => artwork!("../../../assets/brand/terminal.svg"),
@@ -192,7 +196,7 @@ pub struct Dock {
     launch: Option<(usize, Instant)>,
     levels: [f32; COUNT],
     last: Instant,
-    layout: (settings::Edge, bool, i32, usize, Option<usize>),
+    layout: (settings::Edge, bool, i32, usize, Splits),
     context: Option<usize>,
     slide: f32,
     step: f32,
@@ -255,7 +259,7 @@ impl Dock {
             (Right, true) => ("luma-dock-right-auto", Anchor::RIGHT),
         }
     }
-    fn layout(desk: &Desk, cx: &App) -> (settings::Edge, bool, i32, usize, Option<usize>) {
+    fn layout(desk: &Desk, cx: &App) -> (settings::Edge, bool, i32, usize, Splits) {
         let p = &desk.prefs;
         let extent = cx
             .primary_display()
@@ -280,17 +284,19 @@ impl Dock {
             p.autohide,
             (p.pixels() as i32).min(available / count as i32 - SLOT_GAP),
             count,
-            // Pinned items come first, so this is where the others start.
-            desk.running
-                .items
-                .iter()
-                .take(count)
-                .position(|i| !i.pinned)
-                .filter(|&i| i > 0),
+            // Pinned items come first, then the others, then the fixed end.
+            [false, true].map(|end| {
+                desk.running
+                    .items
+                    .iter()
+                    .take(count)
+                    .position(|i| i.fixed() == end && (end || !i.pinned))
+                    .filter(|&i| i > 0)
+            }),
         )
     }
-    fn dimensions(edge: settings::Edge, n: i32, count: usize, split: Option<usize>) -> (i32, i32) {
-        let long = span(n, count) + split.map_or(0, |_| SEPARATOR);
+    fn dimensions(edge: settings::Edge, n: i32, count: usize, splits: Splits) -> (i32, i32) {
+        let long = span(n, count) + SEPARATOR * splits.iter().flatten().count() as i32;
         if edge == settings::Edge::Bottom {
             (long, height(n))
         } else {
@@ -299,9 +305,9 @@ impl Dock {
     }
     pub fn open(desk: Entity<Desk>, cx: &mut App) {
         let p = &desk.read(cx).prefs;
-        let (_, _, n, count, split) = Self::layout(desk.read(cx), cx);
+        let (_, _, n, count, splits) = Self::layout(desk.read(cx), cx);
         let (name, anchor) = Self::anchor(p.edge, p.autohide);
-        let (w, h) = Self::dimensions(p.edge, n, count, split);
+        let (w, h) = Self::dimensions(p.edge, n, count, splits);
         let mut options = layer(name, anchor, w as f32, h as f32);
         // A layer without keyboard focus is always inactive to GPUI. Pace its
         // brief animations with the display, retaining thermal and power limits.
@@ -405,6 +411,14 @@ impl Dock {
     }
 }
 
+/// Where the groups after the first one start.
+type Splits = [Option<usize>; 2];
+
+/// The room the lines before an item take.
+fn separators(splits: Splits, i: usize) -> i32 {
+    SEPARATOR * splits.iter().flatten().filter(|&&s| i >= s).count() as i32
+}
+
 fn shelf_colors(dark: bool, glass: bool, tint: u8) -> (u32, u32) {
     let tint = u32::from(tint.min(100));
     match (dark, glass) {
@@ -420,7 +434,7 @@ impl Render for Dock {
         use settings::Edge;
         let desk = self.desk.read(cx);
         let layout = Self::layout(desk, cx);
-        let (edge, auto, pixels, count, split) = layout;
+        let (edge, auto, pixels, count, splits) = layout;
         let n = pixels as f32;
         if self.layout != layout {
             let entity = self.desk.clone();
@@ -465,7 +479,7 @@ impl Render for Dock {
         if self.slide == 0. {
             return base();
         }
-        let (w, h) = Self::dimensions(edge, n as i32, count, split);
+        let (w, h) = Self::dimensions(edge, n as i32, count, splits);
         let (x, y, sw, sh) = shelf(Self::anchor(edge, auto).0, w, h).unwrap();
         let depth = thickness(pixels) as f32;
         let step = pitch(pixels) as f32;
@@ -552,7 +566,7 @@ impl Render for Dock {
         // this frame's exact click regions, not the previous mouse event.
         let mouse = window.mouse_position();
         let mut hovered = None;
-        let (mut previous, mut divider) = (0., None);
+        let (mut previous, mut dividers) = (0., Vec::with_capacity(2));
         for i in 0..count {
             let item = &desk.running.items[i];
             let code = item.code;
@@ -567,10 +581,10 @@ impl Render for Dock {
                 *shift += (goal - *shift) * self.step;
                 window.request_animation_frame()
             }
-            let gap = split.filter(|&s| i >= s).map_or(0., |_| SEPARATOR as f32);
+            let gap = separators(splits, i) as f32;
             let center = first + i as f32 * step + gap + displacement + extra[i] * 0.5 + *shift;
-            if split == Some(i) {
-                divider = Some((previous + center) * 0.5);
+            if splits.contains(&Some(i)) {
+                dividers.push((previous + center) * 0.5);
             }
             previous = center;
             displacement += extra[i];
@@ -657,13 +671,13 @@ impl Render for Dock {
                         let axis = f32::from(if vertical { pos.y } else { pos.x });
                         let pointer = (gain > 0. && !reduced).then(|| {
                             let mut at = axis - PAD as f32 - first;
-                            // Past the line, positions sit a little further along.
-                            if let Some(s) = split
-                                && at > (s as f32 - 0.5) * step
-                            {
-                                at -= SEPARATOR as f32;
-                            }
-                            focus(at, step, gain, count)
+                            // Past a line, positions sit a little further along.
+                                for s in splits.into_iter().flatten() {
+                                    if at > (s as f32 - 0.5) * step {
+                                        at -= SEPARATOR as f32;
+                                    }
+                                }
+                                focus(at, step, gain, count)
                         });
                         if w.is_window_hovered() && (s.pointer != pointer || s.hover != Some(i)) {
                             s.pointer = pointer;
@@ -687,7 +701,7 @@ impl Render for Dock {
                         if !active && bounce {
                             s.launch = Some((i, Instant::now()))
                         }
-                        if code == 'A' {
+                        if matches!(code, 'A' | 'd' | 'b') {
                             s.desk.update(cx, |d, cx| {
                                 if let Some(item) = d.running.items.get(i) {
                                     item.select(cx);
@@ -709,7 +723,7 @@ impl Render for Dock {
                     })),
             );
         }
-        if let Some(at) = divider {
+        for at in dividers {
             let line = div()
                 .absolute()
                 .bg(rgba(if dark { 0xffffff45 } else { 0x00000035 }));
@@ -775,7 +789,7 @@ impl Render for Dock {
             if let Some(item) = desk.running.items.get(i).filter(|item| item.can_pin()) {
                 let pin = (!item.pinned).then_some(COUNT);
                 let id = item.id.clone();
-                let gap = split.filter(|&s| i >= s).map_or(0, |_| SEPARATOR);
+                let gap = separators(splits, i);
                 let along = PAD as f32 + first + i as f32 * step + gap as f32;
                 let (mx, my) = match edge {
                     Edge::Bottom => ((along - 88.).clamp(0., w as f32 - 176.), 20.),
@@ -861,7 +875,11 @@ fn native_icons_render_in_color_and_reuse_their_source() {
     let mut ids = std::collections::HashSet::new();
     let trazo = catalog_icon("org.luma.Trazo").unwrap();
     assert_eq!(catalog_icon("org.example.Trazo"), None);
-    for code in PINS.map(|(code, _)| code).into_iter().chain([trazo]) {
+    for code in PINS
+        .map(|(code, _)| code)
+        .into_iter()
+        .chain([trazo, 'd', 'b'])
+    {
         let icon = native_icon(code).unwrap();
         let svg = std::str::from_utf8(icon.svg).unwrap();
         assert!(

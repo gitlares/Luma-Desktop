@@ -538,6 +538,11 @@ impl Trash {
         Self { home, uid, volumes }
     }
 
+    /// The Trash of the home volume.
+    pub fn folder(&self) -> &Path {
+        &self.home
+    }
+
     fn device(path: &Path) -> Option<u64> {
         path.ancestors()
             .find_map(|p| p.symlink_metadata().ok().map(|m| m.dev()))

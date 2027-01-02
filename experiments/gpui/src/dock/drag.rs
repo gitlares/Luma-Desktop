@@ -45,9 +45,9 @@ impl Drag {
     pub fn update(
         &mut self,
         at: Point<Pixels>,
-        layout: (settings::Edge, bool, i32, usize, Option<usize>),
+        layout: (settings::Edge, bool, i32, usize, Splits),
     ) {
-        let (edge, auto, n, count, split) = layout;
+        let (edge, auto, n, count, splits) = layout;
         let x = f32::from(at.x);
         let y = f32::from(at.y);
         if !self.moving && (x - f32::from(self.start.x)).hypot(y - f32::from(self.start.y)) < 5. {
@@ -55,7 +55,7 @@ impl Drag {
         }
         self.moving = true;
         self.at = at;
-        let (w, h) = Dock::dimensions(edge, n, count, split);
+        let (w, h) = Dock::dimensions(edge, n, count, splits);
         let (l, t, sw, sh) = shelf(Dock::anchor(edge, auto).0, w, h).unwrap();
         let away = distance(
             [x, y],
@@ -73,7 +73,8 @@ impl Drag {
                     y - t as f32
                 },
                 pitch(n) as f32,
-                count,
+                // Nothing moves past the fixed end of the Dock.
+                splits[1].unwrap_or(count),
             )
         };
     }

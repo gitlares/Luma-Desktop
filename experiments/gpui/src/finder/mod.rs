@@ -2,7 +2,7 @@
 //! and drags share one path. Directory and file I/O stays off the UI thread.
 pub mod desktop;
 mod extra;
-mod files;
+pub(crate) mod files;
 mod ops;
 mod options;
 mod sheets;
@@ -534,6 +534,8 @@ fn dispatch(args: luma_app::Request, cx: &mut App) {
     for path in args {
         let place = if path == "--new" {
             start_place(&home)
+        } else if files::trash_for(&home).folder().as_os_str() == path.as_os_str() {
+            Place::Trash
         } else {
             Place::Folder(path.into())
         };

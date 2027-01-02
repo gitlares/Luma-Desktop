@@ -49,4 +49,7 @@ check(len(entries) == 1, "dragging a tile to the desktop leaves its shortcut")
 # The Notes tile onto the Dock keeps it there.
 applications(); drag((728, 395), (1030, 1040)); time.sleep(3); screen("dock-pinned")
 check("org.luma.Notes" in open(config).read(), "dragging a tile to the Dock keeps it")
+# Downloads and the Trash sit at the end of the Dock and open in Files.
+# The capture shows the window they open.
+click(1137, 1040); time.sleep(4); screen("dock-trash")
 print("Desktop probe finished")

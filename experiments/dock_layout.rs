@@ -18,9 +18,10 @@ pub const fn thickness(icon: i32) -> i32 {
 }
 
 pub const GUTTER: i32 = 5;
-/// Room for the line between kept applications and the ones only running.
-/// Smaller than any pitch, so the item count can still be read from a length.
-pub const SEPARATOR: i32 = 13;
+/// Room for a line between groups: kept applications, the ones only running,
+/// then folders and the Trash. Two stay under the smallest pitch, so the item
+/// count can still be read from a length.
+pub const SEPARATOR: i32 = 10;
 pub const RADIUS: f32 = 15.;
 pub const PINS: [(char, &str); 6] = [
     ('F', "org.luma.Finder"),
@@ -60,7 +61,7 @@ pub fn shelf(name: &str, w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
     }
     let count = (long - 2 * (PAD + END_INSET)) / pitch(icon);
     if !(1..=MAX_ITEMS as i32).contains(&count)
-        || ![0, SEPARATOR].contains(&(long - span(icon, count as usize)))
+        || ![0, SEPARATOR, 2 * SEPARATOR].contains(&(long - span(icon, count as usize)))
         || height(icon) + extra != deep
     {
         return None;
