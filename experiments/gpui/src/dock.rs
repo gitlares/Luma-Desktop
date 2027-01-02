@@ -192,7 +192,7 @@ pub struct Dock {
     launch: Option<(usize, Instant)>,
     levels: [f32; COUNT],
     last: Instant,
-    layout: (settings::Edge, bool, i32, usize),
+    layout: (settings::Edge, bool, i32, usize, Option<usize>),
     context: Option<usize>,
     slide: f32,
     step: f32,
@@ -255,7 +255,7 @@ impl Dock {
             (Right, true) => ("luma-dock-right-auto", Anchor::RIGHT),
         }
     }
-    fn layout(desk: &Desk, cx: &App) -> (settings::Edge, bool, i32, usize) {
+    fn layout(desk: &Desk, cx: &App) -> (settings::Edge, bool, i32, usize, Option<usize>) {
         let p = &desk.prefs;
         let extent = cx
             .primary_display()
@@ -268,7 +268,8 @@ impl Dock {
                 }) as i32
             })
             .unwrap_or(800);
-        let available = extent.max(dock_layout::width(MIN_SIZE)) - 2 * (PAD + END_INSET);
+        let available =
+            extent.max(dock_layout::width(MIN_SIZE)) - 2 * (PAD + END_INSET) - SEPARATOR;
         let count = desk
             .running
             .items
@@ -279,20 +280,28 @@ impl Dock {
             p.autohide,
             (p.pixels() as i32).min(available / count as i32 - SLOT_GAP),
             count,
+            // Pinned items come first, so this is where the others start.
+            desk.running
+                .items
+                .iter()
+                .take(count)
+                .position(|i| !i.pinned)
+                .filter(|&i| i > 0),
         )
     }
-    fn dimensions(edge: settings::Edge, n: i32, count: usize) -> (i32, i32) {
+    fn dimensions(edge: settings::Edge, n: i32, count: usize, split: Option<usize>) -> (i32, i32) {
+        let long = span(n, count) + split.map_or(0, |_| SEPARATOR);
         if edge == settings::Edge::Bottom {
-            (span(n, count), height(n))
+            (long, height(n))
         } else {
-            (height(n) + SIDE_LABEL, span(n, count))
+            (height(n) + SIDE_LABEL, long)
         }
     }
     pub fn open(desk: Entity<Desk>, cx: &mut App) {
         let p = &desk.read(cx).prefs;
-        let (_, _, n, count) = Self::layout(desk.read(cx), cx);
+        let (_, _, n, count, split) = Self::layout(desk.read(cx), cx);
         let (name, anchor) = Self::anchor(p.edge, p.autohide);
-        let (w, h) = Self::dimensions(p.edge, n, count);
+        let (w, h) = Self::dimensions(p.edge, n, count, split);
         let mut options = layer(name, anchor, w as f32, h as f32);
         // A layer without keyboard focus is always inactive to GPUI. Pace its
         // brief animations with the display, retaining thermal and power limits.
@@ -411,7 +420,7 @@ impl Render for Dock {
         use settings::Edge;
         let desk = self.desk.read(cx);
         let layout = Self::layout(desk, cx);
-        let (edge, auto, pixels, count) = layout;
+        let (edge, auto, pixels, count, split) = layout;
         let n = pixels as f32;
         if self.layout != layout {
             let entity = self.desk.clone();
@@ -456,7 +465,7 @@ impl Render for Dock {
         if self.slide == 0. {
             return base();
         }
-        let (w, h) = Self::dimensions(edge, n as i32, count);
+        let (w, h) = Self::dimensions(edge, n as i32, count, split);
         let (x, y, sw, sh) = shelf(Self::anchor(edge, auto).0, w, h).unwrap();
         let depth = thickness(pixels) as f32;
         let step = pitch(pixels) as f32;
@@ -500,13 +509,34 @@ impl Render for Dock {
                 linear_color_stop(rgba(top), 0.),
                 linear_color_stop(rgba(bottom), 1.),
             ))
+            // A Mac's Dock has no drawn outline. It is a faint rim that catches
+            // light along the top, over a wide soft shadow.
             .border_1()
-            .border_color(rgba(if dark { 0xffffff4c } else { 0xffffffba }))
+            .border_color(rgba(if dark { 0xffffff0a } else { 0xffffff18 }))
             .shadow(vec![
-                BoxShadow::new(px(0.), px(2.), rgba(0x10132936).into())
-                    .blur_radius(px(7.))
-                    .spread_radius(px(-1.)),
-            ]);
+                BoxShadow::new(px(0.), px(4.), rgba(0x0508182e).into()).blur_radius(px(14.)),
+                BoxShadow::new(px(0.), px(1.), rgba(0x05081824).into()).blur_radius(px(3.)),
+            ])
+            .child(
+                // The sheen fades towards the corners.
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(RADIUS))
+                    .right(px(RADIUS))
+                    .h(px(1.))
+                    .flex()
+                    .child(div().flex_1().h_full().bg(linear_gradient(
+                        90.,
+                        linear_color_stop(rgba(0xffffff00), 0.),
+                        linear_color_stop(rgba(if dark { 0xffffff66 } else { 0xffffffd0 }), 1.),
+                    )))
+                    .child(div().flex_1().h_full().bg(linear_gradient(
+                        90.,
+                        linear_color_stop(rgba(if dark { 0xffffff66 } else { 0xffffffd0 }), 0.),
+                        linear_color_stop(rgba(0xffffff00), 1.),
+                    ))),
+            );
         let mut stage = base().relative().child(tile).child(self.capture(cx));
         // The first rectangle describes the shelf. Raised icons add their own
         // hit targets without blocking the transparent space between them.
@@ -522,6 +552,7 @@ impl Render for Dock {
         // this frame's exact click regions, not the previous mouse event.
         let mouse = window.mouse_position();
         let mut hovered = None;
+        let (mut previous, mut divider) = (0., None);
         for i in 0..count {
             let item = &desk.running.items[i];
             let code = item.code;
@@ -536,7 +567,12 @@ impl Render for Dock {
                 *shift += (goal - *shift) * self.step;
                 window.request_animation_frame()
             }
-            let center = first + i as f32 * step + displacement + extra[i] * 0.5 + *shift;
+            let gap = split.filter(|&s| i >= s).map_or(0., |_| SEPARATOR as f32);
+            let center = first + i as f32 * step + gap + displacement + extra[i] * 0.5 + *shift;
+            if split == Some(i) {
+                divider = Some((previous + center) * 0.5);
+            }
+            previous = center;
             displacement += extra[i];
             let slot = step + extra[i];
             let size = face_size(n + extra[i]);
@@ -619,8 +655,16 @@ impl Render for Dock {
                         }
                         let pos = w.mouse_position();
                         let axis = f32::from(if vertical { pos.y } else { pos.x });
-                        let pointer = (gain > 0. && !reduced)
-                            .then(|| focus(axis - PAD as f32 - first, step, gain, count));
+                        let pointer = (gain > 0. && !reduced).then(|| {
+                            let mut at = axis - PAD as f32 - first;
+                            // Past the line, positions sit a little further along.
+                            if let Some(s) = split
+                                && at > (s as f32 - 0.5) * step
+                            {
+                                at -= SEPARATOR as f32;
+                            }
+                            focus(at, step, gain, count)
+                        });
                         if w.is_window_hovered() && (s.pointer != pointer || s.hover != Some(i)) {
                             s.pointer = pointer;
                             s.hover = Some(i);
@@ -664,6 +708,23 @@ impl Render for Dock {
                         cx.notify()
                     })),
             );
+        }
+        if let Some(at) = divider {
+            let line = div()
+                .absolute()
+                .bg(rgba(if dark { 0xffffff45 } else { 0x00000035 }));
+            let (long, short) = (depth * 0.68, depth * 0.16);
+            stage = stage.child(if vertical {
+                line.left(px(x + short))
+                    .top(px(y + at))
+                    .w(px(long))
+                    .h(px(1.))
+            } else {
+                line.left(px(x + at))
+                    .top(px(y + short))
+                    .w(px(1.))
+                    .h(px(long))
+            });
         }
         if let Some(drag) = self.drag.as_ref().filter(|d| d.moving) {
             let item = &desk.running.items[drag.source];
@@ -714,7 +775,8 @@ impl Render for Dock {
             if let Some(item) = desk.running.items.get(i).filter(|item| item.can_pin()) {
                 let pin = (!item.pinned).then_some(COUNT);
                 let id = item.id.clone();
-                let along = PAD as f32 + first + i as f32 * step;
+                let gap = split.filter(|&s| i >= s).map_or(0, |_| SEPARATOR);
+                let along = PAD as f32 + first + i as f32 * step + gap as f32;
                 let (mx, my) = match edge {
                     Edge::Bottom => ((along - 88.).clamp(0., w as f32 - 176.), 20.),
                     Edge::Left => (n + 34., along - 20.),

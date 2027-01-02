@@ -1,8 +1,8 @@
 //! Finder's window: sidebar, toolbar, the three views and its overlays.
 use super::*;
 
-const FOLDER: &[u8] = include_bytes!("../../../../assets/brand/folder-symbolic.svg");
-const FILE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="1.6" fill="none" stroke-linejoin="round"><path d="M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8m-8 4h6"/></svg>"#;
+pub(super) const FOLDER: &[u8] = include_bytes!("../../../../assets/brand/folder-symbolic.svg");
+pub(super) const FILE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="1.6" fill="none" stroke-linejoin="round"><path d="M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8m-8 4h6"/></svg>"#;
 const HOUSE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M1 9 10 1l9 8m-16-2v11h5v-6h4v6h5V7" fill="none" stroke="black" stroke-width="1.6" stroke-linejoin="round"/></svg>"#;
 const GRID:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9" rx="3"/><rect x="13" y="2" width="9" height="9" rx="3"/><rect x="2" y="13" width="9" height="9" rx="3"/><rect x="13" y="13" width="9" height="9" rx="3"/></svg>"#;
 const BIN:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/></svg>"#;
@@ -29,7 +29,7 @@ impl Render for Ghost {
     }
 }
 
-fn glyph(data: &'static [u8], size: f32, color: impl Into<Hsla>) -> Svg {
+pub(super) fn glyph(data: &'static [u8], size: f32, color: impl Into<Hsla>) -> Svg {
     svg()
         .data(data)
         .size(px(size))
@@ -132,6 +132,7 @@ impl Finder {
             ui().files.items.replace("{n}", &paths.len().to_string())
         };
         let movable = item.app.is_none() && item.trashed.is_none();
+        let app = item.app;
         base.on_mouse_down(
             MouseButton::Left,
             cx.listener(move |s, e: &MouseDownEvent, w, cx| {
@@ -206,6 +207,12 @@ impl Finder {
                 cx.notify();
             }),
         )
+        .when_some(app, |d, app| {
+            d.on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |s, _, _, _| s.held_app = Some(app)),
+            )
+        })
         .when(movable, |d| {
             d.on_drag(Dragged(paths), move |_, _, _, cx| {
                 let label = label.clone();
@@ -1557,6 +1564,18 @@ impl Render for Finder {
             .text_size(px(13.))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|s, _, _, _| {
+                    if let Some(app) = s.held_app.take().and_then(|i| s.apps.get(i)) {
+                        drop_outside(&app.id, &app.file);
+                    }
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|s, _, _, _| s.held_app = None),
+            )
             .flex()
             .rounded(px(17.))
             .overflow_hidden()

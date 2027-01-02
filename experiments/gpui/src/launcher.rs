@@ -8,6 +8,18 @@ const COLUMNS: usize = 7;
 const NATIVE: [(char, &str, usize); 3] =
     [('F', "finder", 4), ('N', "show", 3), ('S', "settings", 4)];
 
+/// The desktop entry of a Luma application, empty when it is not installed.
+fn installed(id: &str) -> std::path::PathBuf {
+    let shared = std::env::var_os("XDG_DATA_DIRS")
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let home = std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/share"));
+    home.into_iter()
+        .chain(std::env::split_paths(&shared))
+        .map(|dir| dir.join("applications").join(format!("{id}.desktop")))
+        .find(|file| file.exists())
+        .unwrap_or_default()
+}
+
 struct Browser {
     focus: FocusHandle,
     prefs: settings::Preferences,
@@ -24,6 +36,8 @@ struct Browser {
     last: Instant,
     busy: bool,
     failed: bool,
+    /// The tile under a held button.
+    held: Option<usize>,
 }
 
 pub fn run(expanded: bool) {
@@ -98,6 +112,7 @@ pub fn run(expanded: bool) {
                         last: Instant::now(),
                         busy: false,
                         failed: false,
+                        held: None,
                     };
                     browser.filter();
                     cx.spawn(async move |view, cx| {
@@ -294,6 +309,10 @@ impl Browser {
                             })
                             .child(self.item(id).0.to_owned()),
                     )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |s, _, _, _| s.held = Some(id)),
+                    )
                     .on_click(cx.listener(move |s, _, _, cx| s.launch(i, cx))),
             );
         }
@@ -457,6 +476,29 @@ impl Render for Browser {
         base()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            // A press inside and a release outside drags the application out.
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|s, _, _, cx| {
+                    if let Some(id) = s.held.take() {
+                        match NATIVE.get(id) {
+                            Some(&(code, ..)) => {
+                                let id = dock_layout::PINS
+                                    .iter()
+                                    .find(|p| p.0 == code)
+                                    .map_or("", |p| p.1);
+                                drop_outside(id, &installed(id));
+                            }
+                            None => {
+                                let app = &s.catalog[id - NATIVE.len()];
+                                drop_outside(&app.id, &app.file);
+                            }
+                        }
+                        cx.quit();
+                    }
+                }),
+            )
+            .on_mouse_up(MouseButton::Left, cx.listener(|s, _, _, _| s.held = None))
             .text_color(c.ink)
             .child(view)
     }

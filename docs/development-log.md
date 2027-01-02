@@ -504,6 +504,14 @@ Copies and moves report progress and can be stopped. Taken names offer Skip, Mer
 
 On Magnolia, 65 GPUI tests and the 29 checks of `probe-finder.sh` passed in a virtual session. Connect to Server was not tried against a server. No new resource measurements.
 
+## January 2, 2027 · Desktop icons, app drag and the Dock
+
+`~/Desktop` items appear on a bottom layer surface that exists only when there is something to show. It watches the folder with inotify and falls back to a three second check when the system has no watchers left, which happened on Magnolia: leftover test sessions held all 128 instances. Applications tiles can be dragged to the desktop (a symlink to the desktop entry) or to the Dock (a pin).
+
+The Dock now draws a separator between kept applications and the ones that are only running, and replaces its drawn outline with a fainter rim, a top sheen and a wider shadow. Still missing compared with macOS: folder stacks and Trash at the end, the launch bounce for every app, the full icon menu, minimized windows and badges.
+
+On Magnolia, in virtual sessions, 65 GPUI tests, 40 compositor tests, the 29 Files checks and 6 desktop checks passed. Graphics memory of the full screen desktop surface was not measured.
+
 ## January 2, 2027 · Login screen, accounts and changing users (L24, L69)
 
 The owner asked for a graphical login screen, a Users & Groups pane like the one in macOS, safe user switching, and a lock that looks the same as the login. [ADR 006](architecture.md#adr-006--accounts-and-the-login-screen) records who does what. `luma-os` gains one dependency, `accountsservice` (72 KB, GPL-3.0-or-later, from Ubuntu, started on demand). The Rust lockfile gains no packages.

@@ -1,5 +1,6 @@
 //! Luma Finder. Every action is a `Command`, so keys, buttons, context menus
 //! and drags share one path. Directory and file I/O stays off the UI thread.
+pub mod desktop;
 mod extra;
 mod field;
 mod files;
@@ -487,6 +488,8 @@ struct Finder {
     undo: Vec<Vec<Change>>,
     redo: Vec<Vec<Change>>,
     busy: bool,
+    /// The application under a held button, to drag out of the window.
+    held_app: Option<usize>,
     /// Set while a copy or move runs, so it can report and be cancelled.
     progress: Option<Arc<ops::Progress>>,
     error: Option<String>,
@@ -522,7 +525,9 @@ pub fn run() {
 }
 
 fn dispatch(args: luma_app::Request, cx: &mut App) {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
     if args.is_empty() {
         open_window(start_place(&home), cx);
     }
@@ -643,6 +648,7 @@ impl Finder {
             undo: vec![],
             redo: vec![],
             busy: false,
+            held_app: None,
             progress: None,
             error: None,
             typed: (String::new(), Instant::now()),

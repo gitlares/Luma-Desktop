@@ -448,7 +448,33 @@ impl App {
                 .map(|(s, o)| (s, (pos + o).to_f64()));
             return (hit, Some(w.clone()));
         }
+        // Desktop icons live under every window.
+        if let Some(l) = map.layer_under(Layer::Bottom, p)
+            && let Some(r) = map.layer_geometry(l)
+            && let Some((s, offset)) = l.surface_under(p - r.loc.to_f64(), WindowSurfaceType::ALL)
+        {
+            return (Some((s, (offset + r.loc).to_f64())), None);
+        }
         (None, None)
+    }
+    /// An application released over the Dock is kept there; over the bare
+    /// desktop it gets an icon. Anywhere else nothing happens.
+    pub(super) fn drop_application(&mut self, app: &str) {
+        let Some((id, file)) = app.split_once('\t') else {
+            return;
+        };
+        let map = layer_map_for_output(&self.output);
+        let top = map.layer_under(Layer::Top, self.pointer);
+        let message = match top {
+            Some(l) if l.namespace().starts_with("luma-dock") => format!("pin {id}"),
+            Some(_) => return,
+            None if self.current.space.element_under(self.pointer).is_none() => {
+                format!("place {file}")
+            }
+            None => return,
+        };
+        drop(map);
+        self.notify_panel(&message);
     }
     pub(super) fn refresh_pointer(&mut self) {
         if self.lock.is_some() {
@@ -611,8 +637,11 @@ impl App {
                 self.notify_panel("dismiss");
                 self.desktops.panel_menu = false;
             }
+            let desktop = layer_map_for_output(&self.output)
+                .layer_under(Layer::Bottom, self.pointer)
+                .is_some_and(|layer| layer.namespace() == "luma-desktop");
             if window.is_none()
-                && ptr.current_focus().is_none()
+                && (ptr.current_focus().is_none() || desktop)
                 && let Some(w) = self
                     .front()
                     .filter(|w| app_id(w) == "org.luma.Applications")

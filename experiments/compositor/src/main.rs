@@ -421,6 +421,10 @@ impl App {
             self.pointing.command(text);
             return;
         }
+        if let Some(app) = verb.strip_prefix("drop ") {
+            self.drop_application(app);
+            return;
+        }
         if verb == "lock" && !input::greeter() {
             self.lock_screen(0);
             return;
