@@ -10,6 +10,6 @@ Edit the attached Luma Desktop icon. Only remove the exterior white background a
 
 These original Luma vector designs are distributed under the repository MIT license. They contain no external artwork or fonts. The shell embeds Finder, Applications, Notes, Terminal, Calculator and Settings. Calculator's source lives in `apps/calculator/org.luma.Calculator.svg`. The desktop package installs the Terminal and Calculator sources as scalable icons.
 
-The 100-unit viewBox defines the artwork. The intrinsic size is 96 pixels so GPUI 0.3.0 renders a 192-pixel texture at its default 2× SVG sampling factor. Use full-color images for applications and keep `folder-symbolic.svg` as the tinted Finder list glyph.
+The 100-unit viewBox defines the artwork. Keep the outer silhouette free of a white stroke. The shell selects one of twelve cached raster sizes based on physical pixels, capped at 192. See the [Wayland comparison](../../docs/screenshots/2027-01-02-icon-edges/README.md). Use full-color images for applications and keep `folder-symbolic.svg` as the tinted Finder list glyph.
 
 The [Trazo icon](concepts/text-editor.svg) is installed as org.luma.Trazo for the standalone Trazo editor. Notes uses the folded sticky note instead.
