@@ -6,10 +6,9 @@ use std::sync::OnceLock;
 #[serde(deny_unknown_fields)]
 pub struct Messages {
     pub clock_format: String,
-    pub about_mac: String,
-    pub about_computer: String,
     pub software_update: String,
     pub update_ready: String,
+    pub about_luma: String,
     pub restart_computer: String,
     pub shut_down: String,
     pub log_out: String,
@@ -225,6 +224,12 @@ fn catalogs_and_fallbacks() {
     ] {
         let m: Messages = toml::from_str(select(locale)).unwrap();
         assert_eq!(m.notes, notes);
+        let about = if notes == "Notas" {
+            "Acerca de Luma"
+        } else {
+            "About This Luma"
+        };
+        assert_eq!(m.about_luma, about);
         assert!(m.days.iter().all(|day| !day.is_empty()));
     }
 }

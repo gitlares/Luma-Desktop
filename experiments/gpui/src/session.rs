@@ -128,7 +128,7 @@ impl Desk {
                     self.menu = None;
                 }
             }
-            "launch-calculator" => Self::launch_external("gnome-calculator", cx),
+            "launch-calculator" => Self::launch_calculator(cx),
             "launch-applications" => Self::launch_native("--applications", cx),
             "launch-search" => Self::launch_native("--search", cx),
             "launch-finder" => Self::launch_native("--finder", cx),
@@ -152,12 +152,16 @@ impl Desk {
                 let name = app.unwrap_or_default();
                 let opened = parts.next().unwrap_or_default().trim_start_matches('-');
                 let front = parts.next().unwrap_or("-");
-                let ids = parts
+                let ids: Vec<String> = parts
                     .filter(|id| dock_layout::valid_id(id))
                     .take(dock_layout::MAX_ITEMS)
                     .map(str::to_owned)
                     .collect();
-                let changed = self.running.update(front, ids, cx);
+                let mut opened = opened.to_owned();
+                if ids.iter().any(|id| id == CALCULATOR_ID) && !opened.contains('C') {
+                    opened.push('C');
+                }
+                let changed = self.running.update(front, ids, &opened, cx);
                 if (self.current, self.total, self.active, self.app.as_str())
                     == (index, total, active, name)
                     && !changed
@@ -166,7 +170,7 @@ impl Desk {
                 {
                     return;
                 }
-                self.opened = opened.to_owned();
+                self.opened = opened;
                 self.active = active;
                 self.app = name.to_owned();
                 self.menu = None;
@@ -197,6 +201,10 @@ impl Desk {
             Action::Show => "show",
             Action::Read => "read",
             Action::Sidebar => "sidebar",
+            Action::Calculator if self.running.has(CALCULATOR_ID) => {
+                window_command("activate org.luma.Calculator", "");
+                return true;
+            }
             Action::Calculator => "calculator",
             Action::Finder => "finder",
             Action::Terminal => "terminal",

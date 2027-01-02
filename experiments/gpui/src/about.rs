@@ -108,12 +108,7 @@ pub fn run() {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let options = window("org.luma.About", surfaces::ABOUT, cx);
         cx.open_window(options, |w, cx| {
-            let title = if hardware::is_mac() {
-                &ui().about_mac
-            } else {
-                &ui().about_computer
-            };
-            w.set_window_title(title);
+            w.set_window_title(&ui().about_luma);
             let specs = w.gpu_specs();
             cx.new(|cx| {
                 let focus = cx.focus_handle();
