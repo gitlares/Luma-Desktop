@@ -1,10 +1,14 @@
 //! Trazo: a standalone Luma document window.
 mod files;
+mod find;
+mod recovery;
+mod search;
 use files::{File, Problem};
 use gpdoc::{DocumentSource, EditorConfig, EditorSurface, EditorView, StoredCommand};
 use gpdoc_plugin_paragraph::paragraph;
 use gpui::{prelude::*, *};
 use luma_ui::{WindowAction, lights, row};
+use recovery::Draft;
 use std::{path::PathBuf, process::Command};
 
 #[derive(Clone, Copy)]
@@ -18,6 +22,12 @@ struct Labels {
     save_as: &'static str,
     cancel: &'static str,
     discard: &'static str,
+    find: &'static str,
+    replace: &'static str,
+    all: &'static str,
+    done: &'static str,
+    recovered: &'static str,
+    draft_error: &'static str,
     warning: &'static str,
     errors: [&'static str; 5],
 }
@@ -33,6 +43,12 @@ fn labels(lang: &str) -> Labels {
             save_as: "Guardar como",
             cancel: "Cancelar",
             discard: "Descartar",
+            find: "Buscar",
+            replace: "Reemplazar",
+            all: "Todo",
+            done: "Listo",
+            recovered: "Recuperado",
+            draft_error: "No se pudo actualizar la copia de recuperación. Guarda el documento.",
             warning: "Hay cambios sin guardar.",
             errors: [
                 "Usa TXT en UTF-8 o RTF básico compatible.",
@@ -53,6 +69,12 @@ fn labels(lang: &str) -> Labels {
             save_as: "Save As",
             cancel: "Cancel",
             discard: "Discard",
+            find: "Find",
+            replace: "Replace",
+            all: "All",
+            done: "Done",
+            recovered: "Recovered",
+            draft_error: "Could not update the recovery copy. Save your document.",
             warning: "You have unsaved changes.",
             errors: [
                 "Use UTF-8 TXT or supported basic RTF.",
@@ -111,6 +133,11 @@ enum TaskKind {
     Bold,
     Italic,
     Underline,
+    Find,
+    Next,
+    Previous,
+    Replace,
+    ReplaceAll,
 }
 use TaskKind::*;
 struct TrazoWindow {
@@ -118,13 +145,69 @@ struct TrazoWindow {
     file: File,
     editor: Entity<EditorView>,
     saved: gpdoc::Node,
+    observed: gpdoc::Node,
+    draft: Option<Draft>,
+    recovered: bool,
+    pending: bool,
+    draft_error: bool,
     field: Option<(TaskKind, Entity<EditorView>)>,
+    search: Option<search::Search>,
     closing: bool,
     error: Option<Problem>,
 }
 impl TrazoWindow {
     fn dirty(&self, cx: &App) -> bool {
-        self.editor.read(cx).editor().document().root() != &self.saved
+        self.recovered || self.editor.read(cx).editor().document().root() != &self.saved
+    }
+    fn clear_draft(&mut self) -> Result<(), Problem> {
+        if let Some(draft) = &self.draft {
+            draft.remove()?;
+        }
+        self.draft = None;
+        self.draft_error = false;
+        Ok(())
+    }
+    fn checkpoint(&mut self, cx: &App) -> Result<(), Problem> {
+        if !self.dirty(cx) {
+            return self.clear_draft();
+        }
+        let data = self
+            .editor
+            .read(cx)
+            .editor()
+            .document()
+            .to_json()
+            .map_err(|_| Problem::Io)?;
+        if self.draft.is_none() {
+            self.draft = Some(Draft::create(&recovery::directory().ok_or(Problem::Io)?)?);
+        }
+        self.draft.as_mut().unwrap().snapshot(&data)?;
+        Ok(())
+    }
+    fn edited(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let view = self.editor.read(cx);
+        let root = view.editor().document().root();
+        if view.is_composing() || root.ptr_eq(&self.observed) {
+            return;
+        }
+        self.observed = root.clone();
+        if self.pending {
+            return;
+        }
+        // One timer per burst. Continuous typing still reaches the disk every two seconds.
+        self.pending = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.pending = false;
+                s.draft_error = s.checkpoint(cx).is_err();
+                cx.notify();
+            });
+        })
+        .detach();
     }
     fn title(&self, cx: &App) -> String {
         let name = self
@@ -133,7 +216,11 @@ impl TrazoWindow {
             .as_ref()
             .and_then(|p| p.file_name())
             .and_then(|n| n.to_str())
-            .unwrap_or(self.labels.untitled);
+            .unwrap_or(if self.recovered {
+                self.labels.recovered
+            } else {
+                self.labels.untitled
+            });
         let copy = if self.file.imported {
             self.labels.copy
         } else {
@@ -149,6 +236,7 @@ impl TrazoWindow {
         target.update(cx, |e, cx| e.focus_in(w, cx));
     }
     fn prompt(&mut self, which: TaskKind, w: &mut Window, cx: &mut Context<Self>) {
+        self.search = None;
         let folder = self
             .file
             .path
@@ -200,6 +288,8 @@ impl TrazoWindow {
         let doc = view.editor().document();
         self.file.save(path, doc)?;
         self.saved = doc.root().clone();
+        self.recovered = false;
+        self.clear_draft()?;
         self.field = None;
         if self.closing {
             w.remove_window()
@@ -209,7 +299,9 @@ impl TrazoWindow {
         Ok(())
     }
     fn spawn(&self, path: Option<PathBuf>) -> Result<(), Problem> {
-        let mut child = Command::new(std::env::current_exe()?).args(path).spawn()?;
+        let mut child = Command::new(std::env::current_exe()?)
+            .arg(path.unwrap_or_else(|| PathBuf::from("--new")))
+            .spawn()?;
         std::thread::spawn(move || {
             let _ = child.wait();
         });
@@ -228,7 +320,19 @@ impl TrazoWindow {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), Problem> {
+        if matches!(action, Open | SaveAs | Close | Cancel) {
+            self.search = None;
+        }
         match action {
+            Find => {
+                let panel = self.search.get_or_insert_with(|| search::Search::new(cx));
+                panel.query.update(cx, |e, cx| e.focus_in(w, cx));
+            }
+            Next | Previous | Replace | ReplaceAll => {
+                if let Some(panel) = &mut self.search {
+                    panel.run(action, &self.editor, w, cx)?;
+                }
+            }
             New => self.spawn(None)?,
             Open | SaveAs => self.prompt(action, w, cx),
             Submit => {
@@ -265,6 +369,7 @@ impl TrazoWindow {
                     self.field = None;
                     self.closing = true;
                 } else {
+                    self.clear_draft()?;
                     w.remove_window()
                 }
             }
@@ -273,7 +378,10 @@ impl TrazoWindow {
                 self.closing = false;
                 self.focus(w, cx)
             }
-            Discard => w.remove_window(),
+            Discard => {
+                self.clear_draft()?;
+                w.remove_window()
+            }
             Bold | Italic | Underline => {
                 let command = match action {
                     Bold => StoredCommand::new(gpdoc_plugin_bold::Toggle),
@@ -294,6 +402,11 @@ impl TrazoWindow {
         let k = &e.keystroke;
         let m = k.modifiers;
         let key = k.key.as_str();
+        let document_focused = || {
+            self.field.is_none()
+                && !self.closing
+                && !self.search.as_ref().is_some_and(|s| s.focused(w, cx))
+        };
         let action = if (m.platform || m.control) && !m.alt {
             match key {
                 "w" | "q" => Close,
@@ -302,9 +415,17 @@ impl TrazoWindow {
                 "s" => Save,
                 "o" if !self.closing => Open,
                 "n" => New,
-                "b" if self.field.is_none() => Bold,
-                "i" if self.field.is_none() => Italic,
-                "u" if self.field.is_none() => Underline,
+                "f" if self.field.is_none() && !self.closing => Find,
+                "g" if self.search.is_some() => {
+                    if m.shift {
+                        Previous
+                    } else {
+                        Next
+                    }
+                }
+                "b" if document_focused() => Bold,
+                "i" if document_focused() => Italic,
+                "u" if document_focused() => Underline,
                 "a" | "c" | "x" | "v" | "z" if m.platform && cfg!(target_os = "linux") => {
                     let mut translated = k.clone();
                     translated.modifiers.platform = false;
@@ -432,6 +553,7 @@ impl Render for TrazoWindow {
                 (l.open, Open),
                 (l.save, Save),
                 (l.save_as, SaveAs),
+                (l.find, Find),
             ] {
                 bar = bar.child(self.button(label, action, false, cx))
             }
@@ -462,6 +584,19 @@ impl Render for TrazoWindow {
             .capture_key_down(cx.listener(Self::key))
             .child(top)
             .child(bar)
+            .when_some(self.search.as_ref(), |d, search| {
+                d.child(self.search_bar(search, w, cx))
+            })
+            .when(self.draft_error, |d| {
+                d.child(
+                    div()
+                        .px(px(20.))
+                        .py(px(6.))
+                        .text_size(px(13.))
+                        .text_color(rgb(0x962a32))
+                        .child(l.draft_error),
+                )
+            })
             .when_some(self.error, |d, e| {
                 d.child(
                     div()
@@ -490,6 +625,8 @@ fn main() {
         .unwrap_or_default();
     let l = labels(&lang);
     let path = std::env::args_os().nth(1).map(PathBuf::from);
+    let attempt_recovery = path.is_none();
+    let path = path.filter(|p| p != std::path::Path::new("--new"));
     let (file, source, error) = match path.map(File::open).transpose() {
         Ok(Some((file, json))) => (file, Some(json), None),
         Ok(None) => (File::default(), None, None),
@@ -512,6 +649,14 @@ fn main() {
             },
             move |w, cx| {
                 let cfg = config();
+                let (draft, source) = if attempt_recovery
+                    && let Some((draft, data)) =
+                        recovery::directory().and_then(|dir| Draft::latest(&dir, &cfg))
+                {
+                    (Some(draft), Some(data))
+                } else {
+                    (None, source)
+                };
                 let opened = cfg.open(
                     source
                         .as_deref()
@@ -535,11 +680,32 @@ fn main() {
                     let prompt = cx.weak_entity();
                     cx.intercept_keystrokes(move |event, w, cx| {
                         let key = event.keystroke.key.as_str();
-                        if !matches!(key, "escape" | "enter") {
+                        if !matches!(key, "escape" | "enter" | "tab") {
                             return;
                         }
                         let _ = prompt.update(cx, |s: &mut TrazoWindow, cx| {
+                            if key == "tab"
+                                && let Some(panel) = &s.search
+                                && panel.focused(w, cx)
+                            {
+                                cx.stop_propagation();
+                                w.prevent_default();
+                                panel.tab(w, cx);
+                                cx.notify();
+                                return;
+                            }
                             let action = match key {
+                                "enter" if s.search.is_some() => {
+                                    let Some(action) = s
+                                        .search
+                                        .as_ref()
+                                        .and_then(|p| p.enter(&event.keystroke, w, cx))
+                                    else {
+                                        return;
+                                    };
+                                    action
+                                }
+                                "escape" if s.search.is_some() => Cancel,
                                 "escape" if s.field.is_some() || s.closing || s.error.is_some() => {
                                     Cancel
                                 }
@@ -563,16 +729,17 @@ fn main() {
                     w.on_window_should_close(cx, move |_, cx| {
                         weak.update(cx, |s: &mut TrazoWindow, cx| {
                             if !s.dirty(cx) {
-                                return true;
+                                return s.clear_draft().is_ok();
                             }
                             s.field = None;
+                            s.search = None;
                             s.closing = true;
                             cx.notify();
                             false
                         })
                         .unwrap_or(true)
                     });
-                    cx.observe(&editor, |_: &mut TrazoWindow, _, cx| cx.notify())
+                    cx.observe(&editor, |s: &mut TrazoWindow, _, cx| s.edited(cx))
                         .detach();
                     cx.observe_window_activation(w, |_: &mut TrazoWindow, _, cx| cx.notify())
                         .detach();
@@ -580,8 +747,14 @@ fn main() {
                         labels: l,
                         file,
                         editor,
+                        observed: saved.clone(),
                         saved,
+                        pending: false,
+                        recovered: draft.is_some(),
+                        draft,
+                        draft_error: false,
                         field: None,
+                        search: None,
                         closing: false,
                         error,
                     };
