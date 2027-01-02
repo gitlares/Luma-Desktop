@@ -1,0 +1,178 @@
+#!/bin/bash
+# Update Luma from its signed repository, or return to the previous version without a
+# network. Only the Luma packages change. Ubuntu packages and the kernel stay as they are,
+# because a live drive starts its kernel from outside the saved changes.
+# Options: --failed is for luma-session, after a new version could not start.
+set -u
+mode=${1:-}
+lang=${LUMA_UPDATE_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
+if [ "$(id -u)" != 0 ]; then
+    exec sudo /usr/bin/env LUMA_UPDATE_LANG="$lang" "$0" "$@"
+fi
+export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+store=/var/lib/luma/packages
+source=/etc/apt/sources.list.d/luma.sources
+packages=(luma-desktop luma-os)
+# Read only Luma's index, so a check costs a few kilobytes. Keep the other indexes.
+luma=(-o "Dir::Etc::sourcelist=$source" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+    -o APT::Update::Error-Mode=any)
+install=(-y -qq --no-install-recommends --allow-downgrades -o Dpkg::Options::=--force-confold
+    -o Dpkg::Use-Pty=0)
+
+case $lang in
+es*)
+    t_installed='Versión instalada:' t_checking='Buscando actualizaciones...'
+    t_offline='No se pudo comprobar. Revisa la conexión Wi-Fi.'
+    t_current='Luma está al día.' t_new='Versión nueva:' t_size='Descarga:'
+    t_returned='Ya regresaste una vez desde esta versión. Está guardada y no se descarga otra vez.'
+    t_update='Intro  Actualizar' t_back='p      Volver a la versión anterior:'
+    t_stable='c      Cambiar al canal estable' t_testing='c      Cambiar al canal de pruebas'
+    t_quit='q      Cerrar' t_getting='Descargando...' t_installing='Instalando. No apagues la computadora.'
+    t_failed='No se pudo instalar. Luma sigue en la versión:' t_done='Listo. Versión instalada:'
+    t_nodownload='La descarga falló. No se cambió nada.'
+    t_extra='Esta versión necesita componentes de Ubuntu. La descarga será mayor. ¿Continuar? [s/N] '
+    t_restart='Presiona Intro para reiniciar Luma. Guarda tu trabajo antes: se cerrarán las aplicaciones. q para hacerlo después. '
+    t_logout='Cierra la sesión y vuelve a entrar para usarla.'
+    t_unsaved='Esta unidad no está guardando cambios, así que una actualización se perdería al apagar.
+Si es una tarjeta SD, apaga, desliza su pestaña LOCK hacia los contactos metálicos y vuelve a arrancar.'
+    t_broken='La versión nueva de Luma no pudo iniciar.'
+    t_askback='Presiona Intro para volver a la versión anterior, o q para no hacerlo. '
+    t_close='Presiona Intro para cerrar.' ;;
+*)
+    t_installed='Installed version:' t_checking='Checking for updates...'
+    t_offline='Could not check. Look at the Wi-Fi connection.'
+    t_current='Luma is up to date.' t_new='New version:' t_size='Download:'
+    t_returned='You already went back from this version once. It is stored, so nothing is downloaded.'
+    t_update='Enter  Update' t_back='p      Go back to the previous version:'
+    t_stable='c      Change to the stable channel' t_testing='c      Change to the testing channel'
+    t_quit='q      Close' t_getting='Downloading...' t_installing='Installing. Do not turn off the computer.'
+    t_failed='The installation failed. Luma is still at version:' t_done='Done. Installed version:'
+    t_nodownload='The download failed. Nothing changed.'
+    t_extra='This version needs components from Ubuntu. The download will be larger. Continue? [y/N] '
+    t_restart='Press Enter to restart Luma. Save your work first: open apps will close. q to do it later. '
+    t_logout='Log out and log in again to use it.'
+    t_unsaved='This drive is not saving changes, so an update would be lost when you turn it off.
+If it is an SD card, turn off, slide its LOCK tab toward the metal contacts and start again.'
+    t_broken='The new version of Luma could not start.'
+    t_askback='Press Enter to go back to the previous version, or q to leave it. '
+    t_close='Press Enter to close.' ;;
+esac
+
+finish() { [ -z "$*" ] || printf '\n%s\n' "$*"; echo; read -rp "$t_close" || :; exit 0; }
+installed() { dpkg-query -W -f '${Version}' luma-desktop 2>/dev/null; }
+stored() { dpkg-deb -f "$store/$1"/luma-desktop_*.deb Version 2>/dev/null; }
+# 0.1.0+git202701012352.2ffe812 reads better as 2027-01-01 23:52 (2ffe812).
+pretty() { sed -E 's/.*git(....)(..)(..)(..)(..)\.(.*)/\1-\2-\3 \4:\5 (\6)/' <<<"$1"; }
+
+# After an interrupted run, put the stored packages back in step with the system.
+settle() {
+    local now; now=$(installed)
+    if [ -d "$store/new" ]; then
+        if [ "$(stored new)" = "$now" ]; then promote; else rm -rf "$store/new"; fi
+    fi
+    if [ -d "$store/swap" ]; then
+        [ -d "$store/current" ] || mv "$store/previous" "$store/current"
+        rm -rf "$store/previous"; mv "$store/swap" "$store/previous"
+    fi
+    if [ "$(stored current)" != "$now" ] && [ "$(stored previous)" = "$now" ]; then swap; fi
+}
+promote() {
+    if [ -d "$store/current" ]; then rm -rf "$store/previous"; mv "$store/current" "$store/previous"; fi
+    mv "$store/new" "$store/current"
+}
+swap() {
+    mv "$store/current" "$store/swap" && mv "$store/previous" "$store/current" && mv "$store/swap" "$store/previous"
+}
+# When the repository has the same version, apt takes it from there. Point its cache at the
+# stored copy, or it would download everything twice.
+put() {
+    mkdir -p "$store/$1/partial"
+    apt-get "${install[@]}" -o "Dir::Cache::archives=$store/$1" "${@:2}" install "$store/$1"/luma-*.deb
+}
+
+restart() {
+    printf '\n%s %s\n' "$t_done" "$(pretty "$(installed)")"
+    systemctl is-active -q greetd || finish "$t_logout"
+    printf '\n'; read -rp "$t_restart" answer || exit 0
+    [ "$answer" != q ] || exit 0
+    # A live drive logs in by itself once per start. Allow it again.
+    if grep -qw boot=casper /proc/cmdline; then rm -f /run/greetd.run; fi
+    systemctl restart --no-block greetd
+    exit 0
+}
+back() {
+    printf '\n%s\n' "$t_installing"
+    if put previous && [ "$(installed)" = "$(stored previous)" ]; then swap; restart; fi
+    finish "$t_failed $(pretty "$(installed)")"
+}
+update() {
+    rm -rf "$store/new"
+    install -d -o _apt "$store/new"
+    printf '\n%s\n' "$t_getting"
+    (cd "$store/new" && apt-get "${luma[@]}" -q download "${packages[@]}") || { rm -rf "$store/new"; finish "$t_nodownload"; }
+    # Ask before anything from Ubuntu. Its index is large, so refresh it only when needed.
+    plan=$(put new -s 2>/dev/null) && known=1 || known=
+    if [ -z "$known" ] || grep '^Inst ' <<<"$plan" | grep -qv '^Inst luma-'; then
+        read -rp "$t_extra" answer || exit 0
+        case $answer in [sSyY]*) ;; *) rm -rf "$store/new"; exit 0 ;; esac
+        [ -n "$known" ] || apt-get -q update || { rm -rf "$store/new"; finish "$t_nodownload"; }
+    fi
+    printf '\n%s\n' "$t_installing"
+    if put new && [ "$(installed)" = "$(stored new)" ]; then promote; restart; fi
+    # Repair a half-finished installation with the version that was working.
+    if [ -d "$store/current" ]; then put current; fi
+    rm -rf "$store/new"
+    finish "$t_failed $(pretty "$(installed)")"
+}
+
+exec 9>/run/luma-update.lock
+flock -n 9 || exit 1
+mkdir -p "$store"
+dpkg --configure -a
+settle
+now=$(installed) previous=$(stored previous)
+
+if [ "$mode" = --failed ]; then
+    [ -n "$previous" ] || exit 1
+    dpkg --compare-versions "$previous" lt "$now" || exit 1
+    # Indented, like the start messages, for a screen with a damaged left side.
+    printf '\n%40s%s\n' '' "$t_broken"
+    read -rp "$(printf '%40s%s' '' "$t_askback")" answer || exit 1
+    [ "$answer" != q ] || exit 1
+    back
+fi
+
+printf '%s %s\n' "$t_installed" "$(pretty "$now")"
+# Casper keeps changes in the partition "writable", or in memory when it cannot use it.
+# Its mount is hidden under the overlay, so look for the file system in use instead.
+saving() {
+    local device; device=$(blkid -L writable) && [ -d "/sys/fs/ext4/${device##*/}" ] && [ -w / ]
+}
+if grep -qw boot=casper /proc/cmdline && ! saving; then finish "$t_unsaved"; fi
+case $(grep ^URIs: "$source") in *apt-stable*) channel=stable other=testing ;; *) channel=testing other=stable ;; esac
+printf '%s\n' "$t_checking"
+new=
+if apt-get "${luma[@]}" -qq update 2>/dev/null; then
+    candidate=$(apt-cache "${luma[@]}" policy luma-desktop | sed -n 's/^  Candidate: //p')
+    if dpkg --compare-versions "$candidate" gt "$now"; then
+        new=$candidate
+        size=$(for p in "${packages[@]}"; do apt-cache "${luma[@]}" show "$p=$new"; done | awk '/^Size:/ {s += $2} END {printf "%.1f MB", s / 1e6}')
+        printf '\n%s %s\n' "$t_new" "$(pretty "$new")"
+        if [ "$new" = "$previous" ]; then echo "$t_returned"; else echo "$t_size $size"; fi
+    else
+        printf '\n%s\n' "$t_current"
+    fi
+else
+    printf '\n%s\n' "$t_offline"
+fi
+echo
+if [ -n "$new" ]; then echo "$t_update"; fi
+if [ -n "$previous" ] && [ "$previous" != "$new" ]; then echo "$t_back $(pretty "$previous")"; fi
+if [ "$other" = stable ]; then echo "$t_stable"; else echo "$t_testing"; fi
+printf '%s\n\n> ' "$t_quit"
+read -r answer || exit 0
+case $answer in
+'') if [ -n "$new" ] && [ "$new" = "$previous" ]; then back; elif [ -n "$new" ]; then update; fi ;;
+p) if [ -n "$previous" ]; then back; fi ;;
+c) sed -i "/^URIs:/s/apt-$channel/apt-$other/" "$source"; exec 9>&-; exec "$0" ;;
+esac

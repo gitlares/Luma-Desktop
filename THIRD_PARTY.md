@@ -25,7 +25,7 @@ This is a metadata check. It cannot verify authorship, inspect bundled files, id
 
 ## Before distribution
 
-Review the source, license files, exceptions and notices for every dependency change. Include required texts, attribution, source access and relinking arrangements where applicable in the actual package. Check binary contents and system libraries, document unresolved items and withhold any asset or package whose distribution rights remain uncertain. No binary release has been cleared by this inventory.
+Review the source, license files, exceptions and notices for every dependency change. Include required texts, attribution, source access and relinking arrangements where applicable in the actual package. Check binary contents and system libraries, document unresolved items and withhold any asset or package whose distribution rights remain uncertain. On January 1, 2027 the owner approved publishing `luma-desktop` and `luma-os` as experimental packages. They contain Luma's own files and the Rust crates in the inventory, without fonts, wallpapers, icon packs or Ubuntu packages. `packaging/deb/notices.py` adds every license file found in the Linux crates. For 28 crates published without one, it lists the declared license, authors and source, with the MIT and Apache-2.0 texts. It also points to the source of option-ext. This was not a legal review. The live image is not cleared. It contains Ubuntu and, for some Macs, a proprietary driver.
 
 References include the [MIT text](https://opensource.org/license/mit), [Apache 2.0 terms](https://www.apache.org/licenses/LICENSE-2.0) and [Mozilla MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
 

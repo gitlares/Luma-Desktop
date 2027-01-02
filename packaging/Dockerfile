@@ -16,7 +16,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 
 FROM ubuntu:26.04 AS image
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    ca-certificates mmdebstrap arch-test squashfs-tools xorriso mtools dosfstools apt-utils \
+    ca-certificates mmdebstrap arch-test squashfs-tools xorriso mtools dosfstools apt-utils gnupg \
  && rm -rf /var/lib/apt/lists/*
 
 FROM ubuntu:26.04 AS vm
