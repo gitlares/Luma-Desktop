@@ -511,3 +511,20 @@ On Magnolia, 65 GPUI tests and the 29 checks of `probe-finder.sh` passed in a vi
 The Dock now draws a separator between kept applications and the ones that are only running, and replaces its drawn outline with a fainter rim, a top sheen and a wider shadow. Still missing compared with macOS: folder stacks and Trash at the end, the launch bounce for every app, the full icon menu, minimized windows and badges.
 
 On Magnolia, in virtual sessions, 65 GPUI tests, 40 compositor tests, the 29 Files checks and 6 desktop checks passed. Graphics memory of the full screen desktop surface was not measured.
+
+## January 2, 2027 · Login screen, accounts and changing users (L24, L69)
+
+The owner asked for a graphical login screen, a Users & Groups pane like the one in macOS, safe user switching, and a lock that looks the same as the login. [ADR 006](architecture.md#adr-006--accounts-and-the-login-screen) records who does what. `luma-os` gains one dependency, `accountsservice` (72 KB, GPL-3.0-or-later, from Ubuntu, started on demand). The Rust lockfile gains no packages.
+
+Checked in QEMU with a virtual display at 1280 × 800, software rendering and disposable accounts:
+
+- Create, rename, promote and delete accounts, change passwords and turn automatic login on and off. Renaming kept the account name, number and home folder. A standard user had to enter an administrator's password.
+- Log in with the graphical screen, and fall back to tuigreet when it cannot draw. Control + Alt + F2 still opened a text login.
+- Two people logged in at once on consoles 7 and 8. Returning to either session showed it locked. Choosing someone who is already inside returned to that session, and the extra login screen ended.
+- With one minute of inactivity the kernel reported the display off. A key turned it on, showed the lock and was not typed into the password.
+- A full start with the logo. The mark stayed until the desktop appeared, except for two short black gaps while consoles changed. Before this work it vanished for the whole session start.
+- Spanish texts. Two clipped labels were found and fixed.
+
+Early in the work one key was lost when typing immediately after returning to a session while other builds were using the processor. It did not happen again in two later attempts on an idle machine.
+
+Not checked: physical hardware, two displays with these changes, laptop batteries, video playback inhibiting the timer, and an update from a published package. Memory in the virtual machine is not comparable with Magnolia, so no figures are recorded as a result.

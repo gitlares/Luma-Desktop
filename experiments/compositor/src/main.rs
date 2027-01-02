@@ -86,6 +86,8 @@ mod dialogs;
 mod gestures;
 mod input;
 mod lock;
+#[path = "../../lock_rules.rs"]
+mod lock_rules;
 mod media;
 #[cfg(feature = "menu-lab")]
 mod menu;
@@ -100,14 +102,21 @@ mod effects;
 mod heads;
 #[cfg(feature = "monitor")]
 mod hotplug;
+mod idle;
 mod mode;
 #[cfg(feature = "monitor")]
 mod monitor;
 mod outputs;
 #[cfg(not(feature = "vulkan-lab"))]
+#[path = "../../people.rs"]
+#[allow(dead_code)]
+mod people;
+#[cfg(not(feature = "vulkan-lab"))]
 mod preview;
 #[cfg(feature = "monitor")]
 mod remote;
+#[path = "../../sessions.rs"]
+mod sessions;
 #[path = "../../surfaces.rs"]
 mod surfaces;
 #[cfg(feature = "vulkan-lab")]
@@ -143,6 +152,9 @@ type Pt = Point<i32, Logical>;
 type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
 struct App {
     lock: Option<lock::Lock>,
+    idle: idle::Idle,
+    /// A console to show next, where another person has a session.
+    leave: Option<i32>,
     dh: DisplayHandle,
     compositor_state: CompositorState,
     xdg: XdgShellState,
@@ -411,6 +423,24 @@ impl App {
         }
         if let Some(app) = verb.strip_prefix("drop ") {
             self.drop_application(app);
+            return;
+        }
+        if verb == "lock" && !input::greeter() {
+            self.lock_screen(0);
+            return;
+        }
+        if verb == "lock-rules" {
+            self.reload_rules();
+            return;
+        }
+        if let Some(n) = verb.strip_prefix("console ").and_then(|n| n.parse().ok()) {
+            if (1..=12).contains(&n) {
+                // Nobody has logged in on the login screen.
+                if !input::greeter() {
+                    self.lock_screen(0);
+                }
+                self.leave = Some(n);
+            }
             return;
         }
         if self.cursor_command(verb) || self.desktop_command(verb) {
@@ -834,8 +864,11 @@ fn main() -> Result<()> {
     #[cfg(feature = "vulkan-lab")]
     let mut trial = vulkan::Trial::new(&render_node, width, height, scale)?;
     let effects_lab = std::env::var("LUMA_EFFECTS_LAB").as_deref() == Ok("1");
+    smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<App>(&dh);
     let mut state = App {
         lock: None,
+        idle: idle::Idle::new(direct),
+        leave: None,
         effects: mode,
         compositor_state: CompositorState::new::<App>(&dh),
         xdg: XdgShellState::new::<App>(&dh),
@@ -902,6 +935,7 @@ fn main() -> Result<()> {
     // The display a viewer sees.
     #[cfg(not(feature = "vulkan-lab"))]
     let mut watched = 0;
+    let mut hold = input::greeter();
     let mut choices = outputs::Choices::new(runtime.clone());
     // Settings renders wallpapers at this size.
     std::fs::write(runtime.join("output-size"), format!("{width}x{height}"))?;
@@ -944,6 +978,7 @@ fn main() -> Result<()> {
             .map(|(_, c)| c.next)
             .chain(state.cursor.wake().filter(|_| any && state.lock.is_none()))
             .chain(state.lock.as_ref().and_then(lock::Lock::wake))
+            .chain(state.idle.wake())
             .chain(choices.wake())
             .chain(state.media.wake())
             .chain(state.clipboard.deadline())
@@ -998,6 +1033,7 @@ fn main() -> Result<()> {
             };
             let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
             if state.lock.is_some()
+                && !msg.starts_with("console ")
                 && (direct
                     || !(msg.starts_with("key ") || matches!(msg, "capture" | "view 0" | "view 1")))
             {
@@ -1164,7 +1200,21 @@ fn main() -> Result<()> {
                 .sender
                 .send_to(b"input", state.runtime.join("luma-settings"));
         }
+        // Leave the start screen in place until the login screen has something to show.
+        if hold && state.lock.is_none() {
+            hold = !state.current.space.elements().any(has_picture);
+            state.dirty = !hold;
+            canvases.iter_mut().for_each(|c| c.stale = false);
+        }
         state.check_lock();
+        #[cfg(feature = "monitor")]
+        if let Some(m) = monitor.as_mut() {
+            if let Some(n) = state.leave.take() {
+                m.show_console(n);
+            }
+            state.check_idle(m.away());
+            m.rest(state.idle.dark())?;
+        }
         if std::mem::take(&mut state.dirty) {
             canvases.iter_mut().for_each(|c| c.stale = true);
         }
@@ -1210,7 +1260,8 @@ fn main() -> Result<()> {
                 #[cfg(not(feature = "monitor"))]
                 let scanout: Option<(&mut Dmabuf, usize)> = None;
                 let changed = if state.lock.is_some() {
-                    canvas.draw(&mut state, None, &papers, scanout)?
+                    let view = views.iter().find(|v| v.name == canvas.look.name);
+                    canvas.draw(&mut state, view, &papers, scanout)?
                 } else if mirror {
                     let main = &mut before[0];
                     let size = main.size();
@@ -1268,4 +1319,8 @@ fn main() -> Result<()> {
         // Keep drawing at the pace of the displays while a desktop settles.
         state.dirty |= state.lock.is_none() && state.slide.moving();
     }
+}
+
+fn has_picture(w: &Window) -> bool {
+    !w.bbox().is_empty()
 }

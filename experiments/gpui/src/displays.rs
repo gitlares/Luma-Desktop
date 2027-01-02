@@ -217,9 +217,13 @@ fn size_text((w, h): (i32, i32)) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Menu {
+pub(super) enum Menu {
     Use,
     Rate,
+    // On Lock Screen.
+    Battery,
+    Adapter,
+    Password,
 }
 #[derive(Clone)]
 enum Drag {
@@ -375,7 +379,7 @@ impl settings::Settings {
             .child(text.to_owned())
     }
     /// A pop-up button and, while open, its list.
-    fn popup(
+    pub(super) fn popup(
         &self,
         menu: Menu,
         value: String,

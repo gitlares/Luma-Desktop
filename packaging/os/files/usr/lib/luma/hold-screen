@@ -1,8 +1,8 @@
 #!/bin/sh
-# Keep Luma's mark visible between the start screen and the desktop. Changing consoles
+# Keep Luma's mark visible between the start screen and the login screen or the desktop. Changing consoles
 # clears the display, so draw the mark again on the console that greetd opens. It stays
 # until Luma draws its first frame. Skipped when a text login comes next.
-grep -q '^\[initial_session\]' /etc/greetd/luma.toml || exit 0
+! grep -qw luma.text /proc/cmdline || exit 0
 fb=/sys/class/graphics/fb0 strip=/run/luma-mark ready=
 # A strip as wide as the screen, so that the display changes in a single write.
 prepare() {
@@ -31,8 +31,22 @@ draw() {
 # The start screen is still up, so this costs no time.
 prepare
 plymouth --wait
-draw
-tries=0
-while [ "$(cat /sys/class/tty/tty0/active)" != tty7 ] && [ $tries -lt 100 ]; do sleep 0.03; tries=$((tries + 1)); done
-draw
+# A slow disk can delay greetd for many seconds, and boot messages can clear the mark meanwhile.
+# Stop when someone opens another console.
+tty=/sys/class/tty/tty0/active tries=0
+read -r first < $tty
+while read -r active < $tty && [ "$active" = "$first" ] && [ "$active" != tty7 ] && [ $tries -lt 600 ]; do
+    draw
+    sleep 0.05
+    tries=$((tries + 1))
+done
+# greetd clears its console more than once. Luma replaces this drawing with its first frame,
+# so a few extra ones are never seen. Leave the text login alone.
+tries=0 last=100
+while read -r active < $tty && [ "$active" = tty7 ] && [ $tries -lt $last ] && ! pidof -q tuigreet; do
+    draw
+    [ $last != 100 ] || ! pidof -q luma-compositor || last=$((tries + 20))
+    sleep 0.2
+    tries=$((tries + 1))
+done
 rm -f $strip

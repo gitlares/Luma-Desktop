@@ -1,0 +1,12 @@
+[Unit]
+Description=Login screen for another person (console and account %i)
+After=systemd-user-sessions.service
+ConditionPathExists=/usr/bin/luma-greeter
+
+# Like greetd.service, but it ends when nobody logs in here.
+[Service]
+ExecStart=/usr/lib/luma/start-greetd %i
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared

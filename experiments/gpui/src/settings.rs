@@ -4,6 +4,8 @@ use super::*;
 mod appearance;
 #[path = "displays.rs"]
 mod displays;
+#[path = "lockscreen.rs"]
+pub mod lockscreen;
 #[path = "mouse.rs"]
 mod mouse;
 #[path = "trackpad.rs"]
@@ -11,6 +13,8 @@ mod trackpad;
 #[path = "updates.rs"]
 mod updates;
 pub use appearance::{Colors, Theme};
+#[path = "users.rs"]
+pub mod users;
 
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
@@ -127,6 +131,8 @@ pub(super) struct Settings {
     password: String,
     updates: updates::State,
     net_message: Option<&'static str>,
+    users: users::Users,
+    lock: lockscreen::Page,
 }
 pub fn run(flag: &str) {
     let network = flag == "--settings-network";
@@ -153,6 +159,7 @@ pub fn run(flag: &str) {
                 let _ = h.update(cx, |s, w, cx| {
                     if let Some(section @ ("network" | "update")) = args.first().and_then(|arg| arg.to_str())
                         && s.pending.is_none()
+                        && !s.users.modal()
                     {
                         s.query.clear();
                         s.searching = false;
@@ -223,7 +230,10 @@ pub fn run(flag: &str) {
                         password: String::new(),
                         updates: Default::default(),
                         net_message: None,
+                        users: Default::default(),
+                        lock: lockscreen::Page::load(),
                     };
+                    view.users.load();
                     // Only the elected owner may replace a stale section endpoint.
                     if let Some(control) = std::env::var_os("LUMA_CONTROL")
                         && let Some(dir) = std::path::Path::new(&control).parent()
@@ -528,7 +538,7 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 9] {
+    fn categories() -> [&'static str; 11] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
@@ -538,6 +548,8 @@ impl Settings {
             &ui().displays,
             &ui().trackpad,
             &ui().mouse,
+            &ui().users.title,
+            &ui().lock.title,
             ui().software_update.trim_end_matches('…'),
         ]
     }
@@ -572,6 +584,16 @@ impl Settings {
                 &ui().secondary_click,
             ],
             wallpaper::PAGE => [&ui().magnolia, &ui().eclipse, &ui().indigo],
+            users::PAGE => [
+                &ui().users.password,
+                &ui().users.auto,
+                &ui().users.administrator,
+            ],
+            lockscreen::PAGE => [
+                &ui().lock.password,
+                &ui().lock.message,
+                &ui().lock_screen,
+            ],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
         if !q.is_empty() && !self.present(i) {
@@ -605,6 +627,8 @@ impl Settings {
     }
     fn show(&mut self, i: usize, cx: &mut Context<Self>) {
         self.cancel_join();
+        self.users.load();
+        self.lock = lockscreen::Page::load();
         self.updates.cancel();
         self.page = i;
         if i == Self::update_page() {
@@ -620,6 +644,10 @@ impl Settings {
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
+        if self.users.modal() {
+            self.users_key(e, cx);
+            return;
+        }
         if self.update_key(k, cx) {
             return;
         }
@@ -648,6 +676,9 @@ impl Settings {
                 _ => {}
             }
             cx.notify();
+            return;
+        }
+        if self.page == lockscreen::PAGE && !self.searching && self.lock_key(k, cx) {
             return;
         }
         if k.modifiers.platform {
@@ -839,10 +870,32 @@ impl Render for Settings {
                     })),
             );
         if self.query.is_empty() {
-            side=side.child(row().mx(px(17.)).gap(px(8.)).mb(px(20.))
-                .child(row().size(px(38.)).justify_center().rounded_full().bg(rgb(0x969da9))
-                    .child(mark(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="11" r="6"/><path d="M4 26C5 17 27 17 28 26Q16 34 4 26"/></svg>"#,34.)))
-                .child(div().child(strong().child("Luma Desktop")).child(div().text_color(c.muted).text_size(px(12.)).child(ui().local_account.as_str()))));
+            let me = self.users.me();
+            side = side.child(
+                row()
+                    .id("account")
+                    .mx(px(17.))
+                    .mb(px(20.))
+                    .gap(px(8.))
+                    .cursor_pointer()
+                    .children(me.map(|a| accounts::avatar(a, 38.)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .child(
+                                strong()
+                                    .truncate()
+                                    .child(me.map_or("Luma Desktop".into(), |a| a.full.clone())),
+                            )
+                            .child(
+                                div()
+                                    .text_color(c.muted)
+                                    .text_size(px(12.))
+                                    .child(ui().local_account.as_str()),
+                            ),
+                    )
+                    .on_click(cx.listener(|s, _, _, cx| s.select(users::PAGE, cx))),
+            );
         }
         for (i, glyph, color) in [
             (2, network::WIFI, 0x078dff),
@@ -852,6 +905,8 @@ impl Render for Settings {
             (displays::PAGE, displays::SYMBOL, 0x1e8bfa),
             (1, BAR, 0x929298),
             (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
+            (lockscreen::PAGE, lockscreen::SYMBOL, 0x1c1c1e),
+            (users::PAGE, users::SYMBOL, 0x3f8cf4),
             (mouse::PAGE, mouse::SYMBOL, 0x8e8e93),
             (trackpad::PAGE, trackpad::SYMBOL, 0x6e6e73),
         ] {
@@ -1009,6 +1064,8 @@ impl Render for Settings {
                 displays::PAGE => content = content.child(self.displays_view(cx)),
                 trackpad::PAGE => content = content.child(self.trackpad_view(cx)),
                 mouse::PAGE => content = content.child(self.mouse_view(cx)),
+                lockscreen::PAGE => content = content.child(self.lock_view(cx)),
+                users::PAGE => content = content.child(self.users_view(cx)),
                 page if page == Self::update_page() => {
                     content = content.child(self.update_view(cx))
                 }
@@ -1069,6 +1126,7 @@ impl Render for Settings {
                     ),
             )
             .children(sheet)
+            .children(self.users_overlay(cx))
     }
 }
 #[::core::prelude::v1::test]

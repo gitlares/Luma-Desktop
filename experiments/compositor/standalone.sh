@@ -49,7 +49,10 @@ output=$(target/release/luma-compositor --probe-output)
 read -r LUMA_RENDER_NODE size <<<"$output"
 export LUMA_RENDER_NODE
 . ./wallpaper.sh
+# The login screen draws the wallpaper itself.
+if [ "${1:-}" = --greeter ]; then export LUMA_WALLPAPER_MODE=gpui LUMA_WALLPAPER_NAME=default; fi
 luma_prepare_wallpaper "$rt" "$size"
 echo "Runtime $rt"
+if [ "${1:-}" = --greeter ]; then exec bash ./greeter.sh; fi
 if [ "$#" -eq 0 ]; then set -- --on-demand; fi
 exec bash ./session.sh "$@"
