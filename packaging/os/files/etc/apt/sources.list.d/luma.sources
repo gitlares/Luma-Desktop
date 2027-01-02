@@ -1,4 +1,4 @@
-# luma-update changes the channel here: apt-stable or apt-testing.
+# Signed Luma updates. Keep this URL compatible with existing installations.
 Types: deb
 URIs: https://github.com/gitlares/Luma-Desktop/releases/download/apt-testing/
 Suites: ./
