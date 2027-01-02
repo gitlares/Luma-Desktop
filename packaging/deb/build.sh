@@ -46,6 +46,9 @@ install -Dm644 experiments/extensions/wallpaper.svg -t "$lib/experiments/extensi
 install -Dm755 "$deb/luma-session" -t "$root/usr/bin"
 install -Dm644 "$deb/luma-lock" -t "$root/etc/pam.d"
 install -Dm644 "$deb/luma.desktop" -t "$root/usr/share/wayland-sessions"
+# Luma's own apps open their file types in a Luma session. A person's choice still wins.
+install -Dm644 "$deb/luma-mimeapps.list" "$deb/org.luma.Finder.desktop" -t "$root/usr/share/applications"
+install -Dm644 assets/brand/finder.svg "$root/usr/share/icons/hicolor/scalable/apps/org.luma.Finder.svg"
 doc=$root/usr/share/doc/luma-desktop
 install -Dm644 LICENSE "$doc/copyright"
 runtime="$lib/experiments/gpui/target/release"

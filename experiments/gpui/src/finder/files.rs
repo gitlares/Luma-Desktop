@@ -637,6 +637,10 @@ pub fn user_folders(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+pub fn create_user_folders(home: &Path) {
+    crate::places::create_user_folders(home, &config(home));
+}
+
 /// Removable and additional volumes from the kernel's mount table.
 pub fn volumes() -> Vec<PathBuf> {
     let table = fs::read_to_string("/proc/self/mounts").unwrap_or_default();
