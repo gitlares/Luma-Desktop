@@ -28,7 +28,9 @@ impl Item {
     }
 
     pub fn select(&self, cx: &mut App) {
-        if self.open {
+        if self.fixed() {
+            open_place(self.code, cx);
+        } else if self.open {
             window_command(&format!("activate {}", self.id), "");
         } else if let Some(entry) = &self.entry {
             let file = entry.file.clone();
@@ -41,6 +43,46 @@ impl Item {
                 .detach();
         }
     }
+}
+
+/// Downloads and the Trash stay at the end of the Dock and open in Files.
+fn fixed_items() -> [Item; 2] {
+    [('d', "org.luma.Downloads"), ('b', "org.luma.Trash")].map(|(code, id)| Item {
+        code,
+        id: id.into(),
+        entry: None,
+        open: false,
+        pinned: false,
+    })
+}
+
+fn open_place(code: char, cx: &mut App) {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let place = if code == 'b' {
+        crate::finder::files::trash_for(&home).folder().to_owned()
+    } else {
+        crate::finder::files::user_folders(&home)
+            .into_iter()
+            .find(|p| p.file_name().is_some_and(|n| n == "Downloads"))
+            .unwrap_or_else(|| home.join("Downloads"))
+    };
+    cx.background_executor()
+        .spawn(async move {
+            // Files opens a window in its running instance when there is one.
+            let opened = fs::create_dir_all(&place)
+                .and_then(|_| std::env::current_exe())
+                .and_then(|exe| {
+                    std::process::Command::new(exe)
+                        .arg("--finder")
+                        .arg(&place)
+                        .spawn()
+                });
+            match opened {
+                Ok(mut child) => drop(child.wait()),
+                Err(e) => eprintln!("Luma Dock: {e}"),
+            }
+        })
+        .detach();
 }
 
 const HEADER: &str = "# Luma Dock 2";
@@ -107,6 +149,7 @@ impl Default for Running {
                     entry: None,
                 })
             })
+            .chain(fixed_items())
             .collect();
         Self {
             pins,
@@ -118,8 +161,11 @@ impl Default for Running {
     }
 }
 impl Item {
+    pub fn fixed(&self) -> bool {
+        matches!(self.code, 'd' | 'b')
+    }
     pub fn can_pin(&self) -> bool {
-        self.code != 'L' && (self.code != 'A' || self.entry.is_some() || self.pinned)
+        !self.fixed() && self.code != 'L' && (self.code != 'A' || self.entry.is_some() || self.pinned)
     }
 }
 
@@ -155,7 +201,8 @@ impl Running {
         let revision = self.revision;
         let pins = self.pins.clone();
         let ids = self.ids.clone();
-        let visible = order(pins.iter().chain(&ids).map(String::as_str));
+        let mut visible = order(pins.iter().chain(&ids).map(String::as_str));
+        visible.truncate(MAX_ITEMS - 2);
         let build = move || {
             let mut catalog = None;
             visible
@@ -183,6 +230,7 @@ impl Running {
                         id,
                     })
                 })
+                .chain(fixed_items())
                 .collect()
         };
         cx.spawn(async move |desk, cx| {
