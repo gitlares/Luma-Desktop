@@ -62,7 +62,7 @@ impl Desk {
         cx.spawn(async move |desk, cx| {
             cx.background_executor()
                 .spawn(async {
-                    if let Ok(path) = std::env::current_exe() {
+                    if let Ok(path) = crate::program() {
                         let _ = Command::new(path).arg("--about").status();
                     }
                 })

@@ -223,3 +223,7 @@ Magnolia, virtual session, 1920×1080 at scale 1, demo files.
 - `074244d/icons-before.png`: toolbar and status bar before this change.
 - `074244d/icons.png`: grouped toolbar buttons, status bar hidden.
 - `074244d/quick-look.png`: the preview without dimming, with Close and Open.
+
+## Updates that need Ubuntu packages · January 2, 2027
+
+QEMU with llvmpipe, 1280 × 800 at 1×, live image f436dd6, Alpha 4 packages with the fixed shell and updater, English. [Failed download](2027-01-02-update-dependencies/download-failed.png), [Ubuntu packages](2027-01-02-update-dependencies/ubuntu-packages.png), [done](2027-01-02-update-dependencies/done.png) and [Log Out after an update](2027-01-02-update-dependencies/log-out-after-update.png). Incomplete tiles belong to this virtual display. Demo data only.

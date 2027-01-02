@@ -169,7 +169,7 @@ apply_version() {
     now=$(installed) || return 2
     # A rollback must be possible even if the next installation is interrupted.
     if [ "$(stored current)" != "$now" ]; then
-        fetch_version seed "$now" || return 2
+        fetch_version seed "$now" || return 12
         rm -rf "$store/current"
         mv "$store/seed" "$store/current" || return 2
     fi
@@ -177,18 +177,23 @@ apply_version() {
         [ -n "$1" ] && [ "$1" = "$(stored previous)" ] || return 2
         which=previous
     else
-        apt-get "${luma[@]}" -qq update >&2 || return 2
+        apt-get "${luma[@]}" -qq update >&2 || return 12
         [ "$1" = "$(candidate)" ] && dpkg --compare-versions "$1" gt "$now" || return 2
-        fetch_version new "$1" || return 2
+        fetch_version new "$1" || return 12
     fi
     if [ "$mode" != --with-dependencies ]; then
-        plan=$(put "$which" -s 2>/dev/null) || return 2
+        # Without Ubuntu's index, as on a new live drive, apt cannot find a new dependency and
+        # the simulation fails. Ask here too. The approved run reads that index first.
+        if ! plan=$(put "$which" -s); then
+            [ "$which" = new ] || return 2
+            return 11
+        fi
         if grep '^Inst ' <<<"$plan" | grep -qvE '^Inst luma-(desktop|os) '; then
             [ "$which" = new ] || return 2
             return 11
         fi
     else
-        apt-get -qq update >&2 || return 2
+        apt-get -qq update >&2 || return 12
     fi
     if put "$which" >&2 && [ "$(installed)" = "$1" ]; then
         if [ "$which" = previous ]; then swap; else promote; fi || return 2
@@ -199,10 +204,18 @@ apply_version() {
         return 2
     fi
 }
-if [ "$mode" != --status ] && grep -qw boot=casper /proc/cmdline && ! saving; then exit 2; fi
+# Settings shows a short reason: 11 asks for Ubuntu packages, 12 is a failed download, 2 is
+# anything else. Keep what apt said during the last request.
+if [ "$mode" != --status ]; then
+    exec 2>/var/log/luma-update.log
+    if grep -qw boot=casper /proc/cmdline && ! saving; then
+        echo "This drive is not saving changes, so Luma cannot be updated." >&2
+        exit 2
+    fi
+fi
 case "$mode" in
     --status) ;;
-    --refresh) apt-get "${luma[@]}" -qq update >&2 || exit 2; mark_available ;;
+    --refresh) apt-get "${luma[@]}" -qq update >&2 || exit 12; mark_available ;;
     --development|--stable)
         # Validate a temporary deb822 source before atomically replacing the active file.
         target=stable
@@ -211,7 +224,7 @@ case "$mode" in
         trap 'rm -f "$tmp"' EXIT
         sed "s/apt-stable/apt-$target/" /usr/lib/luma/stable.sources >"$tmp" || exit 2
         chmod 644 "$tmp" || exit 2
-        apt-get "${luma[@]}" -o "Dir::Etc::sourcelist=$tmp" -qq update >&2 || exit 2
+        apt-get "${luma[@]}" -o "Dir::Etc::sourcelist=$tmp" -qq update >&2 || exit 12
         mv -f "$tmp" "$source" || exit 2
         mark_available ;;
     --install|--restore|--with-dependencies)

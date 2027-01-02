@@ -1,4 +1,5 @@
-//! New documents only. Fixed Letter layout in points for the first text clients.
+//! New documents only. Layout dimensions are in points.
+use crate::print::Layout;
 use krilla::{
     Document,
     geom::{PathBuilder, Point, Rect},
@@ -24,6 +25,7 @@ pub struct Run {
 pub type Paragraph = Vec<Run>;
 
 const SIZE: f32 = 12.;
+#[cfg(test)]
 const WIDTH: f32 = 504.;
 const LINES: usize = 40;
 const FONTS: [&str; 4] = [
@@ -61,6 +63,7 @@ struct Span<'a> {
 fn layout<'a>(
     paragraphs: &'a [Paragraph],
     faces: &[Option<rustybuzz::Face>],
+    max_width: f32,
 ) -> io::Result<Vec<Vec<Span<'a>>>> {
     let mut lines = Vec::new();
     for paragraph in paragraphs {
@@ -97,7 +100,7 @@ fn layout<'a>(
                         .nth(128)
                         .map_or(rest.len(), |(i, _)| i);
                     let mut width = measure(face, &rest[..end])?;
-                    while width > WIDTH {
+                    while width > max_width {
                         let next = rest[..end]
                             .grapheme_indices(true)
                             .map(|(i, _)| i)
@@ -110,7 +113,7 @@ fn layout<'a>(
                         end = next;
                         width = measure(face, &rest[..end])?;
                     }
-                    if x + width > WIDTH {
+                    if x + width > max_width {
                         lines.push(std::mem::take(&mut line));
                         x = 0.;
                     }
@@ -148,6 +151,16 @@ fn layout<'a>(
 
 /// Compose selectable text and vector underlines without a graphical session.
 pub fn compose(paragraphs: &[Paragraph]) -> io::Result<Vec<u8>> {
+    compose_print(paragraphs, &Layout::default())
+}
+
+/// Reflow a new text document, select logical pages, then impose on sheets.
+/// Current text and vector decorations are black in both color modes.
+pub fn compose_print(paragraphs: &[Paragraph], settings: &Layout) -> io::Result<Vec<u8>> {
+    settings.validate()?;
+    let (width, height) = settings.points();
+    let zoom = settings.scale as f32 / 100.;
+    let rows = ((height - 108.) / (17. * zoom)).floor() as usize;
     let mut needed = [false; 4];
     let mut bytes = 0usize;
     for r in paragraphs.iter().flatten() {
@@ -175,30 +188,65 @@ pub fn compose(paragraphs: &[Paragraph]) -> io::Result<Vec<u8>> {
         .iter()
         .map(|d| rustybuzz::Face::from_slice(d, 0))
         .collect();
-    let lines = layout(paragraphs, &faces)?;
+    let lines = layout(paragraphs, &faces, (width - 108.) / zoom)?;
+    let count = lines.len().div_ceil(rows);
+    if count > 2000 {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    let mut pages = Vec::new();
+    if settings.pages.is_empty() {
+        pages.extend(0..count);
+    }
+    for &(a, b) in &settings.pages {
+        if b as usize > count {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        pages.extend((a as usize - 1)..b as usize);
+    }
+    let (cols, down) = match (settings.per_sheet, settings.landscape) {
+        (2, false) => (1, 2),
+        (2, true) => (2, 1),
+        (4, _) => (2, 2),
+        (6, false) => (2, 3),
+        (6, true) => (3, 2),
+        _ => (1, 1),
+    };
+    let cell_w = width / cols as f32;
+    let cell_h = height / down as f32;
+    let fit = (cell_w / width).min(cell_h / height);
+    let factor = fit * zoom;
     let mut doc = Document::new();
-    for group in lines.chunks(LINES) {
-        let mut page = doc.start_page_with(PageSettings::from_wh(612., 792.).unwrap());
+    for sheet in pages.chunks(settings.per_sheet as usize) {
+        let mut page = doc.start_page_with(PageSettings::from_wh(width, height).unwrap());
         let mut surface = page.surface();
-        for (i, line) in group.iter().enumerate() {
-            let y = 66. + i as f32 * 17.;
-            for span in line {
-                let x = 54. + span.x;
-                surface.draw_text(
-                    Point::from_xy(x, y),
-                    fonts[span.font].as_ref().unwrap().clone(),
-                    SIZE,
-                    span.text,
-                    false,
-                    TextDirection::Auto,
-                );
-                if span.underline && span.width > 0. {
-                    let mut path = PathBuilder::new();
-                    path.push_rect(
-                        Rect::from_xywh(x, y + 1.5, span.width, 0.65)
-                            .ok_or(ErrorKind::InvalidData)?,
+        for (slot, &logical) in sheet.iter().enumerate() {
+            let left = (slot % cols) as f32 * cell_w + (cell_w - fit * width) * 0.5 + 54. * fit;
+            let top = (slot / cols) as f32 * cell_h + (cell_h - fit * height) * 0.5 + 54. * fit;
+            for (i, line) in lines[logical * rows..].iter().take(rows).enumerate() {
+                let y = top + factor * (12. + i as f32 * 17.);
+                for span in line {
+                    let x = left + factor * span.x;
+                    surface.draw_text(
+                        Point::from_xy(x, y),
+                        fonts[span.font].as_ref().unwrap().clone(),
+                        SIZE * factor,
+                        span.text,
+                        false,
+                        TextDirection::Auto,
                     );
-                    surface.draw_path(&path.finish().ok_or(ErrorKind::InvalidData)?);
+                    if span.underline && span.width > 0. {
+                        let mut path = PathBuilder::new();
+                        path.push_rect(
+                            Rect::from_xywh(
+                                x,
+                                y + 1.5 * factor,
+                                span.width * factor,
+                                0.65 * factor,
+                            )
+                            .ok_or(ErrorKind::InvalidData)?,
+                        );
+                        surface.draw_path(&path.finish().ok_or(ErrorKind::InvalidData)?);
+                    }
                 }
             }
         }
@@ -243,6 +291,31 @@ pub fn create(path: &Path, paragraphs: &[Paragraph]) -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn reflow_precedes_ranges_and_imposition() {
+        let paragraphs = vec![vec![]; 80];
+        let mut options = Layout {
+            pages: vec![(3, 3)],
+            ..Layout::default()
+        };
+        assert_eq!(
+            compose_print(&paragraphs, &options).unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
+        options.landscape = true;
+        let pdf = compose_print(&paragraphs, &options).unwrap();
+        assert!(String::from_utf8_lossy(&pdf).contains("792 612"));
+        options.landscape = false;
+        options.scale = 125;
+        assert!(compose_print(&paragraphs, &options).is_ok());
+        options.scale = 75;
+        assert!(compose_print(&paragraphs, &options).is_err());
+        options.pages.clear();
+        options.per_sheet = 2;
+        let pdf = compose_print(&paragraphs, &options).unwrap();
+        assert!(String::from_utf8_lossy(&pdf).contains("/Count 1"));
+    }
+
+    #[test]
     fn publish_once() {
         let path = std::env::temp_dir().join(format!("luma-test-{}.pdf", std::process::id()));
         let run = Run {
@@ -270,7 +343,7 @@ mod tests {
             ..Default::default()
         };
         let doc = vec![vec![run("One two"), run(" three\tfour\nfive")]];
-        let lines = layout(&doc, &faces).unwrap();
+        let lines = layout(&doc, &faces, WIDTH).unwrap();
         assert_eq!(lines.len(), 2);
         assert_eq!(
             lines[0].iter().map(|s| s.text).collect::<Vec<_>>(),
@@ -287,7 +360,7 @@ mod tests {
             text: "a".repeat(600),
             ..Default::default()
         }]);
-        let lines = layout(&doc, &faces).unwrap();
+        let lines = layout(&doc, &faces, WIDTH).unwrap();
         assert!(lines.len() > LINES + 1);
         assert!(lines.iter().flatten().all(|s| s.x + s.width <= WIDTH));
         assert_eq!(

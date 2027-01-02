@@ -111,7 +111,7 @@ fn configure(options: &Options, settings: &mut Dict, setup: &mut Dict) {
         );
     }
 }
-fn printers() -> Vec<String> {
+pub(super) fn printers() -> Vec<String> {
     let Ok(out) = Command::new("/usr/bin/lpstat")
         .args(["-a"])
         .env("LC_ALL", "C")
@@ -129,7 +129,9 @@ fn printers() -> Vec<String> {
         .collect()
 }
 fn deliver(target: Target, fd: zbus::OwnedFd, cancel: &Cancel) -> io::Result<()> {
-    let mut file = File::from(OwnedFd::from(fd));
+    deliver_file(target, File::from(OwnedFd::from(fd)), cancel)
+}
+pub(super) fn deliver_file(target: Target, mut file: File, cancel: &Cancel) -> io::Result<()> {
     let m = file.metadata()?;
     if !m.is_file() || !(6..=MAX_JOB).contains(&m.len()) || cancel.stopped() {
         return Err(io::ErrorKind::InvalidInput.into());

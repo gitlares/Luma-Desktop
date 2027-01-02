@@ -28,6 +28,8 @@ pub struct Labels {
     pub mono: String,
     pub layout: String,
     pub copies: String,
+    pub unavailable_pages: String,
+    pub composition_failed: String,
     pub bad_range: String,
     pub title: String,
     pub back: String,

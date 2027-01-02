@@ -6,6 +6,8 @@ The first three Alpha numbers retrospectively identify the three builds retained
 
 ## Unreleased
 
+- Software Update asks before adding Ubuntu packages on a system without the Ubuntu index, shows why an update failed beside the button and keeps the details in a log. The Luma menu keeps working between an update and the next login.
+
 - The [print sheet](docs/luma-pdf.md) shows pages beside the settings and detects supported options on the selected local CUPS queue.
 
 - [Print integration](https://github.com/gitlares/Luma-Desktop/commit/3778cae) adds CUPS job previews, XDG layout options, printer settings and modal dialogs for exported Wayland windows after the Alpha 5 cut.

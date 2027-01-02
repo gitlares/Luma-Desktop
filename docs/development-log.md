@@ -1,5 +1,9 @@
 # Development log
 
+## January 2, 2027 · Native print jobs
+
+[Trazo and the shared API](luma-pdf.md#native-printing) use one immutable snapshot and deliver the last matching composition. [Virtual checks](screenshots/native-print-ce79218/README.md) covered unsaved edits, page ranges, landscape, multiple pages per sheet, saving and cancellation. Linux tests passed for the panel (88), Trazo (12) and Luma PDF (10 including the staged worker). Native GPUI parent export, physical printers and performance measurements remain open.
+
 ## January 2, 2027 · Printer-aware print sheet
 
 [Side-by-side print dialog](screenshots/print-3778cae/README.md) tested with GTK 3, CUPS and two simulated printer profiles. Local IPP detection filters controls by queue. The panel passed 86 tests, Trazo 12 and the compositor 49. The privileged uinput test was skipped. No physical printer validation.
@@ -572,3 +576,13 @@ The sidebar lists only folders that exist, and nothing created them for a new ac
 ## January 2, 2027 · Files toolbar and Quick Look
 
 Compared with macOS from its known design, not side by side with a Mac. Toolbar buttons share capsules, search and view options are round, the status bar is hidden unless asked for, and Quick Look no longer dims the window and has Close and Open buttons. It still sits inside the Files window, where macOS gives it its own. The menu bar repeats the app name, which belongs to the menu work.
+
+### Updates that need new Ubuntu packages
+
+On the MacBook Pro 12,1, started from the live drive with Alpha 4, Update Now downloaded Alpha 5 and installed nothing. Alpha 5 adds CUPS, the desktop portal, AccountsService and a font package. The drive had never downloaded Ubuntu's index, so the simulated installation failed, and the helper returned a general error before the step that asks for Ubuntu packages. Settings suggested checking the connection, at the top of the card and away from the button. The helper discarded apt's explanation.
+
+The helper now asks for permission in this case, tells a failed download from other failures and keeps apt's output. Settings shows the reason beside the button. The container test reproduces the case for both package sets. It fails with the previous helper (exit 2) and passes with the new one. On the MacBook, `sudo apt-get update` (31.6 MB) was enough for a simulated installation to succeed with 34 new packages and no removals. The owner still has to run the real update there.
+
+The same case ran in QEMU from the live image f436dd6, with the Alpha 4 packages plus this change and the published Alpha 5. Settings [asked for the Ubuntu packages](screenshots/2027-01-02-update-dependencies/ubuntu-packages.png), installed both Luma packages and kept Alpha 4 for Restore. Without a network it [said so](screenshots/2027-01-02-update-dependencies/download-failed.png).
+
+Two more defects appeared there. Long text made the Settings page wider than its window and hid the buttons, so the page column now wraps. After an update replaced the running program, the Luma menu could not open Settings, Log Out, Restart or Shut Down until the next start, because Linux reports the old file with a suffix. The shell now opens the new file, and Log Out [asked as usual](screenshots/2027-01-02-update-dependencies/log-out-after-update.png) after a replacement. All 87 shell unit tests passed. Alpha 4 and Alpha 5 have this defect, so restart from a terminal with `sudo reboot` after updating them.

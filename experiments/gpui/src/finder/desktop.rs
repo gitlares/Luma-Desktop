@@ -185,7 +185,7 @@ impl Desktop {
         cx.background_executor()
             .spawn(async move {
                 let mut command = if path.is_dir() {
-                    let Ok(luma) = std::env::current_exe() else {
+                    let Ok(luma) = crate::program() else {
                         return;
                     };
                     let mut command = std::process::Command::new(luma);

@@ -70,7 +70,7 @@ fn open_place(code: char, cx: &mut App) {
         .spawn(async move {
             // Files opens a window in its running instance when there is one.
             let opened = fs::create_dir_all(&place)
-                .and_then(|_| std::env::current_exe())
+                .and_then(|_| crate::program())
                 .and_then(|exe| {
                     std::process::Command::new(exe)
                         .arg("--finder")

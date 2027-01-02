@@ -2,6 +2,22 @@
 
 January 2, 2027 · First implementation approved for Trazo and Files. The Rust API remains experimental. The [benchmark record](../benchmarks/pdf-kit/README.md) includes inputs, harnesses, raw observations, build flags, exact versions and a visual comparison. This is an engineering review, not legal clearance.
 
+## Native printing
+
+Every Luma application can use [the native print API](../crates/luma-pdf/src/print.rs). Bind the Print action to Command+P, capture an immutable copy of the current document, and retain the task in its window until completion. Dropping the task disconnects the request. The first client is [Trazo](../apps/trazo/src/main.rs). For new styled text documents, enable the existing `export` feature and pass a snapshot of paragraphs.
+
+```rust
+let outcome = luma_pdf::print::submit(title, move |layout| {
+    luma_pdf::export::compose_print(&paragraphs, layout)
+}).await?;
+```
+
+The callback runs off the UI thread and may be called repeatedly. For a different document type, compose a new PDF from the snapshot using the requested paper, orientation, scale, color mode, inclusive logical page intervals and pages per sheet. Return `InvalidInput` for an unavailable page. The shared text composer reflows before selection and places pages in reading order. Its text is black. For an existing PDF, keep the byte-preserving route below. Never rebuild an imported PDF through this callback.
+
+The existing panel accepts versioned jobs at `$XDG_RUNTIME_DIR/luma-print.sock` in a private Luma session. It debounces changes for 120 ms with one composition outstanding per window. Each revision is a complete PDF up to 128 MiB. The viewer rasterizes visible sheets on demand from an unlinked file. Confirmation requires a matching revision. The panel delivers that file to the approved path or passes it to CUPS with device settings. Copies and duplex do not repaginate the document. The application learns only cancellation, submission or failure. Submission to a queue does not guarantee physical output.
+
+The text composer supports Letter, Legal and A4, portrait or landscape, 75/90/100/125 percent scaling and 1/2/4/6 logical pages per sheet. It retains the export font and input limits. Driver margins, printer color management and hardware finishing are outside the preview. GPUI does not expose its Wayland export handle to this client, so the native sheet currently uses the centered fallback. The portal continues to accept exported parents.
+
 ## Printing from other applications
 
 The local CUPS destination is **Luma PDF** (queue ID `Luma-PDF`). A client that can submit PDF jobs to CUPS can use it without linking to Luma. Try `lp -d Luma-PDF report.pdf` from a normal desktop account. The destination is unshared and registration leaves the default printer alone. In an active Luma session, choose the folder and filename in **Save as PDF**. The dialog selects the stem, keeps the extension, offers XDG places and new folders, and asks before replacing a file. Escape backs out of a confirmation or cancels the job. Without a listening panel, CUPS saves to `~/PDF` and numbers duplicates. Cancelling an accepted connection never triggers this fallback.

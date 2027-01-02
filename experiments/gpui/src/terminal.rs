@@ -2,7 +2,7 @@
 use std::process::Command;
 
 pub fn run(args: &[&str]) {
-    let program = std::env::current_exe()
+    let program = crate::program()
         .map(|p| p.with_file_name("luma-terminal"))
         .ok()
         .filter(|p| p.is_file())

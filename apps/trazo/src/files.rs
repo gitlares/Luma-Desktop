@@ -18,6 +18,7 @@ pub enum Problem {
     TooLarge,
     Styled,
     Pdf,
+    Printing,
 }
 impl From<std::io::Error> for Problem {
     fn from(_: std::io::Error) -> Self {
@@ -188,7 +189,7 @@ fn paragraph(runs: Vec<Value>) -> Value {
     json!({"type":"paragraph","content":runs})
 }
 
-fn pdf_content(doc: &Document) -> Result<Vec<luma_pdf::export::Paragraph>> {
+pub(super) fn pdf_content(doc: &Document) -> Result<Vec<luma_pdf::export::Paragraph>> {
     doc.blocks()
         .iter()
         .map(|b| {

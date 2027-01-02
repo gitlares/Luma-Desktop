@@ -14,11 +14,13 @@ use std::{
 };
 mod capabilities;
 mod dialog;
+mod native;
 mod options;
 mod portal;
 use options::Options;
 
 enum Preview {
+    Native(std::sync::mpsc::Sender<native::Event>),
     Unavailable,
     Spool,
     Prepare(usize),
@@ -92,6 +94,9 @@ pub fn start(cx: &mut Context<Desk>) {
     }
     let inbox = Slot::new();
     portal::start(inbox.clone(), cx);
+    if let Err(e) = native::listen(inbox.clone()) {
+        eprintln!("Native print socket: {e}")
+    }
     if let Err(e) = listen(inbox.clone()) {
         eprintln!("Luma PDF socket: {e}")
     }
@@ -182,7 +187,7 @@ fn cups(mut stream: UnixStream, inbox: &Inbox) -> io::Result<()> {
         }
         Some(Target::Review(draft, ..)) => {
             stream.write_all(&[3])?;
-            let file = Arc::new(receive_preview(&mut stream, bytes)?);
+            let file = Arc::new(receive_preview(&mut stream, bytes, &runtime()?)?);
             let preview = Preview::Ready(file.clone(), Some(draft));
             let Some(Target::Pdf(dest, _)) = cups_choose(&mut stream, inbox, name, preview)? else {
                 return stream.write_all(&[0]);
@@ -196,10 +201,24 @@ fn cups(mut stream: UnixStream, inbox: &Inbox) -> io::Result<()> {
 
 // The private runtime file is unlinked before writing any job data. Only
 // the read-only descriptor survives, shared by preview and final delivery.
-fn receive_preview(stream: &mut UnixStream, bytes: u64) -> io::Result<fs::File> {
+fn runtime() -> io::Result<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .ok_or(io::ErrorKind::NotFound.into())
+}
+fn receive_preview(
+    stream: &mut UnixStream,
+    bytes: u64,
+    dir: &std::path::Path,
+) -> io::Result<fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
-    let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or(io::ErrorKind::NotFound)?);
-    let path = dir.join(format!(".print-{}", std::process::id()));
+
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let path = dir.join(format!(
+        ".print-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let mut out = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
