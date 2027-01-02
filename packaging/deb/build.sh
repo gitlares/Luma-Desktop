@@ -29,6 +29,9 @@ install -Dm644 assets/brand/terminal.svg "$root/usr/share/icons/hicolor/scalable
 strip "$lib/experiments/compositor/target/release/luma-compositor" "$lib/experiments/gpui/target/release/luma-gpui"
 install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh experiments/compositor/keyboard.sh \
     experiments/compositor/wallpaper.sh "$lib/experiments/compositor"
+python3 tools/build_cursors.py
+mkdir -p "$lib/experiments/compositor/target/cursors"
+cp -a experiments/compositor/target/cursors/Luma "$lib/experiments/compositor/target/cursors/"
 install -Dm644 experiments/extensions/wallpaper.svg -t "$lib/experiments/extensions"
 install -Dm755 "$deb/luma-session" -t "$root/usr/bin"
 install -Dm644 "$deb/luma.desktop" -t "$root/usr/share/wayland-sessions"

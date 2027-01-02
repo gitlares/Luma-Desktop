@@ -9,6 +9,10 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 # GPUI 0.3.0 needs a newer compiler than Ubuntu 26.04 packages.
 ENV RUSTUP_HOME=/opt/rustup
 RUN rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown && rustup default 1.101.0
+# Pointer theme, and the terminal library that Cargo fetches with git.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    git imagemagick librsvg2-bin \
+ && rm -rf /var/lib/apt/lists/*
 
 FROM ubuntu:26.04 AS image
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
