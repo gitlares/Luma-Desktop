@@ -66,7 +66,7 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 - [ ] L29 · Track PSS, VRAM, CPU, wakeups and frame times at rest and under load on the same physical display.
 - [ ] L30 · Consolidate common controls in luma-ui and verify visual consistency at fractional scales.
 - [ ] L32 · Implement interruptible minimize and restore effects with correct Dock targets across displays.
-- [ ] L33 · Add a standalone Rust text editor in this monorepo using luma-ui.
+- [ ] L33 · Validate [Trazo](../apps/trazo/README.md), the standalone Rust editor using luma-ui and GPDoc, on Magnolia. Check document fidelity, keyboard behavior, recovery and resource use.
 - [ ] L34 · Build a fresh live ISO, verify its checksum and test boot, installation and updates in an isolated system.
 
 ## Battery and on-screen indicators

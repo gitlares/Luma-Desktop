@@ -12,4 +12,4 @@ These original Luma vector designs are distributed under the repository MIT lice
 
 The 100-unit viewBox defines the artwork. The intrinsic size is 96 pixels so GPUI 0.3.0 renders a 192-pixel texture at its default 2× SVG sampling factor. Use full-color images for applications and keep `folder-symbolic.svg` as the tinted Finder list glyph.
 
-The [Trazo icon](concepts/text-editor.svg) is ready for TextEdit or another future Luma text editor. Notes uses the folded sticky note instead.
+The [Trazo icon](concepts/text-editor.svg) is installed as org.luma.Trazo for the standalone Trazo editor. Notes uses the folded sticky note instead.

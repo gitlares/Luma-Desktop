@@ -4,7 +4,7 @@ The [MIT license](LICENSE) covers original Luma code, examples and documentation
 
 ## Source inventory
 
-Run `python3 tools/check_licenses.py` after fetching both locked Cargo graphs for Linux x86-64. It uses Cargo metadata offline with all features, including the physical backend. It compares package names, versions and declared licenses against [the inventory](docs/licenses/linux.tsv). It checks that both Luma crates declare MIT. A mismatch requires review. Inspect the diff with `python3 tools/check_licenses.py --print` before updating the inventory.
+Run `python3 tools/check_licenses.py` after fetching the compositor, GPUI and Trazo locked Cargo graphs for Linux x86-64. It uses Cargo metadata offline with all features, including the physical backend. It compares package names, versions and declared licenses against [the inventory](docs/licenses/linux.tsv). It checks that the participating Luma crates declare MIT. A mismatch requires review. Inspect the diff with `python3 tools/check_licenses.py --print` before updating the inventory.
 
 This is a metadata check. It cannot verify authorship, inspect bundled files, identify every linked native library, or generate complete notices. It includes build and development dependencies. Check each shipping target and actual binary separately.
 
@@ -50,3 +50,7 @@ Luma uses its own GPUI drawing code, inline vector paths and GLSL. No additional
 The `menu-lab` feature uses wayland-server 0.31.14, wayland-backend 0.3.17, wayland-scanner 0.31.11 and wayland-protocols-plasma 0.3.12 directly. All four packages already appear in the combined Linux inventory with MIT metadata. The upstream KDE AppMenu XML bundled with the Plasma bindings carries a separate LGPL-2.1-or-later notice for David Edmundson. Preserve applicable notices and review generated binding and source distribution requirements before shipping an experimental build. The repo includes an independently written minimal GTK v1 wire declaration. No Feather or Dragonfruit implementation or artwork was imported.
 
 [macs.tsv](experiments/gpui/src/macs.tsv) lists identifiers, family names and release dates of Intel Macs as facts. They were compiled by hand from Apple's public "Identify your Mac" support pages, linked from the [compositor guide](experiments/compositor/README.md#interaction-and-settings). No Apple text, artwork or font is included. Product names are trademarks of Apple Inc. and only identify the hardware. The computers drawn in About are original.
+
+## Trazo
+
+Trazo uses [gpdoc](https://github.com/hhhjin/gpdoc) 0.4.0, its core, plugin API and the paragraph, bold, italic and underline plugins under MIT (2026 gpdoc contributors). The Linux dependency inventory includes the editor. The package notice collector reads the corresponding license files from the locked registry sources. Use MIT for the additional dual-licensed versions of latex-rust, font-types, read-fonts and skrifa. The wasm-only GPUI backend is outside the Linux build. The Cocoa RTF test fixture contains original sample text, with no embedded fonts or images.

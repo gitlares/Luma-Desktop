@@ -12,7 +12,7 @@ if [ "${LUMA_SKIP_BUILD:-}" != 1 ]; then
         --manifest-path experiments/compositor/Cargo.toml
     # Same variant as the physical measurements.
     LUMA_LAZY_FONTS=1 LUMA_NOTIFICATIONS=1 python3 tools/build_gpui_lab.py
-    for app in terminal calculator; do
+    for app in terminal calculator trazo; do
         cargo build --locked --profile compact -j4 --manifest-path "apps/$app/Cargo.toml"
     done
 fi
@@ -24,12 +24,13 @@ install -Dm755 experiments/compositor/target/release/luma-compositor -t "$lib/ex
 install -Dm755 experiments/gpui/target/luma-gpui-vulkan "$lib/experiments/gpui/target/release/luma-gpui"
 # Native launchers look for sibling executables before searching PATH.
 install -d "$root/usr/bin"
-for app in terminal calculator; do
+for app in terminal calculator trazo; do
     install -Dm755 "apps/$app/target/compact/luma-$app" -t "$lib/experiments/gpui/target/release"
     ln -s "../lib/luma/experiments/gpui/target/release/luma-$app" "$root/usr/bin/luma-$app"
     install -Dm644 apps/"$app"/org.luma.*.desktop -t "$root/usr/share/applications"
 done
 install -Dm644 apps/calculator/org.luma.Calculator.svg -t "$root/usr/share/icons/hicolor/scalable/apps"
+install -Dm644 assets/brand/concepts/text-editor.svg "$root/usr/share/icons/hicolor/scalable/apps/org.luma.Trazo.svg"
 install -Dm644 assets/brand/terminal.svg "$root/usr/share/icons/hicolor/scalable/apps/org.luma.Terminal.svg"
 strip "$lib/experiments/compositor/target/release/luma-compositor" "$lib/experiments/gpui/target/release/luma-gpui"
 install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh experiments/compositor/keyboard.sh \
@@ -52,6 +53,7 @@ printf 'Source: luma-desktop\n\nPackage: luma-desktop\nArchitecture: amd64\n' > 
 depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info \
     "$lib/experiments/compositor/target/release/luma-compositor" \
     "$lib/experiments/gpui/target/release/luma-gpui" \
+    "$lib/experiments/gpui/target/release/luma-trazo" \
     "$lib/experiments/gpui/target/release/luma-calculator" \
     "$lib/experiments/gpui/target/release/luma-terminal" | sed 's/^shlibs:Depends=//')
 mkdir "$root/DEBIAN"

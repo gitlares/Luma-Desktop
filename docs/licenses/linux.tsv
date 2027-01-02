@@ -138,6 +138,7 @@ float-ord	0.3.2	MIT / Apache-2.0
 flume	0.12.0	Apache-2.0/MIT
 foldhash	0.1.5	Zlib
 foldhash	0.2.0	Zlib
+font-types	0.10.1	MIT OR Apache-2.0
 font-types	0.11.3	MIT OR Apache-2.0
 font-types	0.12.7	MIT OR Apache-2.0
 fontconfig-parser	0.5.9	MIT
@@ -166,6 +167,13 @@ gif	0.14.2	MIT OR Apache-2.0
 gimli	0.34.1	MIT OR Apache-2.0
 gl_generator	0.14.0	Apache-2.0
 glow	0.18.0	MIT OR Apache-2.0 OR Zlib
+gpdoc	0.4.0	MIT
+gpdoc-core	0.4.0	MIT
+gpdoc-plugin	0.4.0	MIT
+gpdoc-plugin-bold	0.4.0	MIT
+gpdoc-plugin-italic	0.3.0	MIT
+gpdoc-plugin-paragraph	0.3.0	MIT
+gpdoc-plugin-underline	0.3.0	MIT
 gpu-allocator	0.28.0	MIT OR Apache-2.0
 gpui	0.3.0	Apache-2.0
 gpui-macros	0.3.0	Apache-2.0
@@ -230,6 +238,7 @@ jobserver	0.1.36	MIT OR Apache-2.0
 khronos-egl	6.0.0	MIT/Apache-2.0
 khronos_api	3.1.0	Apache-2.0
 kurbo	0.13.2	Apache-2.0 OR MIT
+latex-rust	3.1.0	MIT OR Apache-2.0
 lazy_static	1.5.1	MIT OR Apache-2.0
 leb128fmt	0.1.0	MIT OR Apache-2.0
 lebe	0.5.3	BSD-3-Clause
@@ -336,6 +345,7 @@ ravif	0.13.0	BSD-3-Clause
 raw-window-handle	0.6.2	MIT OR Apache-2.0 OR Zlib
 rayon	1.12.0	MIT OR Apache-2.0
 rayon-core	1.13.0	MIT OR Apache-2.0
+read-fonts	0.36.0	MIT OR Apache-2.0
 read-fonts	0.37.0	MIT OR Apache-2.0
 read-fonts	0.41.0	MIT OR Apache-2.0
 read-fonts	0.47.0	MIT OR Apache-2.0
@@ -384,6 +394,7 @@ simdutf8	0.1.5	MIT OR Apache-2.0
 simplecss	0.2.2	Apache-2.0 OR MIT
 siphasher	1.0.6	MIT OR Apache-2.0
 sirocco	0.4.3	MIT OR Apache-2.0
+skrifa	0.39.0	MIT OR Apache-2.0
 skrifa	0.40.0	MIT OR Apache-2.0
 skrifa	0.44.0	MIT OR Apache-2.0
 skrifa	0.50.0	MIT OR Apache-2.0
