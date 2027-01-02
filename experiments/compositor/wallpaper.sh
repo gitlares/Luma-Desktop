@@ -2,8 +2,12 @@
 luma_source() {
     case "$1" in
         default) wall_file="$XDG_RUNTIME_DIR/wall.png" ;;
-        magnolia|eclipse|indigo) wall_file="$LUMA_WALLPAPER_DIR/$1.png" ;;
-        hello-grey) wall_file="${XDG_DATA_HOME:-$HOME/.local/share}/luma/wallpapers/hello-grey.heic" ;;
+        magnolia|eclipse|indigo)
+            wall_file="${XDG_DATA_HOME:-$HOME/.local/share}/luma/wallpapers/$1.png"
+            [ -r "$wall_file" ] || wall_file="$LUMA_WALLPAPER_DIR/$1.png" ;;
+        hello-grey)
+            wall_file="${XDG_DATA_HOME:-$HOME/.local/share}/luma/wallpapers/hello-grey.png"
+            [ -r "$wall_file" ] || wall_file="${wall_file%.png}.heic" ;;
         *) return 1 ;;
     esac
     test -r "$wall_file"

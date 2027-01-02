@@ -171,6 +171,14 @@ fn scan(roots: &[PathBuf], lang: &str) -> Vec<Entry> {
             }
         }
     }
+    // Keep both launchers and preserve localized and user-defined names.
+    if let Some(native) = out.iter().find(|a| a.id == "org.luma.Terminal")
+        && let Some(other) = out
+            .iter()
+            .position(|a| a.id == "org.gnome.Ptyxis" && a.name == native.name)
+    {
+        out[other].name.push_str(" (Ptyxis)");
+    }
     out.sort_by_cached_key(|a| a.name.to_lowercase());
     out
 }
@@ -268,5 +276,26 @@ fn user_entries_override_system_ids_without_running_commands() {
     assert_eq!(apps[0].file, home.join("files.desktop"));
     assert!(apps[0].icon.is_none());
     assert!(!marker.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[::core::prelude::v1::test]
+fn terminal_collision_keeps_both_launchers() {
+    let root = std::env::temp_dir().join(format!("luma-terminals-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let dir = root.join("applications");
+    fs::create_dir(&dir).unwrap();
+    for id in ["org.luma.Terminal", "org.gnome.Ptyxis"] {
+        fs::write(
+            dir.join(format!("{id}.desktop")),
+            "[Desktop Entry]\nType=Application\nExec=true\nName=Terminal\n",
+        )
+        .unwrap();
+    }
+    let entries = || scan(std::slice::from_ref(&root), "en");
+    assert_eq!(entries().len(), 2);
+    assert_eq!(entries()[1].name, "Terminal (Ptyxis)");
+    fs::remove_file(dir.join("org.luma.Terminal.desktop")).unwrap();
+    assert_eq!(entries()[0].name, "Terminal");
     fs::remove_dir_all(root).unwrap();
 }
