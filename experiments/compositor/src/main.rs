@@ -440,7 +440,8 @@ impl XdgShellHandler for App {
     fn app_id_changed(&mut self, s: ToplevelSurface) {
         if let Some(w) = self.find(s.wl_surface()) {
             let size = self.extent();
-            let pos = match app_id(&w).as_str() {
+            let identity = app_id(&w);
+            let pos = match identity.as_str() {
                 "org.luma.Notes" => (
                     ((size.w - 844) / 2).max(0),
                     ((size.h - 556) / 2).max(surfaces::BAR),
@@ -453,10 +454,37 @@ impl XdgShellHandler for App {
                     ((size.w - surfaces::APP_WIDTH) / 2).max(0),
                     ((size.h - surfaces::app_height(size.h)) / 2).max(surfaces::BAR),
                 ),
-                "org.luma.Finder" => (
-                    ((size.w - 842) / 2).max(0),
-                    ((size.h - 528) / 2).max(surfaces::BAR),
-                ),
+                "org.luma.Finder" | "org.luma.Trazo" | "org.luma.Terminal" => {
+                    let (width, height) = match identity.as_str() {
+                        "org.luma.Finder" => (842, 528),
+                        "org.luma.Terminal" => (744, 532),
+                        _ => (740, 510),
+                    };
+                    // Keep earlier title bars reachable, including after closing a middle window.
+                    let max_x = (size.w - width).max(0);
+                    let max_y = (size.h - height).max(surfaces::BAR);
+                    let origin = if identity == "org.luma.Finder" {
+                        (max_x / 2, (max_y / 2).max(surfaces::BAR))
+                    } else {
+                        (42.min(max_x), 70.min(max_y))
+                    };
+                    (0..12)
+                        .map(|step| {
+                            (
+                                (origin.0 + 28 * step).min(max_x),
+                                (origin.1 + 28 * step).min(max_y),
+                            )
+                        })
+                        .find(|&point| {
+                            !self.current.space.elements().any(|other| {
+                                *other != w
+                                    && self.current.space.element_location(other)
+                                        == Some(point.into())
+                                    && app_id(other) == identity
+                            })
+                        })
+                        .unwrap_or(origin)
+                }
                 "org.luma.About" | "org.luma.Alert" => {
                     let (w, h) = if app_id(&w) == "org.luma.About" {
                         surfaces::ABOUT
