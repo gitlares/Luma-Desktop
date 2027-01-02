@@ -1,5 +1,9 @@
 # Luma screenshot history
 
+## Files · 2d438e6
+
+Magnolia, January 2, 2027. 1920 × 1080 at 1× from `probe-finder.sh` in a virtual Wayland session, English catalog, generated demo files. [Name conflict](2d438e6/conflict.png), [PDF preview](2d438e6/quick-look-pdf.png), [video still](2d438e6/quick-look-video.png), [editable Get Info](2d438e6/info-editable.png), [Connect to Server](2d438e6/connect-server.png) and [view options](2d438e6/view-own.png). No Spanish captures and no capture of the progress line.
+
 ## Files · 677ee15
 
 Magnolia, January 1, 2027. Original 1920 × 1080 captures at 1× from `probe-finder.sh` in a virtual Wayland session, English catalog, demo files only. Luma artwork throughout. The Applications view was captured but is left out because it shows third-party icons. No Spanish captures were taken.
