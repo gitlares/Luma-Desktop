@@ -37,7 +37,7 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 
 | Área | Lo que funciona hoy | Siguiente objetivo |
 |---|---|---|
-| Compositor | Rust y Smithay, varias pantallas con su propio modo, escala y posición, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y probar varias pantallas físicas a la vez |
+| Compositor | Rust y Smithay, varias pantallas con su propio modo, escala y posición, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y repetir las pruebas de reconexión HDMI |
 | Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
 | Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, la terminal de Luma con Ptyxis de reserva y Calculadora de Luma | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
@@ -45,6 +45,24 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/es/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
 
 Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los servicios del sistema sin exigir un gestor de inicio concreto. La portabilidad a otros entornos está pendiente de validación.
+
+## Avances recientes
+
+Estas capturas corresponden a las versiones `5ca361f` y `921e766`. Los [nuevos iconos de Luma](assets/brand/README.md#application-icons) se integraron después.
+
+En la MacBook Pro de 2015 ya funcionan dos pantallas a la vez. El BenQ GW2780 es la principal por HDMI a 1920 × 1080 y 60 Hz. La pantalla interna de 2560 × 1600 extiende el escritorio hacia la izquierda con escala de 1,75×.
+
+| Pegar con ⌘V en Brave | Editar el texto recuperado en Notas |
+| --- | --- |
+| ![Campo de Brave después de pegar](docs/screenshots/5ca361f/web-paste.png) | ![Notas con el texto recuperado](docs/screenshots/5ca361f/notes.png) |
+
+Luma adapta los atajos de edición según el tipo de aplicación. Probamos el intercambio de texto entre Notas, GTK y Brave con teclado latinoamericano en una sesión virtual de Magnolia. [Pruebas y límites del portapapeles](docs/external-windows.md#clipboard).
+
+| Ajustes del trackpad | Redimensionar desde las esquinas |
+| --- | --- |
+| ![Gestos para cambiar de escritorio](docs/screenshots/921e766/gestures.png) | ![Notas tras cambiar el tamaño](docs/screenshots/921e766/anchored-1.5.png) |
+
+Desliza dos dedos para desplazarte y tres para cambiar de escritorio. Puedes elegir cuatro en **Ajustes del Sistema → Trackpad → Más gestos**. Arrastra un borde o una esquina para cambiar el tamaño de una ventana y pulsa Escape para cancelar. [Capturas por versión](docs/screenshots/README.md) · [Pendientes](docs/checklist.md)
 
 ## Explora el escritorio
 

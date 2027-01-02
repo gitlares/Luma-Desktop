@@ -24,7 +24,7 @@ Our [workflow roadmap](docs/roadmap.md) covers virtual desktops, Mission Control
 
 ### A second life for older Macs
 
-Our first real case is a 13-inch MacBook Pro from 2015 (`MacBookPro12,1`). Luma has started on it from a USB drive. That first trial also exposed problems with the keyboard layout and an external monitor, described in the [development log](docs/development-log.md#january-1-2027--terminal-icon-and-two-findings-from-a-macbook).
+Our first real case is a 13-inch MacBook Pro from 2015 (`MacBookPro12,1`). Luma has started on it from a USB drive. The BenQ GW2780 now works over HDMI as the main display at 1920 × 1080 and 60 Hz. The built-in 2560 × 1600 panel extends the desktop to the left at 1.75×. [Hardware notes](docs/development-log.md#january-1-2027--extended-displays-and-clipboard) cover the initial detection issue and follow-up checks.
 
 This is a goal, not a compatibility promise. We do not list any Mac as supported yet, and there is no installer for everyday use. The [roadmap](docs/roadmap.md#older-macs) lists what we need to check first.
 
@@ -34,7 +34,7 @@ This is a goal, not a compatibility promise. We do not list any Mac as supported
 
 | Area | Demonstrated | Still needed |
 |---|---|---|
-| Compositor | Rust and Smithay, several displays with their own mode, scale and position, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, several physical displays at once and seat recovery |
+| Compositor | Rust and Smithay, several displays with their own mode, scale and position, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, repeated HDMI reconnects and seat recovery |
 | Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus and notification actions, global search and document recovery |
 | Applications | Finder with a read-only file browser, text previews and an Applications grid, Notes, Luma Terminal with Ptyxis as the fallback, Luma Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly reading time example | Broader extension points, stronger isolation and resource limits |
@@ -42,6 +42,22 @@ This is a goal, not a compatibility promise. We do not list any Mac as supported
 Ubuntu LTS is the first platform. We aim to remain independent of any specific init system. [Architecture and compatibility](docs/architecture.md) explains the tradeoffs. Our [measurements](docs/development-log.md) distinguish physical sessions from virtual tests and report graphics memory alongside CPU and PSS.
 
 See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [menu protocol review](docs/gtk-bridge.md) for the next integration tests.
+
+## Recent changes
+
+These captures show builds `5ca361f` and `921e766`. The [new Luma icons](assets/brand/README.md#application-icons) landed afterwards.
+
+| Paste into Brave with ⌘V | Edit the recovered text in Notes |
+| --- | --- |
+| ![Brave field after paste](docs/screenshots/5ca361f/web-paste.png) | ![Luma Notes with recovered text](docs/screenshots/5ca361f/notes.png) |
+
+Luma handles copy, cut and paste by application role. The [clipboard checks](docs/external-windows.md#clipboard) cover GTK and Brave on native Wayland, a Latin American layout and physical Control shortcuts. The screenshots show Notes, the test page and a small GTK fixture running in a private virtual session on Magnolia.
+
+| Trackpad settings | Resize from corners |
+| --- | --- |
+| ![Desktop swipe preferences](docs/screenshots/921e766/gestures.png) | ![Notes after resizing](docs/screenshots/921e766/anchored-1.5.png) |
+
+Use two fingers to scroll and three to change desktops. Choose four fingers in **System Settings → Trackpad → More Gestures**. Drag a window edge or corner to resize and press Escape to cancel. [Original captures by build](docs/screenshots/README.md) · [Open issues](docs/checklist.md)
 
 ## Explore the desktop
 

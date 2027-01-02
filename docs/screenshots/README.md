@@ -1,5 +1,23 @@
 # Luma screenshot history
 
+## Clipboard · 5ca361f
+
+Magnolia, January 1, 2027. Original 1440 × 900 captures at 1× from a virtual Wayland session with the GPUI panel, a disposable Brave profile and a GTK test editor. The local page appends `-ok` after verifying the pasted sample. Only demo content is shown.
+
+| Browser field | Address bar | New GTK process |
+| --- | --- | --- |
+| ![Web paste](5ca361f/web-paste.png) | ![Address bar](5ca361f/address-paste.png) | ![Paste after source exit](5ca361f/after-exit.png) |
+
+Notes then pasted the recovered text, appended a character and copied the result back to GTK.
+
+![Luma Notes with the edited sample](5ca361f/notes.png)
+
+## Trackpad and resizing · 921e766
+
+Magnolia, January 1, 2027. Virtual Wayland at 1920 × 1080 with demo data. [Point and click](921e766/page.png), [scroll and zoom](921e766/scroll.png), [more gestures](921e766/gestures.png) and [desktop swipe](921e766/swipe.png) at 1×. Compare [Notes before](921e766/original-1.5.png) and [after resizing](921e766/anchored-1.5.png) at 1.5×. The [checklist](../checklist.md) links the complete sequence.
+
+## Earlier prototypes
+
 The two images below are real virtual Wayland captures on Magnolia, Ubuntu LTS, Radeon RX 6500 XT, GPUI 0.3.0 and Inter. Both show Notes, the menu bar and the Dock at 1920 × 1080 and 150% scale. Version numbers refer to prototype manifests.
 
 ## 0.1.0 · English catalog · fcf073a
