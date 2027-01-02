@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily check for a new Luma version, about 3 KB
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=30min
+Persistent=true

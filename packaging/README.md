@@ -89,10 +89,11 @@ Apple used the same number for two earlier machines, MacBookPro11,1 from 2013 an
 
 ## Updates
 
-`Software Update` in the launcher runs `luma-update`. It checks Luma's own signed APT repository, shows the download size and installs `luma-desktop` and `luma-os`. An update is about 9 MB. It never touches the kernel, which the live drive loads from outside the saved changes, and asks before downloading anything from Ubuntu. Ubuntu's security updates are separate.
+`Software Update…` in the Luma menu and `Software Update` in the launcher run `luma-update`. It checks Luma's own signed APT repository, shows the download size and installs `luma-desktop` and `luma-os`. An update is about 9 MB. It never touches the kernel, which the live drive loads from outside the saved changes, and asks before downloading anything from Ubuntu. Ubuntu's security updates are separate.
 
 - The previous packages stay in `/var/lib/luma/packages`, so going back needs no network. The image includes its own packages there.
 - Until a new version has ended one session normally, `luma-session` waits for it and offers the previous version if it fails. A session that hangs is not detected. Use `luma-update` from a text console.
+- `luma-update.timer` checks once a day, about 3 KB, and never installs anything. When a new version exists, the menu entry shows `1 update`. The menu looks for that note only when it opens, so nothing stays running.
 - A live drive that cannot save changes gets a warning instead of an update that would disappear.
 
 The repository is a set of files in a [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases), one release per channel. It was chosen on January 1, 2027. GitHub Pages also works but needs the packages in a branch and allows 1 GB. A server of our own needs maintenance. Downloading a binary without APT would mean writing signature, dependency and rollback handling again.

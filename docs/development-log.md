@@ -388,3 +388,9 @@ Luma now has a signed APT repository kept as files of a GitHub release and a `So
 | Package that needs Ubuntu components | Container | Asked first. |
 
 apt downloaded each package twice at first, because it prefers the repository over an identical local file. Pointing its cache at the stored copy fixed that. A session that hangs without failing is not detected. An update on the MacBook and the move from testing to stable have not been tried.
+
+### Software Update in the Luma menu
+
+The owner could not find the updater, which was only in the launcher. The Luma menu now has `Software Update…` below About, with `1 update` beside it when a daily check finds a new version. The check leaves a file that the menu looks for when it opens. It adds no resident process. An update panel in Settings is left for later.
+
+All 36 shell unit tests passed. In QEMU, from the image on the SD card (f436dd6), the entry appeared with its note, opened the updater, and the real check against GitHub removed the note. The [capture](screenshots/2027-01-01-software-update/menu.png) is 1280 × 800 at 1× with llvmpipe. It misses the top of the menu because of the incomplete tiles already seen on this virtual display. The menu has not been seen on a physical screen yet.
