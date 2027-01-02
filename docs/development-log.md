@@ -432,3 +432,16 @@ Each display now has its own [mode, scale, position and frame pacing](../experim
 The graphics driver's own simulation still cannot bring this monitor back, as recorded before, so a real cable remains untested. Two physical displays at once, a monitor on the MacBook and the cost in CPU, memory and graphics memory have not been measured either. Each display adds two full-size buffers, or one in a virtual session, and a wallpaper of its own size. The cursor probe was not repeated.
 
 Brightness, rotation, colour profiles and Night Shift are missing from the page because Luma cannot change them yet. [Captures](screenshots/README.md#2027-01-01--displays).
+
+## January 1, 2027 · Finder file management and views
+
+Finder moved from a read-only browser to a file manager under `experiments/gpui/src/finder`. [Finder parity](finder-parity.md) lists what is done, tested, pending and impossible. No new Cargo dependency. It calls `gio`, `zip` and `df`.
+
+Virtual measurements on Magnolia, 1920 × 1080, six small files in the home folder, three launches each, PSS three seconds after start and CPU ticks over the following ten seconds. Before is the read-only build from the gestures copy, after is the first build of this work (before batch rename and tags):
+
+| Build | PSS (kB) | Idle ticks | Binary (bytes) |
+| --- | --- | --- | --- |
+| Before | 62234, 48815, 55360 | 0, 0, 1 | 50804704 |
+| After | 58604, 58849, 59120 | 0, 0, 1 | 53763592 |
+
+The runs overlap, so no memory difference is claimed. Graphics memory, latency and photo folders were not measured.

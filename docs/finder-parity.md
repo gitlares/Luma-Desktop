@@ -1,0 +1,68 @@
+# Finder parity
+
+Reference: the [Mac User Guide for Finder](https://support.apple.com/guide/mac-help/finder-mchlp2605/mac), walked menu by menu. The goal is 1:1 behavior. It is not met yet.
+
+- **Probe**: exercised by `experiments/compositor/probe-finder.sh` in a virtual session on Magnolia.
+- **Unit**: covered by unit tests, not driven through the window.
+- **Built**: implemented and compiling, not exercised.
+- **Pending**: possible on Linux, not built.
+- **No**: depends on Apple services or hardware.
+
+No item here has been checked on a physical display or compared side by side with a Mac.
+
+| Area | Function | State |
+| --- | --- | --- |
+| Views | Icons, list, columns, gallery (⌘1–4) | Probe |
+| Views | View options: icon size, grid, text, label side, item info, previews, list columns | Built |
+| Views | Group by name, kind, dates, size | Probe (kind) |
+| Views | Sort by name, kind, dates, size; folders on top | Built |
+| Views | List disclosure triangles | Probe |
+| Views | Path, status, sidebar, preview pane, toolbar, tab bar toggles | Built |
+| Views | Per-folder view settings, Clean Up, free icon placement, column resizing | Pending |
+| Search | Name matching, scopes, filters by kind, dates, size, tag; contents of small text files | Probe (name), unit |
+| Search | Smart Folders: create and save; reopen and remove are built | Probe (save) |
+| Search | Editing a Smart Folder's name in place, any-of and nested rules, more attributes | Pending |
+| Search | Contents of PDF and office files | Pending, needs an indexer |
+| Files | New folder, rename, duplicate, copy, move, drag and drop, undo and redo | Probe |
+| Files | Batch rename: replace text, add text, format | Probe (replace), unit |
+| Files | Alias, new folder with selection | Probe |
+| Files | Compress, color tags | Probe |
+| Files | Replace or keep both on conflicts | Unit |
+| Files | Copy progress, cancel, merge folders, apply to all, stop | Pending |
+| Files | Open With | Built |
+| Files | Always Open With, Print, Slideshow, Summary Info, inspector | Pending |
+| Trash | Move, put back, empty, delete immediately, 30-day removal | Probe (move, undo), unit |
+| Info | Kind, size, where, dates, permissions | Probe |
+| Info | Editing permissions, lock, custom icon, comments | Pending |
+| Quick Look | Images and text | Probe (text) |
+| Quick Look | PDF, audio, video, office files | Pending, needs new decoders |
+| Sidebar | Favorites, add and remove, locations, tags, saved searches | Built |
+| Sidebar | Reordering, choosing which sections show | Pending |
+| Go | Back, forward, enclosing, standard folders, Go to Folder, Computer | Probe (some) |
+| Go | Recent folders, Connect to Server, network browsing | Pending |
+| Volumes | List and eject mounted volumes | Built |
+| Windows | Tabs, new window, move tab to a window | Probe (tabs) |
+| Windows | Merge windows, show all tabs, cycle windows inside Finder | Pending |
+| Desktop | Icons on the desktop, Stacks | Pending, needs a shell surface |
+| Settings | New window target, extensions, warnings, Trash, search scope, tags | Probe (opens) |
+| System | AirDrop, iCloud Drive, Shared, Time Machine, Quick Actions and Services | No |
+| Text | Input methods and dead keys in name and search fields | Pending (L14) |
+| Access | Screen reader labels | Pending |
+
+## Smart Folders and indexing
+
+A Smart Folder is a saved query that runs again when opened. It needs no resident service. Today the search walks the folders, capped at 500 results and 100,000 entries, so a large home can be incomplete and slow. It does not refresh while it stays open.
+
+Observed on Magnolia on January 1, 2027:
+
+- `plocate` 1.1.23 is installed (553 KB package). It indexes names from a daily timer and has no resident process. It could speed up name searches across the computer, with results up to a day old.
+- `localsearch` 3.11.2 (GNOME's indexer, about 1.9 MB for the main package) is installed and offers full-text search, including documents. No `localsearch` process was running during this check. Its memory, CPU and disk cost under Luma are not measured.
+
+Proposal, not approved: keep walking folders for now. Measure `localsearch` on Magnolia (idle PSS, first-index CPU and time, database size) before deciding on it for content search.
+
+## Known risks
+
+- Tags use the `user.xdg.tags` attribute through `gio`. Copies to another volume drop them.
+- Moving large files shows "Working…" and blocks further file operations until it ends.
+- The window does not watch the folder. It refreshes on activation and after its own changes.
+- Image previews decode the whole file. Memory in photo folders is not measured.

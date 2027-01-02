@@ -36,7 +36,7 @@ This is a goal, not a compatibility promise. We do not list any Mac as supported
 |---|---|---|
 | Compositor | Rust and Smithay, several displays with their own mode, scale and position, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, several physical displays at once and seat recovery |
 | Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus and notification actions, global search and document recovery |
-| Applications | Finder with a read-only file browser, text previews and an Applications grid, Notes, Luma Terminal with Ptyxis as the fallback, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
+| Applications | Finder with file management, four views, search and Trash ([parity list](docs/finder-parity.md)), Notes, Luma Terminal with Ptyxis as the fallback, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly reading time example | Broader extension points, stronger isolation and resource limits |
 
 Ubuntu LTS is the first platform. We aim to remain independent of any specific init system. [Architecture and compatibility](docs/architecture.md) explains the tradeoffs. Our [measurements](docs/development-log.md) distinguish physical sessions from virtual tests and report graphics memory alongside CPU and PSS.

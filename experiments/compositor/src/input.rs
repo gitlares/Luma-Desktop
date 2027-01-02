@@ -197,7 +197,12 @@ impl App {
     /// A real key press also gives the client the serial that the clipboard requires.
     /// An uppercase letter adds Shift.
     pub(super) fn type_command(&mut self, letter: &str) {
-        let Some(letter) = letter.chars().next().filter(char::is_ascii_alphabetic) else {
+        // Letters, and the digits and brackets that menus use. Each is its own keysym.
+        let Some(letter) = letter
+            .chars()
+            .next()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '[' | ']' | ','))
+        else {
             return;
         };
         let keyboard = self.seat.get_keyboard().unwrap();
