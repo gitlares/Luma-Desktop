@@ -7,6 +7,8 @@ use std::sync::OnceLock;
 pub struct Messages {
     pub clock_format: String,
     pub software_update: String,
+    pub update_detail: String,
+    pub update_check: String,
     pub update_ready: String,
     pub about_luma: String,
     pub restart_computer: String,

@@ -121,13 +121,10 @@ fn scan(roots: &[PathBuf], lang: &str) -> Vec<Entry> {
             });
         }
     });
-    // Keep both launchers and preserve localized and user-defined names.
-    if let Some(native) = out.iter().find(|a| a.id == "org.luma.Terminal")
-        && let Some(other) = out
-            .iter()
-            .position(|a| a.id == "org.gnome.Ptyxis" && a.name == native.name)
-    {
-        out[other].name.push_str(" (Ptyxis)");
+    // On upgraded Luma machines the previous terminal may still be installed.
+    // Leave other desktops and user packages untouched.
+    if out.iter().any(|a| a.id == "org.luma.Terminal") {
+        out.retain(|a| a.id != "org.gnome.Ptyxis");
     }
     out.sort_by_cached_key(|a| a.name.to_lowercase());
     out
@@ -239,7 +236,7 @@ fn user_entries_override_system_ids_without_running_commands() {
 }
 
 #[::core::prelude::v1::test]
-fn terminal_collision_keeps_both_launchers() {
+fn prefer_luma_terminal_when_installed() {
     let root = std::env::temp_dir().join(format!("luma-terminals-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let dir = root.join("applications");
@@ -252,9 +249,9 @@ fn terminal_collision_keeps_both_launchers() {
         .unwrap();
     }
     let entries = || scan(std::slice::from_ref(&root), "en");
-    assert_eq!(entries().len(), 2);
-    assert_eq!(entries()[1].name, "Terminal (Ptyxis)");
+    assert_eq!(entries().len(), 1);
+    assert_eq!(entries()[0].id, "org.luma.Terminal");
     fs::remove_file(dir.join("org.luma.Terminal.desktop")).unwrap();
-    assert_eq!(entries()[0].name, "Terminal");
+    assert_eq!(entries()[0].id, "org.gnome.Ptyxis");
     fs::remove_dir_all(root).unwrap();
 }

@@ -41,15 +41,22 @@ pub struct Session {
     pub term: Terminal,
     master: Box<dyn MasterPty + Send>,
     child: Box<dyn Child + Send + Sync>,
+    direct: bool,
 }
 impl Session {
     pub fn open(
         size: TerminalSize,
+        argv: Vec<std::ffi::OsString>,
     ) -> Result<(Self, Box<dyn Read + Send>), Box<dyn std::error::Error>> {
         let pair = native_pty_system().openpty(dimensions(size))?;
         let reader = pair.master.try_clone_reader()?;
         let writer = pair.master.take_writer()?;
-        let mut command = CommandBuilder::new_default_prog();
+        let direct = !argv.is_empty();
+        let mut command = if direct {
+            CommandBuilder::from_argv(argv)
+        } else {
+            CommandBuilder::new_default_prog()
+        };
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         command.env("TERM_PROGRAM", "Luma");
@@ -62,6 +69,7 @@ impl Session {
                 term: model(size, writer),
                 master: pair.master,
                 child,
+                direct,
             },
             reader,
         ))
@@ -71,6 +79,9 @@ impl Session {
         exit_watch::Watch::new(self.master.as_ref(), self.child.as_ref())
     }
     pub fn busy(&self) -> bool {
+        if self.direct {
+            return true;
+        }
         #[cfg(unix)]
         if let (Some(group), Some(pid)) =
             (self.master.process_group_leader(), self.child.process_id())
