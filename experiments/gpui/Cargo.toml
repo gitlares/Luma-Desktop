@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+luma-pdf = { path = "../../crates/luma-pdf", features = ["viewer"] }
 luma-app = { path = "../../crates/luma-app" }
 luma-ui = { path = "../../crates/luma-ui" }
 gpui = "=0.3.0"

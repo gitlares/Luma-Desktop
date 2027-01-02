@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Messages {
+    pub pdf: crate::print_labels::Labels,
     pub clock_format: String,
     pub software_update: String,
     pub update_detail: String,

@@ -11,7 +11,7 @@ mod view;
 
 use super::*;
 use extra::{Batch, Style, Tag};
-use field::Field;
+use luma_ui::name_field::Field;
 use files::{Filter, Group, Item, Mode, Query, Sort};
 use ops::{Change, Conflict, Outcome};
 use std::{
@@ -283,6 +283,7 @@ enum Sheet {
 enum Preview {
     Loading,
     Image(PathBuf),
+    Pdf(Entity<luma_pdf::Viewer>),
     Pages(Vec<PathBuf>),
     Text(String),
     Details(String),
@@ -971,6 +972,16 @@ impl Finder {
             cx.notify();
             return;
         };
+        if item.family() == files::Family::Pdf {
+            self.preview = Some(Preview::Pdf(luma_pdf::Viewer::open(
+                item.path,
+                (484., 294.),
+                crate::locale::language(),
+                cx,
+            )));
+            cx.notify();
+            return;
+        }
         self.preview = Some(Preview::Loading);
         cx.notify();
         let revision = self.revision;
@@ -981,7 +992,10 @@ impl Finder {
                 .spawn(async move { preview(&item) })
                 .await;
             let _ = view.update(cx, |s, cx| {
-                if revision == s.revision && s.preview.is_some() && s.selected.contains(&path) {
+                if revision == s.revision
+                    && matches!(s.preview, Some(Preview::Loading))
+                    && s.selected.contains(&path)
+                {
                     s.preview = Some(preview);
                     cx.notify();
                 }
@@ -2053,6 +2067,13 @@ impl Finder {
                 }
             }
             cx.notify();
+            return;
+        }
+        if let Some(Preview::Pdf(viewer)) = &self.preview
+            && viewer.update(cx, |s, cx| s.key(k, cx))
+        {
+            cx.stop_propagation();
+            w.prevent_default();
             return;
         }
         if let Some(command) = Command::resolve(k) {

@@ -1,0 +1,32 @@
+#!/bin/sh
+# Configure only the local scheduler. Keep administrator-owned queues intact.
+set -eu
+export LC_ALL=C CUPS_SERVER=/run/cups/cups.sock
+queue=Luma-PDF
+marker=/var/lib/luma/pdf-queue
+[ -S "$CUPS_SERVER" ] || exit 0
+if [ "${1:-}" = remove ]; then
+    [ -f "$marker" ] || exit 0
+    if [ "$(lpstat -v "$queue" 2>/dev/null || :)" = "device for $queue: lumapdf:/" ]; then
+        jobs=$(lpstat -W not-completed -o "$queue")
+        if [ -n "$jobs" ]; then
+            echo "Luma PDF has pending jobs. Keeping the queue." >&2
+            exit 0
+        fi
+        lpadmin -x "$queue"
+    fi
+    rm -f "$marker"
+    exit 0
+fi
+[ ! -f "$marker" ] || exit 0
+if lpstat -v "$queue" >/dev/null 2>&1; then
+    echo "Existing Luma-PDF destination left unchanged." >&2
+    exit 0
+fi
+# Never silently fall back to the default unauthenticated job policy.
+grep -Eiq '^[[:space:]]*<Policy[[:space:]]+authenticated>' /etc/cups/cupsd.conf || exit 1
+install -d -m755 /var/lib/luma
+lpadmin -p "$queue" -v lumapdf:/ -D 'Luma PDF' -L '~/PDF' \
+    -P /usr/share/luma/luma-pdf.ppd -o printer-is-shared=false \
+    -o printer-op-policy=authenticated -o printer-error-policy=abort-job -E
+touch "$marker"

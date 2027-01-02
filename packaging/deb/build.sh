@@ -7,6 +7,8 @@ deb=$PWD/packaging/deb
 apps="terminal calculator trazo"
 if [ "${LUMA_SKIP_BUILD:-}" != 1 ]; then
     ./experiments/extensions/build.sh
+    cargo build --release --locked --features worker,printer --bins \
+        --target-dir crates/luma-pdf/target --manifest-path crates/luma-pdf/Cargo.toml
     cargo fetch --locked --manifest-path experiments/gpui/Cargo.toml
     cargo fetch --locked --manifest-path experiments/compositor/Cargo.toml
     cargo build --release --locked --offline --features monitor -j4 \
@@ -46,8 +48,25 @@ install -Dm644 "$deb/luma-lock" -t "$root/etc/pam.d"
 install -Dm644 "$deb/luma.desktop" -t "$root/usr/share/wayland-sessions"
 doc=$root/usr/share/doc/luma-desktop
 install -Dm644 LICENSE "$doc/copyright"
+runtime="$lib/experiments/gpui/target/release"
+install -m755 crates/luma-pdf/target/release/luma-pdf-worker "$runtime"
+python3 "$deb/pdfium.py" "$runtime" "$doc/pdfium"
+cp -r docs/licenses/krilla "$doc/"
+# CUPS starts owner-only backends as root so the helper can switch to
+# the authenticated account before it touches the user's files.
+install -Dm700 crates/luma-pdf/target/release/lumapdf "$root/usr/lib/cups/backend/lumapdf"
+install -Dm644 "$deb/luma-pdf.ppd" "$root/usr/share/luma/luma-pdf.ppd"
+install -m755 "$deb/setup-pdf" "$lib/setup-pdf"
+install -Dm644 "$deb/luma.portal" "$root/usr/share/xdg-desktop-portal/portals/luma.portal"
+install -Dm644 "$deb/luma-portals.conf" "$root/usr/share/xdg-desktop-portal/luma-portals.conf"
+units=$root/usr/lib/systemd/system
+install -Dm644 "$deb/luma-pdf-setup.service" "$units/luma-pdf-setup.service"
+mkdir -p "$units/cups.service.wants"
+ln -s ../luma-pdf-setup.service "$units/cups.service.wants/"
+set -- "$@" "$runtime/luma-pdf-worker" "$runtime/libpdfium.so" "$root/usr/lib/cups/backend/lumapdf"
 install -m644 THIRD_PARTY.md docs/licenses/linux.tsv experiments/compositor/LICENSE-Smithay "$doc"
-python3 "$deb/notices.py" | gzip -9n > "$doc/third-party-notices.gz"
+python3 "$deb/notices.py" > "$doc/third-party-notices"
+gzip -9n "$doc/third-party-notices"
 
 work=$(mktemp -d)
 mkdir "$work/debian"
@@ -55,7 +74,7 @@ printf 'Source: luma-desktop\n\nPackage: luma-desktop\nArchitecture: amd64\n' > 
 depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info "$@")
 depends=${depends#shlibs:Depends=}
 mkdir "$root/DEBIAN"
-install -m755 "$deb/postinst" "$root/DEBIAN/postinst"
+install -m755 "$deb/postinst" "$deb/prerm" "$root/DEBIAN/"
 install -m755 packaging/os/files/usr/bin/luma-update "$lib/update"
 install -m644 packaging/os/files/usr/share/keyrings/luma-archive.asc "$lib/archive.asc"
 install -m644 "$deb/stable.sources" "$lib/stable.sources"

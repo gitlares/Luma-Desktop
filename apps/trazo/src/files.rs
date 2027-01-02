@@ -17,6 +17,7 @@ pub enum Problem {
     Io,
     TooLarge,
     Styled,
+    Pdf,
 }
 impl From<std::io::Error> for Problem {
     fn from(_: std::io::Error) -> Self {
@@ -34,7 +35,7 @@ pub struct File {
     pub imported: bool,
 }
 
-fn rich(path: &Path) -> Result<bool> {
+pub(super) fn rich(path: &Path) -> Result<bool> {
     match path
         .extension()
         .and_then(|x| x.to_str())
@@ -185,6 +186,42 @@ impl File {
 
 fn paragraph(runs: Vec<Value>) -> Value {
     json!({"type":"paragraph","content":runs})
+}
+
+fn pdf_content(doc: &Document) -> Result<Vec<luma_pdf::export::Paragraph>> {
+    doc.blocks()
+        .iter()
+        .map(|b| {
+            (0..b.child_count())
+                .map(|i| {
+                    let node = b.child(i);
+                    let mut run = luma_pdf::export::Run {
+                        text: node.projected_text().to_string(),
+                        ..Default::default()
+                    };
+                    for mark in node.marks() {
+                        match mark.kind.as_ref() {
+                            "bold" => run.bold = true,
+                            "italic" => run.italic = true,
+                            "underline" => run.underline = true,
+                            _ => return Err(Problem::Pdf),
+                        }
+                    }
+                    Ok(run)
+                })
+                .collect()
+        })
+        .collect()
+}
+
+pub(super) fn export_pdf(path: &Path, doc: &Document) -> Result<()> {
+    use std::io::ErrorKind;
+    luma_pdf::export::create(path, &pdf_content(doc)?).map_err(|e| match e.kind() {
+        ErrorKind::AlreadyExists => Problem::Conflict,
+        ErrorKind::FileTooLarge => Problem::TooLarge,
+        ErrorKind::Unsupported | ErrorKind::InvalidInput | ErrorKind::InvalidData => Problem::Pdf,
+        _ => Problem::Io,
+    })
 }
 
 fn encode_rtf(doc: &Document) -> Result<String> {
@@ -415,6 +452,17 @@ mod tests {
         assert_eq!(b[0].child(1).marks().len(), 3);
         assert_eq!(b[1].text_content(), "");
         assert_eq!(original.document().root(), reopened.document().root());
+    }
+    #[test]
+    fn pdf_snapshot_preserves_styles_and_source() {
+        let editor = decode(r"{\rtf1\ansi Hola {\b\i\ul Luma}\par \par fin}");
+        let before = editor.document().root().clone();
+        let snapshot = pdf_content(editor.document()).unwrap();
+        assert_eq!(snapshot.len(), 3);
+        let run = &snapshot[0][1];
+        assert_eq!(run.text, "Luma");
+        assert!(run.bold && run.italic && run.underline);
+        assert_eq!(editor.document().root(), &before);
     }
     #[test]
     fn unknown_or_broken_rtf_is_rejected() {

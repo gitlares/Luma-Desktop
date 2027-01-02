@@ -13,6 +13,7 @@ mod greeter;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 mod finder;
+mod places;
 mod hardware;
 mod launcher;
 #[path = "../../lock_rules.rs"]
@@ -42,6 +43,9 @@ mod locale;
 use locale::ui;
 use luma_ui::row;
 mod plugins;
+mod print_labels;
+#[cfg(feature = "notifications")]
+mod print;
 use chrono::{Datelike, Local, Timelike};
 use gpui::{
     layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions},
@@ -444,6 +448,7 @@ impl Desk {
             #[cfg(feature = "notifications")]
             {
                 notifications::bus::start(cx);
+                print::start(cx);
                 status::watch(cx);
             }
         }

@@ -32,7 +32,10 @@ def inputs(app, image):
     home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
     files = [BUILDER, home / "config", home / "config.toml", Path("rust-toolchain.toml"),
              Path("rust-toolchain"), Path(".cargo/config"), Path(".cargo/config.toml")]
-    for root in (app, Path("crates/luma-ui"), Path("crates/luma-app")):
+    roots = [app, Path("crates/luma-ui"), Path("crates/luma-app")]
+    if app.name == "trazo":
+        roots.append(Path("crates/luma-pdf"))
+    for root in roots:
         for folder, dirs, names in os.walk(root):
             dirs[:] = [d for d in dirs if d not in ("target", ".git")]
             for name in names:
@@ -64,7 +67,8 @@ def build(name):
         # local crates. Leave Cargo's third-party dependencies in place.
         subprocess.run(["cargo", "clean", "--locked", "--profile", PROFILE,
                         "--manifest-path", str(app / "Cargo.toml"),
-                        "-p", binary.name, "-p", "luma-ui", "-p", "luma-app"], check=True)
+                        "-p", binary.name, "-p", "luma-ui", "-p", "luma-app",
+                        *(["-p", "luma-pdf"] if name == "trazo" else [])], check=True)
         stamp.unlink(missing_ok=True)
     compile_app(app)
     if inputs(app, image) != key:

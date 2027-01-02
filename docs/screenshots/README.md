@@ -1,5 +1,9 @@
 # Luma screenshot history
 
+## Luma PDF · working tree based on 188572e
+
+[Save dialog and portal tests](pdf-portal-188572e/README.md) on Magnolia at 1× and 1.5×, January 2, 2027.
+
 ## Login screen, accounts and lock · aa2b544
 
 QEMU with a virtual display, January 2, 2027. Original 1280 × 800 captures at 1×, software rendering, Luma's own artwork and disposable accounts.

@@ -1370,6 +1370,7 @@ impl Finder {
                     .size_full()
                     .object_fit(ObjectFit::ScaleDown),
             ),
+            Preview::Pdf(viewer) => div().size_full().child(viewer.clone()),
             Preview::Pages(pages) => div().size_full().child(
                 div()
                     .id("pages")

@@ -41,6 +41,16 @@ Aim for better efficiency than GNOME on Magnolia while preserving visual quality
 
 Write Luma's own applications in Rust. Follow Apple's macOS Human Interface Guidelines for placement, behavior and keyboard navigation while keeping Luma's artwork original. Measure launch cost, idle and active CPU, proportional memory and graphics work on Magnolia. Prefer on-demand tools. Clearly identify external application launchers and distinguish prototypes from complete replacements.
 
+### PDF workflows
+
+Follow the [Luma PDF rules and acceptance tests](docs/luma-pdf.md#required-pdf-workflows). Apply these rules to every Luma app, shell preview and thumbnail provider.
+
+- Use the shared system API and viewer. Never build an app-specific PDF viewer or call PDF engines directly, including PDFium, Krilla and Hayro.
+- Render only requested pages or regions on demand. Bound caches by bytes, rasterize again at the target zoom and display scale, and never use intermediate PNG files on disk.
+- Isolate external document processing. Start engines lazily, avoid simultaneous engine initialization by default and avoid unnecessary resident services.
+- Keep new PDF generation separate from existing PDF modification, including Save As. Never automatically regenerate an existing document with Krilla or another writer. Preserve text, vectors, forms and metadata. Refuse unsafe saves.
+- Detect digital signatures before modification. Explain the consequences and require a decision before proceeding. Treat inconclusive detection as unknown.
+
 ### Native icon and window checks
 
 For each new native application or change to its icon, window chrome or renderer, complete the applicable checks before publishing the change.

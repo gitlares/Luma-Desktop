@@ -12,7 +12,7 @@ REPORT = ROOT / "docs/licenses/linux.tsv"
 
 def inventory():
     rows = set()
-    for name in ("experiments/compositor", "experiments/gpui", "apps/trazo"):
+    for name in ("experiments/compositor", "experiments/gpui", "apps/trazo", "crates/luma-pdf"):
         manifest = ROOT / name / "Cargo.toml"
         data = json.loads(subprocess.check_output([
             "cargo", "metadata", "--locked", "--offline", "--all-features",
@@ -21,7 +21,7 @@ def inventory():
         ]))
         for package in data["packages"]:
             if package["id"] in data["workspace_members"] or (
-                package["name"] in {"luma-ui", "luma-app"} and package["source"] is None
+                package["name"] in {"luma-ui", "luma-app", "luma-pdf"} and package["source"] is None
                 and Path(package["manifest_path"]) == ROOT / "crates" / package["name"] / "Cargo.toml"
             ):
                 if package["license"] != "MIT":

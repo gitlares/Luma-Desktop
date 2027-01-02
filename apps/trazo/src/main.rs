@@ -2,6 +2,7 @@
 mod app;
 mod files;
 mod find;
+mod picker;
 mod recovery;
 mod search;
 use files::{File, Problem};
@@ -20,7 +21,14 @@ struct Labels {
     new: &'static str,
     open: &'static str,
     save: &'static str,
+    export_pdf: &'static str,
     save_as: &'static str,
+    folder: &'static str,
+    parent: &'static str,
+    empty: &'static str,
+    loading: &'static str,
+    name: &'static str,
+    path_label: &'static str,
     cancel: &'static str,
     discard: &'static str,
     find: &'static str,
@@ -32,7 +40,7 @@ struct Labels {
     recovered: &'static str,
     draft_error: &'static str,
     warning: &'static str,
-    errors: [&'static str; 5],
+    errors: [&'static str; 6],
 }
 fn labels(lang: &str) -> Labels {
     if lang.split(['-', '_', '.']).next() == Some("es") {
@@ -44,6 +52,13 @@ fn labels(lang: &str) -> Labels {
             open: "Abrir",
             save: "Guardar",
             save_as: "Guardar como",
+            export_pdf: "Exportar PDF",
+            folder: "Carpeta",
+            parent: "↑ Subir",
+            empty: "No hay documentos compatibles",
+            loading: "Cargando…",
+            name: "Nombre",
+            path_label: "Archivo",
             cancel: "Cancelar",
             discard: "Descartar",
             find: "Buscar",
@@ -61,6 +76,7 @@ fn labels(lang: &str) -> Labels {
                 "No se pudo acceder al archivo.",
                 "El documento supera el límite de esta versión.",
                 "Guarda como .rtf para conservar el formato.",
+                "Usa .pdf y comprueba que la fuente admita todos los caracteres.",
             ],
         }
     } else {
@@ -72,6 +88,13 @@ fn labels(lang: &str) -> Labels {
             open: "Open",
             save: "Save",
             save_as: "Save As",
+            export_pdf: "Export PDF",
+            folder: "Folder",
+            parent: "↑ Up",
+            empty: "No supported documents",
+            loading: "Loading…",
+            name: "Name",
+            path_label: "File",
             cancel: "Cancel",
             discard: "Discard",
             find: "Find",
@@ -89,6 +112,7 @@ fn labels(lang: &str) -> Labels {
                 "Could not access the file.",
                 "This document exceeds the current limits.",
                 "Save as .rtf to keep formatting.",
+                "Use .pdf and check that the font supports all characters.",
             ],
         }
     }
@@ -101,6 +125,7 @@ impl Labels {
             Problem::Io => 2,
             Problem::TooLarge => 3,
             Problem::Styled => 4,
+            Problem::Pdf => 5,
         }]
     }
 }
@@ -136,6 +161,7 @@ enum TaskKind {
     Open,
     Save,
     SaveAs,
+    ExportPdf,
     Close,
     Cancel,
     Discard,
@@ -169,7 +195,7 @@ struct TrazoWindow {
     recovered: bool,
     pending: bool,
     draft_error: bool,
-    field: Option<(TaskKind, Entity<EditorView>)>,
+    field: Option<picker::Picker>,
     search: Option<search::Search>,
     closing: bool,
     error: Option<Problem>,
@@ -313,48 +339,12 @@ impl TrazoWindow {
         )
     }
     fn focus(&self, w: &mut Window, cx: &mut Context<Self>) {
-        let target = self.field.as_ref().map(|(_, f)| f).unwrap_or(&self.editor);
-        target.update(cx, |e, cx| e.focus_in(w, cx));
-    }
-    fn prompt(&mut self, which: TaskKind, w: &mut Window, cx: &mut Context<Self>) {
-        self.search = None;
-        let folder = self
-            .file
-            .path
+        let target = self
+            .field
             .as_ref()
-            .and_then(|p| p.parent().map(PathBuf::from))
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("."));
-        let start = if which == Open {
-            format!("{}/", folder.display())
-        } else {
-            folder
-                .join(format!("{}.rtf", self.labels.untitled))
-                .display()
-                .to_string()
-        };
-        let cfg = EditorConfig::builder().plugin(paragraph()).build().unwrap();
-        let entry = cfg
-            .open(
-                DocumentSource::Blocks(vec![gpdoc::Node::textblock("paragraph", start)]),
-                cx,
-            )
-            .unwrap();
-        entry.update(cx, |editor, cx| {
-            let end = gpdoc::DocPos(editor.editor().document().size() - 1);
-            let selection = if which == Open {
-                gpdoc::Selection::caret(end)
-            } else {
-                let stem = self.labels.untitled.encode_utf16().count();
-                gpdoc::Selection::Text {
-                    anchor: gpdoc::DocPos(end.0 - stem - 4),
-                    head: gpdoc::DocPos(end.0 - 4),
-                }
-            };
-            let _ = editor.select_document(selection, w, cx);
-        });
-        self.field = Some((which, entry));
-        self.focus(w, cx);
+            .map(|p| &p.entry)
+            .unwrap_or(&self.editor);
+        target.update(cx, |e, cx| e.focus_in(w, cx));
     }
     fn save(
         &mut self,
@@ -367,6 +357,7 @@ impl TrazoWindow {
             return Err(Problem::Unsupported);
         }
         let doc = view.editor().document();
+        let export = self.field.as_ref().is_some_and(|p| p.mode == ExportPdf);
         let mut file = self.file.clone();
         let doc = doc.clone();
         let saved = doc.root().clone();
@@ -374,15 +365,23 @@ impl TrazoWindow {
         self.saving = true;
         let job = cx.background_executor().spawn(async move {
             let path = std::path::absolute(path)?;
+            if export {
+                files::export_pdf(&path, &doc)?;
+                return Ok(None);
+            }
             file.save(path, &doc)?;
-            Ok::<_, Problem>(file)
+            Ok::<_, Problem>(Some(file))
         });
         cx.spawn(async move |_, cx| {
             let result = job.await;
             let _ = handle.update(cx, move |s, w, cx| {
                 s.saving = false;
                 match result {
-                    Ok(file) => {
+                    Ok(None) => {
+                        s.field = None;
+                        s.focus(w, cx);
+                    }
+                    Ok(Some(file)) => {
                         s.file = file;
                         s.saved = saved;
                         s.recovered = false;
@@ -422,7 +421,7 @@ impl TrazoWindow {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), Problem> {
-        if matches!(action, Open | SaveAs | Close | Cancel) {
+        if matches!(action, Open | ExportPdf | SaveAs | Close | Cancel) {
             self.search = None;
         }
         match action {
@@ -449,21 +448,20 @@ impl TrazoWindow {
                 }
             }
             Later => w.remove_window(),
-            Open | SaveAs => self.prompt(action, w, cx),
+            Open | ExportPdf | SaveAs => self.prompt(action, w, cx),
             Submit => {
-                let Some((mode, field)) = &self.field else {
+                let Some(picker) = &self.field else {
                     return Ok(());
                 };
-                let doc = field.read(cx).editor().document();
-                if doc.blocks().len() != 1 {
-                    return Err(Problem::Unsupported);
-                }
-                let name = doc.blocks()[0].text_content();
-                if name.is_empty() {
-                    return Err(Problem::Unsupported);
-                }
-                let path = PathBuf::from(name);
-                if *mode == Open {
+                let path = match picker.chosen() {
+                    Some((path, true)) => {
+                        self.browse(path, w, cx);
+                        return Ok(());
+                    }
+                    Some((path, false)) => path,
+                    None => picker.path(cx)?,
+                };
+                if picker.mode == Open {
                     cx.defer(move |cx| app::open(Some(path), cx));
                     self.field = None;
                     self.focus(w, cx);
@@ -528,6 +526,13 @@ impl TrazoWindow {
         let k = &e.keystroke;
         let m = k.modifiers;
         let key = k.key.as_str();
+        if let Some(p) = self.field.as_mut()
+            && !matches!(key, "enter" | "up" | "down" | "escape")
+            && !(key == "s" && (m.platform || m.control))
+            && p.selected.take().is_some()
+        {
+            cx.notify();
+        }
         let document_focused = || {
             self.field.is_none()
                 && !self.closing
@@ -538,6 +543,7 @@ impl TrazoWindow {
                 "w" => Close,
                 "q" => Quit,
                 "s" if self.field.is_some() => Submit,
+                "e" if m.shift && document_focused() => ExportPdf,
                 "s" if m.shift => SaveAs,
                 "s" => Save,
                 "o" if !self.closing => Open,
@@ -647,8 +653,13 @@ impl Render for TrazoWindow {
             .flex_shrink_0()
             .border_b_1()
             .border_color(rgb(0xe1e0e8));
-        if let Some((mode, entry)) = &self.field {
+        if let Some(p) = &self.field {
             bar = bar
+                .child(div().text_size(px(13.)).child(if p.mode == Open {
+                    l.path_label
+                } else {
+                    l.name
+                }))
                 .child(
                     div()
                         .flex_1()
@@ -659,14 +670,18 @@ impl Render for TrazoWindow {
                         .border_1()
                         .border_color(rgb(0x8867e5))
                         .child(
-                            EditorSurface::new(entry)
+                            EditorSurface::new(&p.entry)
                                 .text_size(px(14.))
                                 .layout(|d| d.px(px(7.)).py(px(3.))),
                         ),
                 )
                 .child(self.button(l.cancel, Cancel, false, cx))
                 .child(self.button(
-                    if *mode == Open { l.open } else { l.save },
+                    match p.mode {
+                        Open => l.open,
+                        ExportPdf => l.export_pdf,
+                        _ => l.save,
+                    },
                     Submit,
                     true,
                     cx,
@@ -694,6 +709,7 @@ impl Render for TrazoWindow {
                 (l.open, Open),
                 (l.save, Save),
                 (l.save_as, SaveAs),
+                (l.export_pdf, ExportPdf),
                 (l.find, Find),
             ] {
                 bar = bar.child(self.button(label, action, false, cx))
@@ -758,14 +774,17 @@ impl Render for TrazoWindow {
                         .child(l.error(e)),
                 )
             })
-            .child(
-                div().flex_1().min_h_0().child(
-                    EditorSurface::new(&self.editor)
-                        .text_size(px(17.))
-                        .line_height(px(26.))
-                        .layout(|d| d.px(px(34.)).py(px(26.))),
-                ),
-            )
+            .when_some(self.field.as_ref(), |d, p| d.child(self.picker_view(p, cx)))
+            .when(self.field.is_none(), |d| {
+                d.child(
+                    div().flex_1().min_h_0().child(
+                        EditorSurface::new(&self.editor)
+                            .text_size(px(17.))
+                            .line_height(px(26.))
+                            .layout(|d| d.px(px(34.)).py(px(26.))),
+                    ),
+                )
+            })
     }
 }
 fn main() -> std::io::Result<()> {
@@ -831,10 +850,20 @@ fn window(
                         return;
                     }
                     let key = event.keystroke.key.as_str();
-                    if !matches!(key, "escape" | "enter" | "tab") {
+                    if !matches!(key, "escape" | "enter" | "tab" | "up" | "down") {
                         return;
                     }
                     let _ = prompt.update(cx, |s: &mut TrazoWindow, cx| {
+                        if matches!(key, "up" | "down")
+                            && let Some(p) = &mut s.field
+                            && !p.entry.read(cx).is_composing()
+                        {
+                            cx.stop_propagation();
+                            w.prevent_default();
+                            p.move_selection(key == "down");
+                            cx.notify();
+                            return;
+                        }
                         if key == "tab"
                             && let Some(panel) = &s.search
                             && panel.focused(w, cx)
@@ -864,9 +893,9 @@ fn window(
                                 Cancel
                             }
                             "enter"
-                                if s.field.as_ref().is_some_and(|(_, e)| {
-                                    e.read(cx).focus_handle(cx).is_focused(w)
-                                        && !e.read(cx).is_composing()
+                                if s.field.as_ref().is_some_and(|p| {
+                                    p.entry.read(cx).focus_handle(cx).is_focused(w)
+                                        && !p.entry.read(cx).is_composing()
                                 }) =>
                             {
                                 Submit
