@@ -407,3 +407,9 @@ The owner asked for a start like a Mac's, with Luma's mark instead of text, and 
 - `plymouth quit --retain-splash` leaves the console in graphics mode, and the kernel then ignores greetd's change to console 7. Luma did not open. `hold-screen` draws the mark again after the change instead.
 - The boot files grew from about 77 to 84 MB, mostly text rendering libraries and fonts. The time this adds on the card was not measured.
 - Not tested: the MacBook's retina display and its change from the firmware display to `i915`, an external monitor, and an installed system.
+
+### Software Update in the Luma menu
+
+The owner could not find the updater, which was only in the launcher. The Luma menu now has `Software Update…` below About, with `1 update` beside it when a daily check finds a new version. The check leaves a file that the menu looks for when it opens. It adds no resident process. An update panel in Settings is left for later.
+
+All 36 shell unit tests passed. In QEMU, from the image on the SD card (f436dd6), the entry appeared with its note, opened the updater, and the real check against GitHub removed the note. The [capture](screenshots/2027-01-01-software-update/menu.png) is 1280 × 800 at 1× with llvmpipe. It misses the top of the menu because of the incomplete tiles already seen on this virtual display. The menu has not been seen on a physical screen yet.

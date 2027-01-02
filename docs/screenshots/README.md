@@ -148,3 +148,7 @@ Terminal shows a bare glyph in the Applications grid because its installed icon 
 ## 2027-01-02 · Start screen
 
 QEMU, 1280 × 800 at 1×, live image built from afda33e plus the start screen, English. [Loading](2027-01-02-start/loading.png), [locked drive](2027-01-02-start/locked.png), [messages after Escape](2027-01-02-start/messages.png), [boot menu](2027-01-02-start/menu.png) and [Shut Down](2027-01-02-start/shut-down.png).
+
+## Software Update in the Luma menu · January 1, 2027
+
+QEMU with llvmpipe, 1280 × 800 at 1×, package f436dd6 with the new menu and updater, English. [Menu](2027-01-01-software-update/menu.png). Incomplete tiles on this virtual display hide the top of the menu. Demo data only.
