@@ -168,6 +168,7 @@ The Spanish Trackpad page was exercised with virtual devices on Magnolia at 1920
 
 See the [audit and ownership matrix by application](application-architecture.md) and [Magnolia measurements and raw data](../benchmarks/application-lifecycle/README.md). In the virtual Luma preview, ten Trazo documents shared one process and client PSS dropped from 314.0 to 97.3 MiB. Physical session checks remain open below.
 
+- [ ] L82 · Fix Command+Q in Notes. On [Magnolia with Alpha 4](screenshots/alpha4/hdmi/validation.md), the window closed but the Notes process kept running. Verify that Quit exits the process and reopening Notes restores the last confirmed save.
 - [ ] L70 · Enforce the [single-instance policy](application-architecture.md) across direct and desktop launches in two physical sessions.
 - [ ] L71 · Verify multi-document Trazo, staged quit, independent history and duplicate file handling on the physical desktop (L33).
 - [ ] L72 · Repeat the graphical process audit on a packaged session with the panel, plugins, Notes and transient shell utilities (L27, L47).
