@@ -1,4 +1,4 @@
-# Luma Terminal · opt-in Wayland experiment
+# Luma Terminal · native Wayland terminal
 
 The separate Cargo root keeps the Rust emulator and PTY out of the panel.
 Both programs build the same local luma-ui library containing the window
@@ -27,9 +27,9 @@ Luma mark. Resize and repeat. Drag over the output and use Command+C and
 Command+V to paste into a harmless prompt. Interrupt `sleep 30` with
 Control+C. Check that `exit` closes both the shell and the test client.
 
-For Dock tests, put the executable beside luma-gpui or on PATH and
-set `LUMA_NATIVE_TERMINAL=1` for that panel only. Without the flag or the
-binary, the existing launcher still opens Ptyxis. The optional desktop
+The Dock opens this terminal when the executable is beside luma-gpui or
+on PATH. It opens Ptyxis when the executable is missing or fails within
+five seconds. Set `LUMA_NATIVE_TERMINAL=0` for the panel to use Ptyxis. The optional desktop
 entry needs luma-terminal on PATH and the original assets/brand/terminal.svg
 installed as org.luma.Terminal.svg in hicolor/scalable/apps. Run the build
 and session in a private checkout. Never replace a running executable.
