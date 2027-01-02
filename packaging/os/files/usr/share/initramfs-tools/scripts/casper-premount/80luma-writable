@@ -1,0 +1,29 @@
+#!/bin/sh
+# casper stops the start when the partition that keeps changes exists but cannot be
+# written, for example after moving the LOCK tab of an SD card. Write a file, read it back
+# from the drive, and start without saving if that fails.
+[ "$1" = prereqs ] && exit 0
+grep -qw persistent /proc/cmdline || exit 0
+drive=/dev/disk/by-label/LUMA changes=/dev/disk/by-label/writable
+# casper waits for slow drives too, but only after this script.
+tries=0
+while [ ! -e "$drive" ] && [ $tries -lt 15 ]; do sleep 1; tries=$((tries + 1)); done
+udevadm settle --timeout=10 || :
+# The first start creates it.
+[ -e "$changes" ] || exit 0
+point=/luma-test token=$(cat /proc/sys/kernel/random/uuid)
+saves() {
+    mount -t ext4 -o rw "$changes" $point || return 1
+    echo "$token" > $point/.luma-test && sync
+    umount $point || return 1
+    echo 3 > /proc/sys/vm/drop_caches
+    mount -t ext4 -o rw "$changes" $point || return 1
+    [ "$(cat $point/.luma-test)" = "$token" ]; result=$?
+    rm -f $point/.luma-test
+    umount $point && return $result
+}
+mkdir -p $point
+saves 2>/dev/null && exit 0
+printf 'PERSISTENT=""\nNOPERSISTENT="Yes"\n' >> /conf/param.conf
+margin='                                        '
+printf '\n%sThis drive is locked. Luma will start, but changes will not be saved.\n' "$margin" > /dev/console
