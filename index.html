@@ -71,24 +71,47 @@
   <section id="install">
     <div class="install-intro">
     <h2 data-es="Prueba Luma.">Try Luma.</h2>
-    <p data-es="Instala Luma junto a GNOME en Ubuntu y elige tu escritorio al iniciar sesión. También puedes probarlo en una sesión virtual.">Install Luma alongside GNOME on Ubuntu and choose your desktop at sign-in. You can also try it in a virtual session.</p>
+    <p data-es="Si ya usas Ubuntu, conserva GNOME y elige tu escritorio al iniciar sesión. Para explorar Luma sin instalarlo, prueba la imagen Live en una máquina virtual.">Keep GNOME and choose your desktop at sign-in on Ubuntu. To explore Luma without installing it, try the Live image in a virtual machine.</p>
     <div class="actions">
-      <a class="primary" href="https://github.com/gitlares/Luma-Desktop/releases/tag/apt-testing" data-es="Descargar versión de prueba">Download testing release</a>
-      <a href="https://github.com/gitlares/Luma-Desktop/blob/main/experiments/compositor/README.md#virtual-output" data-es="Guía de sesión virtual">Virtual session guide</a>
+      <a class="primary" href="https://github.com/gitlares/Luma-Desktop/releases/tag/apt-stable" data-es="Paquetes de Stable">Stable packages</a>
+      <a href="https://github.com/gitlares/Luma-Desktop/blob/65fd8261260ff001781d8a2e6a2b720c4a63fc0c/packaging/README.md" data-es="Guía para crear la ISO">ISO build guide</a>
     </div>
-    <p class="note" data-es="Versión experimental. Usa solo datos de prueba.">Experimental release. Use test data only.</p>
+    <p class="note" data-es="Luma sigue en fase experimental, incluso en Stable. Usa un equipo de pruebas.">Luma is experimental even on Stable. Use a test machine.</p>
     </div>
     <div class="guide">
     <h3>Ubuntu 26.04 LTS · amd64</h3>
     <details open>
-      <summary data-es="Cómo instalar Luma">How to install Luma</summary>
-      <p data-es="Usa un equipo de pruebas. El bloqueo de pantalla y la recuperación de sesión aún tienen limitaciones. Los paquetes pueden ser anteriores a las capturas.">Use a test machine. Screen locking and session recovery still have limitations. Packages may predate the screenshots.</p>
+      <summary data-es="Instalar junto a GNOME">Install alongside GNOME</summary>
       <ol>
-        <li data-es="En la sección Assets de GitHub, descarga el archivo luma-desktop_…_amd64.deb más reciente.">Under Assets on GitHub, download the latest luma-desktop_…_amd64.deb file.</li>
-        <li><span data-es="Abre la terminal en la carpeta de descarga. Sustituye VERSION por la versión exacta del archivo y ejecuta el comando.">Open a terminal in the download folder. Replace VERSION with the exact version in the filename and run the command.</span>
-        <pre><code>sudo apt install ./luma-desktop_VERSION_amd64.deb</code></pre></li>
-        <li data-es="Cierra sesión y selecciona Luma en el menú de sesiones. Para volver, elige GNOME.">Sign out and choose Luma from the session menu. Choose GNOME to switch back.</li>
+        <li data-es="Abre Paquetes de Stable. En Assets, guarda solo el archivo luma-desktop_…_amd64.deb más reciente en una carpeta vacía. Omite luma-os para conservar tu gestor de inicio de sesión.">Open Stable packages. Under Assets, save only the latest luma-desktop_…_amd64.deb in an empty folder. Skip luma-os to keep your login manager.</li>
+        <li><span data-es="Abre una terminal en esa carpeta y ejecuta este comando.">Open a terminal in that folder and run this command.</span>
+        <pre><code>sudo apt install ./luma-desktop_*_amd64.deb</code></pre></li>
+        <li data-es="Cierra sesión y elige Luma en el menú de sesiones. Para volver, elige GNOME al iniciar sesión.">Sign out and select Luma from the session menu. Choose GNOME at sign-in to switch back.</li>
       </ol>
+    </details>
+    <details>
+      <summary data-es="Probar sin instalar">Try without installing</summary>
+      <ol>
+        <li data-es="La ISO se genera localmente. Necesitas Git, Docker, GitHub CLI con sesión iniciada y shasum. No hay una ISO pública para descargar.">Build the ISO locally with Git, Docker, an authenticated GitHub CLI and shasum. There is no public ISO download.</li>
+        <li><span data-es="Ejecuta estos comandos en una terminal. La imagen queda en packaging/out.">Run these commands in a terminal. The image appears in packaging/out.</span>
+        <pre><code>git clone https://github.com/gitlares/Luma-Desktop.git luma-live
+cd luma-live
+git checkout 65fd8261260ff001781d8a2e6a2b720c4a63fc0c
+./packaging/prepare-live.sh
+./packaging/build-image.sh
+./packaging/check-live.sh packaging/out/*.iso</code></pre></li>
+        <li><a href="https://github.com/gitlares/Luma-Desktop/blob/65fd8261260ff001781d8a2e6a2b720c4a63fc0c/packaging/README.md#testing" data-es="Arranca la ISO en una máquina virtual">Boot the ISO in a VM</a><span data-es=" con UEFI de 64 bits y elige Try Luma. Los cambios se descartan al apagar."> with 64-bit UEFI and select Try Luma. Changes disappear at shutdown.</span></li>
+      </ol>
+    </details>
+    <details>
+      <summary data-es="Explorar el instalador en una máquina virtual">Explore the installer in a VM</summary>
+      <p data-es="Usa un disco virtual vacío de 36 GiB y arranca la ISO. Elige Install Luma y revisa idioma, ubicación, teclado, particiones y usuario. Cancela antes de confirmar para salir sin escribir en el disco.">Attach a blank 36 GiB virtual disk and boot the ISO. Choose Install Luma and review language, location, keyboard, partitions and user setup. Cancel before confirming to leave the disk untouched.</p>
+      <p data-es="Probamos hasta la creación del usuario. La instalación completa y el arranque desde disco siguen sin validar. Evita usar un disco con datos.">We tested through user setup. Full installation and booting from disk remain unverified. Avoid disks containing data.</p>
+    </details>
+    <details>
+      <summary data-es="Actualizar o cambiar de canal">Update or switch channels</summary>
+      <p data-es="Abre Ajustes del Sistema → Actualización de software. Consulta las novedades, busca actualizaciones o vuelve a la versión anterior si está disponible.">Open System Settings → Software Update. Read release notes, check for updates or restore the previous version when available.</p>
+      <p data-es="Stable y Development son canales de actualización, no ramas de Git. Las versiones probadas en Development pasan a Stable sin recompilarse. Stable es el canal inicial. Elige Development para probar cambios antes. La selección afecta a todo el equipo. Volver a Stable no reduce la versión instalada.">Stable and Development are update channels. Builds tested in Development reach Stable without recompilation. New installations use Stable. Choose Development for earlier builds. The channel applies to the whole computer. Switching back to Stable does not downgrade your installation.</p>
     </details>
     <details>
       <summary data-es="¿Funciona en mi Mac?">Will it work on my Mac?</summary>
