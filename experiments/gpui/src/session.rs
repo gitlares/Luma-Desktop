@@ -115,6 +115,14 @@ impl Desk {
         }
         match msg {
             key if key.starts_with("media ") => return self.media_key(&key[6..], cx),
+            drop if drop.starts_with("pin ") => {
+                if let Err(e) = self.running.pin(&drop[4..], cx) {
+                    eprintln!("Dock pins: {e}");
+                }
+            }
+            drop if drop.starts_with("place ") => {
+                return crate::finder::desktop::place(drop[6..].into(), cx);
+            }
             "dock-show" => self.dock_visible = true,
             "dock-hide" => self.dock_visible = false,
             "glass-on" => self.glass = true,

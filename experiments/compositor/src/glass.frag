@@ -40,7 +40,7 @@ void main() {
     float glint = max(0.0, dot(normal, vec2(-0.52, -0.85)));
     float edge = smoothstep(-2.2, -0.4, d);
     float light = 0.025 + 0.08 * (1.0 - v_coords.y);
-    float highlight = edge * (0.12 + 0.56 * glint) + bevel * 0.11;
+    float highlight = edge * (0.04 + 0.56 * glint) + bevel * 0.11;
     c = mix(c, vec3(0.96, 0.98, 1.0), light + highlight);
     c *= 1.0 - 0.13 * (rim - edge) * (1.0 - glint);
     float a = alpha * (1.0 - smoothstep(-0.5, 0.5, d));

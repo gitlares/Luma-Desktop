@@ -217,6 +217,16 @@ impl Running {
         let Some(pins) = reorder(&self.pins, id, slot.is_some(), anchor) else {
             return Ok(false);
         };
+        self.store(pins, cx)
+    }
+    /// Keep an application dropped on the Dock, even one that never ran.
+    pub fn pin(&mut self, id: &str, cx: &mut Context<Desk>) -> std::io::Result<bool> {
+        match reorder(&self.pins, id, true, None) {
+            Some(pins) if !self.pins.iter().any(|p| p == id) => self.store(pins, cx),
+            _ => Ok(false),
+        }
+    }
+    fn store(&mut self, pins: Vec<String>, cx: &mut Context<Desk>) -> std::io::Result<bool> {
         let file = path()?;
         fs::create_dir_all(file.parent().unwrap())?;
         let tmp = file.with_extension(format!("{}.tmp", std::process::id()));

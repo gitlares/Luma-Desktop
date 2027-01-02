@@ -168,6 +168,7 @@ fn main() {
         )
         .detach_and_log_err(cx);
         Dock::open(desk.clone(), cx);
+        finder::desktop::watch(cx);
         if role == Role::Combined && !shell_only {
             open_notes(desk, cx);
         }
@@ -624,6 +625,12 @@ impl Desk {
 }
 
 // The original Sway lab remains usable as a separate baseline.
+/// A dragged application was released outside its window. Only the compositor
+/// knows what is under the pointer there.
+fn drop_outside(id: &str, file: &std::path::Path) {
+    window_command(&format!("drop {id}\t{}", file.display()), "");
+}
+
 fn window_command(action: &str, cmd: &'static str) {
     if let Some(path) = std::env::var_os("LUMA_CONTROL") {
         let send = std::os::unix::net::UnixDatagram::unbound().and_then(|socket| {

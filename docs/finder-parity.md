@@ -51,7 +51,9 @@ No item here has been checked on a physical display or compared side by side wit
 | Volumes | List and eject mounted volumes | Built |
 | Windows | Tabs, new window, move tab to a window | Probe (tabs) |
 | Windows | Merge windows, show all tabs, cycle windows inside Finder | Pending |
-| Desktop | Icons on the desktop, Stacks | Pending, needs a shell surface |
+| Desktop | Icons for `~/Desktop`: select, open, Move to Trash, live updates | Probe (`LUMA_PROBE=desktop`) |
+| Desktop | Dragging an app from Applications to the desktop or the Dock | Probe |
+| Desktop | Stacks, free placement, renaming on the desktop, dragging desktop icons | Pending |
 | Settings | New window target, extensions, warnings, Trash, search scope, tags | Probe (opens) |
 | System | AirDrop, iCloud Drive, Shared, Time Machine, Quick Actions and Services | No |
 | Text | Input methods and dead keys in name and search fields | Pending (L14) |

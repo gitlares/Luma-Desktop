@@ -42,8 +42,12 @@ impl Drag {
             launcher: item.code == 'L',
         })
     }
-    pub fn update(&mut self, at: Point<Pixels>, layout: (settings::Edge, bool, i32, usize)) {
-        let (edge, auto, n, count) = layout;
+    pub fn update(
+        &mut self,
+        at: Point<Pixels>,
+        layout: (settings::Edge, bool, i32, usize, Option<usize>),
+    ) {
+        let (edge, auto, n, count, split) = layout;
         let x = f32::from(at.x);
         let y = f32::from(at.y);
         if !self.moving && (x - f32::from(self.start.x)).hypot(y - f32::from(self.start.y)) < 5. {
@@ -51,7 +55,7 @@ impl Drag {
         }
         self.moving = true;
         self.at = at;
-        let (w, h) = Dock::dimensions(edge, n, count);
+        let (w, h) = Dock::dimensions(edge, n, count, split);
         let (l, t, sw, sh) = shelf(Dock::anchor(edge, auto).0, w, h).unwrap();
         let away = distance(
             [x, y],

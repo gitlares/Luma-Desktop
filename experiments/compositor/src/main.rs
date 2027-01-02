@@ -409,6 +409,10 @@ impl App {
             self.pointing.command(text);
             return;
         }
+        if let Some(app) = verb.strip_prefix("drop ") {
+            self.drop_application(app);
+            return;
+        }
         if self.cursor_command(verb) || self.desktop_command(verb) {
             return;
         }

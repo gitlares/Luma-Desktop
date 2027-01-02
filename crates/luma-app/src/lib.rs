@@ -158,6 +158,40 @@ impl Primary {
     }
 }
 
+/// One message each time something in a folder changes. Nothing polls.
+pub fn watch(dir: &Path) -> io::Result<async_channel::Receiver<()>> {
+    use std::{ffi::CString, fs::File, io::Read, os::unix::ffi::OsStrExt, os::unix::io::FromRawFd};
+    unsafe extern "C" {
+        fn inotify_init1(flags: i32) -> i32;
+        fn inotify_add_watch(fd: i32, path: *const std::ffi::c_char, mask: u32) -> i32;
+    }
+    const CLOSE_ON_EXEC: i32 = 0o2_000_000;
+    // Attributes, finished writes, moves in and out, creation and deletion.
+    const MASK: u32 = 0x4 | 0x8 | 0x40 | 0x80 | 0x100 | 0x200 | 0x400;
+    let name = CString::new(dir.as_os_str().as_bytes())?;
+    // SAFETY: no pointers. A valid descriptor is owned by the file at once.
+    let fd = unsafe { inotify_init1(CLOSE_ON_EXEC) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut events = unsafe { File::from_raw_fd(fd) };
+    // SAFETY: the name is a terminated string that outlives the call.
+    if unsafe { inotify_add_watch(fd, name.as_ptr(), MASK) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let (tx, rx) = async_channel::bounded(1);
+    std::thread::spawn(move || {
+        let mut buffer = [0; 4096];
+        while events.read(&mut buffer).is_ok_and(|n| n > 0) {
+            // A message already waiting covers this change too.
+            if let Err(async_channel::TrySendError::Closed(_)) = tx.try_send(()) {
+                break;
+            }
+        }
+    });
+    Ok(rx)
+}
+
 pub fn paths(args: impl Iterator<Item = OsString>) -> io::Result<Request> {
     let cwd = std::env::current_dir()?;
     Ok(args
