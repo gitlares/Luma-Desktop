@@ -15,7 +15,7 @@ Command or Control with N, O, S, Shift+S, W and Q controls documents. B, I and U
 
 ## Find and replace
 
-Command or Control + F opens the two fields. Search is literal and case-sensitive within a paragraph, including across adjacent formatted runs. Enter finds the next occurrence, Shift + Enter moves back, and G or Shift + G with the main modifier works from the document. Tab switches fields. In the replacement field Enter replaces the selected match and finds the next. Command or Control + Enter replaces all matches as a single undo step. Replacements take the first matched character’s formatting. Clear the replacement to delete matches. Escape closes the bar. A bulk operation is limited to 2,000 matches and 2 MiB of replacement text.
+Command or Control + F opens the two fields. Search is literal and case-sensitive by default within a paragraph, including across adjacent formatted runs. Ignore case and Whole words apply to navigation and both replacement commands. Case matching uses one-to-one lowercase mappings and preserves accents. Word characters include letters, numbers, underscores and combining marks U+0300–036F. These rules do not provide locale-specific segmentation or Unicode normalization. Enter finds the next occurrence, Shift + Enter moves back, and G or Shift + G with the main modifier works from the document. Tab switches fields. In the replacement field Enter replaces the selected match and finds the next. Command or Control + Enter replaces all matches as a single undo step. Replacements take the first matched character’s formatting. Clear the replacement to delete matches. Escape closes the bar. A bulk operation is limited to 2,000 matches and 2 MiB of replacement text.
 
 ## Recovery
 

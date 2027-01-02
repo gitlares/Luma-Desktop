@@ -4,6 +4,7 @@ pub(super) struct Search {
     pub query: Entity<EditorView>,
     replacement: Entity<EditorView>,
     status: String,
+    options: find::Options,
 }
 impl Search {
     pub fn new(cx: &mut App) -> Self {
@@ -12,6 +13,7 @@ impl Search {
             query: cfg.open(DocumentSource::Empty, cx).unwrap(),
             replacement: cfg.open(DocumentSource::Empty, cx).unwrap(),
             status: String::new(),
+            options: Default::default(),
         }
     }
     pub fn enter(&self, k: &Keystroke, w: &Window, cx: &App) -> Option<TaskKind> {
@@ -68,13 +70,24 @@ impl Search {
         }
         let doc = view.editor().document();
         let selected = view.editor().selection().bounds(doc);
-        let hits = find::matches(doc, &term);
+        match action {
+            IgnoreCase => self.options.ignore_case ^= true,
+            WholeWords => self.options.whole_words ^= true,
+            _ => {}
+        }
+        let hits = find::matches(doc, &term, self.options);
         let total = hits.len();
         if total == 0 {
             self.status = "0 / 0".into();
             return Ok(());
         }
         let current = hits.iter().position(|r| *r == selected);
+        if matches!(action, IgnoreCase | WholeWords)
+            && let Some(i) = current
+        {
+            self.status = format!("{} / {total}", i + 1);
+            return Ok(());
+        }
         if action == ReplaceAll || (action == Replace && current.is_some()) {
             let count = if action == ReplaceAll { total } else { 1 };
             if count > 2000 || new.len().saturating_mul(count) > 2 * 1024 * 1024 {
@@ -82,6 +95,12 @@ impl Search {
             }
             let mut tx = view.editor().transaction();
             for (i, range) in hits.iter().enumerate().rev() {
+                if matches!(action, IgnoreCase | WholeWords)
+                    && let Some(i) = current
+                {
+                    self.status = format!("{} / {total}", i + 1);
+                    return Ok(());
+                }
                 if action == ReplaceAll || Some(i) == current {
                     tx.push(
                         find::replacement(doc, range.clone(), &new)
@@ -166,6 +185,13 @@ impl TrazoWindow {
                     .child(field(&search.replacement))
                     .child(self.button(l.replace, Replace, false, cx))
                     .child(self.button(l.all, ReplaceAll, false, cx)),
+            )
+            .child(
+                row()
+                    .pl(px(84.))
+                    .gap(px(6.))
+                    .child(self.button(l.ignore_case, IgnoreCase, search.options.ignore_case, cx))
+                    .child(self.button(l.whole_words, WholeWords, search.options.whole_words, cx)),
             )
     }
 }
