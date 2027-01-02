@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a new Luma version
+StartLimitIntervalSec=3h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/luma-update --check
+# The network may not be ready after the start.
+Restart=on-failure
+RestartSec=15min

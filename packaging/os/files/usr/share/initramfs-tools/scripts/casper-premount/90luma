@@ -1,7 +1,26 @@
 #!/bin/sh
 # Copying the system to memory shows no progress, so say what is happening. Indented
-# because the left of a damaged screen may be unreadable.
+# because the left of a damaged screen may be unreadable. With the start screen, this
+# text is behind Escape and the bar follows the copy.
 [ "$1" = prereqs ] && exit 0
 grep -qw toram /proc/cmdline || exit 0
 margin='                                        '
 printf '\n%sLoading Luma into memory.\n%sThis can take five minutes. Do not turn off.\n\n' "$margin" "$margin" > /dev/console
+plymouth --ping 2>/dev/null || exit 0
+plymouth update --status=luma-copy-0
+# casper copies to a tmpfs with exactly the size of the contents, then moves it away.
+(
+    last=0
+    while [ ! -e /root/sbin/init ]; do
+        sleep 1
+        percent=$(df -k /cdrom_swap 2>/dev/null | awk '$NF == "/cdrom_swap" {print int($3 * 100 / $2)}')
+        if [ -z "$percent" ]; then
+            [ "$last" = 0 ] && continue
+            break
+        fi
+        [ "$percent" -lt 100 ] || percent=99
+        [ "$percent" = "$last" ] || plymouth update --status="luma-copy-$percent"
+        last=$percent
+    done
+    plymouth update --status=luma-copy-100
+) >/dev/null 2>&1 &

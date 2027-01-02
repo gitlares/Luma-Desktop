@@ -84,6 +84,11 @@ fn app_name(d: &Desk) -> Option<String> {
     Some(known.clone())
 }
 
+/// Whether a newer version waits, or nothing without the updater.
+fn waiting(updater: &str, note: &str) -> Option<bool> {
+    let exists = |path| std::path::Path::new(path).exists();
+    exists(updater).then(|| exists(note))
+}
 fn menus(d: &Desk) -> Vec<Menu> {
     use Run::*;
     let t = ui();
@@ -92,23 +97,25 @@ fn menus(d: &Desk) -> Vec<Menu> {
     } else {
         &t.about_computer
     };
-    let mut list = vec![Menu::new(
-        "",
-        vec![
-            item(about, "", Do(Action::About)),
-            Entry::Line,
-            item(format!("{}…", t.settings), "", Do(Action::Settings)),
-            Entry::Line,
-            item(
-                &t.restart_computer,
-                "",
-                Do(Action::Power(about::Power::Restart)),
-            ),
-            item(&t.shut_down, "", Do(Action::Power(about::Power::ShutDown))),
-            Entry::Line,
-            item(&t.log_out, "", Do(Action::Power(about::Power::LogOut))),
-        ],
-    )];
+    let mut system = vec![item(about, "", Do(Action::About))];
+    if let Some(ready) = d.update {
+        let note = if ready { t.update_ready.as_str() } else { "" };
+        system.push(item(&t.software_update, note, Do(Action::Update)));
+    }
+    system.extend([
+        Entry::Line,
+        item(format!("{}…", t.settings), "", Do(Action::Settings)),
+        Entry::Line,
+        item(
+            &t.restart_computer,
+            "",
+            Do(Action::Power(about::Power::Restart)),
+        ),
+        item(&t.shut_down, "", Do(Action::Power(about::Power::ShutDown))),
+        Entry::Line,
+        item(&t.log_out, "", Do(Action::Power(about::Power::LogOut))),
+    ]);
+    let mut list = vec![Menu::new("", system)];
     let Some(name) = app_name(d) else {
         // An empty desktop belongs to Finder.
         list.push(Menu::new(
@@ -212,6 +219,10 @@ impl Desk {
         }
         self.menu = next;
         match next {
+            // Two file checks when the menu opens, so nothing has to watch for updates.
+            Some(0) => {
+                self.update = waiting(UPDATER, UPDATE_READY);
+            }
             Some(NETWORK) => {
                 Self::refresh_network(cx);
                 self.list_networks(cx);
@@ -886,6 +897,12 @@ mod tests {
         for front in ["", "-", "org.luma.About", "org.luma.Alert"] {
             assert!(owners("other", front).is_empty());
         }
+    }
+    #[::core::prelude::v1::test]
+    fn update_note() {
+        assert_eq!(waiting("/nonexistent", "/"), None);
+        assert_eq!(waiting("/", "/nonexistent"), Some(false));
+        assert_eq!(waiting("/", "/"), Some(true));
     }
     #[::core::prelude::v1::test]
     fn clock_parts() {

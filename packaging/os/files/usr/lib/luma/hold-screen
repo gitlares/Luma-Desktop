@@ -1,0 +1,38 @@
+#!/bin/sh
+# Keep Luma's mark visible between the start screen and the login screen or the desktop. Changing consoles
+# clears the display, so draw the mark again on the console that greetd opens. It stays
+# until Luma draws its first frame. Skipped when a text login comes next.
+! grep -qw luma.text /proc/cmdline || exit 0
+fb=/sys/class/graphics/fb0 strip=/run/luma-mark ready=
+# A strip as wide as the screen, so that the display changes in a single write.
+prepare() {
+    screen=$(cat $fb/virtual_size $fb/stride $fb/bits_per_pixel 2>/dev/null)
+    [ "$screen" != "$ready" ] || return 0
+    [ "$(cat $fb/bits_per_pixel)" = 32 ] || return 1
+    IFS=, read -r width height < $fb/virtual_size
+    read -r stride < $fb/stride
+    # Same sizes and place as luma.script.
+    size=96
+    [ "$height" -lt 1000 ] || size=128
+    [ "$height" -lt 1300 ] || size=192
+    head -c $((size * stride)) /dev/zero > $strip
+    row=0
+    while [ $row -lt $size ]; do
+        dd if=/usr/share/luma/mark-$size.bgra of=$strip bs=$((size * 4)) count=1 skip=$row \
+            seek=$((row * stride + (width - size) / 2 * 4)) oflag=seek_bytes conv=notrunc 2>/dev/null
+        row=$((row + 1))
+    done
+    ready=$screen
+}
+draw() {
+    prepare && dd if=$strip of=/dev/fb0 bs=$((size * stride)) seek=$(((height - size) / 2 * stride)) \
+        oflag=seek_bytes conv=notrunc 2>/dev/null
+}
+# The start screen is still up, so this costs no time.
+prepare
+plymouth --wait
+draw
+tries=0
+while [ "$(cat /sys/class/tty/tty0/active)" != tty7 ] && [ $tries -lt 100 ]; do sleep 0.03; tries=$((tries + 1)); done
+draw
+rm -f $strip
