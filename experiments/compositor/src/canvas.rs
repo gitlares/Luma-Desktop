@@ -21,6 +21,9 @@ pub(super) struct Canvas {
     tracker: OutputDamageTracker,
     #[cfg(not(feature = "vulkan-lab"))]
     effects: effects::Effects,
+    /// The processor draws the picture, so it has to be finished before it is shown.
+    #[cfg(not(feature = "vulkan-lab"))]
+    software: bool,
 }
 /// The largest centered area of an output that keeps the proportions of a picture.
 #[cfg(any(not(feature = "vulkan-lab"), test))]
@@ -61,6 +64,7 @@ impl Canvas {
             },
             tracker: OutputDamageTracker::new(size, look.scale, Transform::Normal),
             effects,
+            software: direct && software(&mut app.renderer),
             look,
         })
     }
@@ -102,8 +106,13 @@ impl Canvas {
     ) -> Result<bool> {
         let (width, height) = self.size();
         let mut extra: Vec<Draw>;
-        if let Some(lock) = &app.lock {
-            extra = lock.scene(self.size(), self.look.scale, papers);
+        if app.lock.is_some() {
+            extra = Vec::new();
+            if let Some(view) = view {
+                app.draw_cursor(view, &mut extra)?;
+            }
+            let lock = app.lock.as_ref().unwrap();
+            extra.extend(lock.scene(self.size(), self.look.scale, papers));
         } else {
             let view = view.ok_or("Missing desktop view")?;
             extra = Vec::new();
@@ -183,6 +192,9 @@ impl Canvas {
         )?;
         let changed = result.damage.is_some();
         drop(fb);
+        if self.software {
+            let _ = result.sync.wait();
+        }
         if std::mem::take(&mut self.first) {
             wallpaper::release_staging_pages();
         }
@@ -236,12 +248,33 @@ impl Canvas {
         self.first = false;
         // The display waits for the work that has been handed to the driver.
         // SAFETY: no arguments, and the renderer makes its own context current.
-        renderer.with_context(|gl| unsafe { gl.Flush() })?;
+        let software = self.software;
+        renderer.with_context(|gl| unsafe {
+            if software { gl.Finish() } else { gl.Flush() }
+        })?;
         Ok(())
     }
 }
 fn period(look: &Look) -> Duration {
     Duration::from_nanos(1_000_000_000_000 / look.mode.refresh.max(1) as u64)
+}
+/// Virtual displays copy the picture as soon as it is presented. A processor that draws in
+/// the background would leave it half finished there. Graphics cards order this themselves.
+#[cfg(not(feature = "vulkan-lab"))]
+fn software(renderer: &mut GlesRenderer) -> bool {
+    use smithay::backend::renderer::gles::ffi;
+    renderer
+        .with_context(|gl| {
+            // The driver owns this string for the lifetime of the context.
+            let name = unsafe { gl.GetString(ffi::RENDERER) };
+            !name.is_null()
+                && ["llvmpipe", "softpipe"].iter().any(|n| {
+                    unsafe { std::ffi::CStr::from_ptr(name.cast()) }
+                        .to_string_lossy()
+                        .starts_with(n)
+                })
+        })
+        .unwrap_or(false)
 }
 /// Keep the drawings of displays that did not change.
 #[cfg(not(feature = "vulkan-lab"))]

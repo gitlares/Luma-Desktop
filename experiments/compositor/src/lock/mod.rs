@@ -137,15 +137,41 @@ impl Lock {
         false
     }
 }
+/// PAM refuses empty and disabled passwords, as on live media. A lock would never open again.
+fn can_unlock() -> bool {
+    let report = Command::new("/usr/bin/passwd").arg("-S").output();
+    let report = report.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    usable(&report.unwrap_or_default())
+}
+fn usable(report: &str) -> bool {
+    !matches!(report.split_whitespace().nth(1), Some("NP" | "L"))
+}
+#[test]
+fn never_locks_without_a_usable_password() {
+    assert!(usable("ana P 2027-01-01 0 99999 7 -1") && usable(""));
+    assert!(!usable("luma NP 2027-01-01 0 99999 7 -1") && !usable("luma L 2027-01-01"));
+}
 impl App {
     pub(super) fn lock_screen(&mut self, time: u32) {
-        if self.lock.is_some() {
+        if self.lock.is_some() || !can_unlock() {
             return;
         }
         self.suspend_input(time);
         self.desktops.last_press = None;
         self.lock = Some(Lock::default());
         self.dirty = true;
+    }
+    /// The only control besides the password. The panel, still running below, opens the
+    /// login screen on another console.
+    #[cfg(feature = "monitor")]
+    pub(super) fn lock_click(&mut self) {
+        #[cfg(not(feature = "vulkan-lab"))]
+        if let Some(view) = self.views().iter().find(|v| v.rect.to_f64().contains(self.pointer))
+            && self.lock.as_ref().is_some_and(|l| l.face.switch)
+            && face::button(view.rect).to_f64().contains(self.pointer)
+        {
+            self.notify_panel("switch-user");
+        }
     }
     pub(super) fn check_lock(&mut self) {
         let Some(lock) = &mut self.lock else { return };

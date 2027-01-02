@@ -157,6 +157,28 @@ impl Drop for State {
         self.cancel()
     }
 }
+// The package helper still receives the exact identifier for install and rollback.
+fn version_label(raw: &str) -> String {
+    let Some((base, build)) = raw.split_once("+git").or_else(|| raw.split_once(".git")) else {
+        return raw.to_owned();
+    };
+    let series = base.strip_suffix(".0").unwrap_or(base);
+    let (stamp, suffix) = build.split_once('.').unwrap_or((build, ""));
+    let alpha = match stamp {
+        "202701020506" => Some("1"),
+        "202701020611" => Some("2"),
+        "202701020632" => Some("3"),
+        _ => suffix.strip_prefix("alpha"),
+    };
+    if let Some(n) = alpha.and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) {
+        return format!("{series} Alpha {n}");
+    }
+    match chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d%H%M") {
+        Ok(date) => format!("{series} · {}", date.format("%Y-%m-%d %H:%M UTC")),
+        Err(_) => series.to_owned(),
+    }
+}
+
 impl Settings {
     pub(super) fn read_updates(&mut self, cx: &mut Context<Self>) {
         self.start_update(Read, cx)
@@ -281,11 +303,11 @@ impl Settings {
                 row()
                     .justify_between()
                     .child(strong().child("Luma Desktop"))
-                    .child(
-                        div()
-                            .text_color(c.muted)
-                            .child(format!("{}  {}", t.update_installed, r.installed)),
-                    ),
+                    .child(div().text_color(c.muted).child(format!(
+                        "{}  {}",
+                        t.update_installed,
+                        version_label(&r.installed)
+                    ))),
             );
         let actions = || row().gap(px(8.)).justify_end();
         if let Some(job) = u.busy {
@@ -313,9 +335,9 @@ impl Settings {
         }
         if let Some(job) = u.confirm {
             let target = if job == Restore {
-                format!("{}  {}", t.update_back, r.previous)
+                format!("{}  {}", t.update_back, version_label(&r.previous))
             } else {
-                format!("{}  {}", t.update_install, r.next)
+                format!("{}  {}", t.update_install, version_label(&r.next))
             };
             return body.child(
                 card.child(target)
@@ -335,7 +357,7 @@ impl Settings {
             card = card.child(message)
         }
         let status = if !r.next.is_empty() {
-            format!("{}  {}", t.update_ready, r.next)
+            format!("{}  {}", t.update_ready, version_label(&r.next))
         } else if u.fresh {
             t.update_current.clone()
         } else {
@@ -399,7 +421,7 @@ impl Settings {
                 self.group().py(px(12.)).child(
                     row()
                         .justify_between()
-                        .child(r.previous.clone())
+                        .child(version_label(&r.previous))
                         .child(button("back", t.update_back.clone(), false, Some(Restore))),
                 ),
             )
@@ -410,6 +432,24 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[::core::prelude::v1::test]
+    fn alpha_labels() {
+        assert_eq!(
+            version_label("0.1.0+git202701020632.0b798ed"),
+            "0.1 Alpha 3"
+        );
+        assert_eq!(version_label("0.1.0.git202701020718.alpha4"), "0.1 Alpha 4");
+        assert_eq!(
+            version_label("0.1.0+git202701030812.alpha12"),
+            "0.1 Alpha 12"
+        );
+        assert_eq!(
+            version_label("0.1.0+git202701010001.abcdef0"),
+            "0.1 · 2027-01-01 00:01 UTC"
+        );
+        assert_eq!(version_label("1.0"), "1.0");
+        assert_eq!(version_label(""), "");
+    }
     #[::core::prelude::v1::test]
     fn reports() {
         let raw = "development\n1\n2\n0\nChanges\nCambios\n";

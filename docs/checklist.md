@@ -40,8 +40,8 @@ This queue sets the order of work. Existing test results below remain scoped to 
 ## Session safety · required before daily use
 
 - [x] L68 · Verify the [manual compositor lock](session-lock.md), failed authentication, helper termination and recovery entry on two virtual displays.
-- [ ] L69 · Add a Lock Screen pane to Settings with idle timeout, sleep policy and a manual lock action. Preserve settings across sessions. Keep account management in Users & Groups.
-- [ ] L24 · Validate the lock on physical hardware. Cover every output before suspension and on hotplug. Test manual lock, inactivity, lid close, wake, user switching and locker failure. Keep inactive sessions isolated.
+- [ ] L69 · Lock Screen pane with idle timeout, password delay, message and a manual lock action, verified in a [virtual machine](session-lock.md). Sleep policy and physical displays remain. Preserve settings across sessions. Keep account management in Users & Groups.
+- [ ] L24 · Validate the lock on physical hardware. Cover every output before suspension and on hotplug. Test manual lock, inactivity, lid close, wake, user switching and locker failure. Keep inactive sessions isolated. Switching and inactivity pass in a virtual machine with one display.
 - [ ] L25 · Verify bounded panel and Dock recovery while independent applications and documents stay open. Test repeated failures and a safe fallback.
 - [ ] L60 · Recover the session after a compositor crash or interrupted login. Provide a safe route back to authenticated login, prevent restart loops and restore supported applications and workspaces with user consent.
 - [ ] L61 · Recover unsaved work in native apps. Test interrupted writes, drafts and explicit discard. Distinguish reopening a window from restoring its contents.

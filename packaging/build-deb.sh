@@ -4,6 +4,10 @@ set -eu
 cd "$(dirname "$0")/.."
 # Commit time keeps versions increasing, so apt always recognizes the newer build.
 version="0.1.0+git$(TZ=UTC git show -s --date=format-local:%Y%m%d%H%M --format=%cd).$(git rev-parse --short=7 HEAD)"
+if [ -n "${LUMA_ALPHA:-}" ]; then
+    case "$LUMA_ALPHA" in 0*|*[!0-9]*) echo "Expected a positive Alpha number" >&2; exit 2 ;; esac
+    version="${version%.*}.alpha$LUMA_ALPHA"
+fi
 builder=$(docker build --platform linux/amd64 -q --target build -t luma-build packaging)
 mkdir -p packaging/out
 docker run --rm --platform linux/amd64 -e LUMA_BUILD_IMAGE="$builder" -e LUMA_VERSION="$version" -e LUMA_SKIP_BUILD -e CARGO_HOME=/cargo \

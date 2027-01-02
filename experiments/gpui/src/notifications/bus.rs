@@ -12,15 +12,15 @@ use zbus::{OwnedVariant, fdo, object_server::SignalEmitter};
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 
-struct Slot<T>(Mutex<(Option<T>, Option<Waker>)>);
+pub struct Slot<T>(Mutex<(Option<T>, Option<Waker>)>);
 impl<T> Slot<T> {
-    fn new() -> Arc<Self> {
+    pub fn new() -> Arc<Self> {
         Arc::new(Self(Mutex::new((None, None))))
     }
-    fn send(&self, value: T) -> fdo::Result<()> {
+    pub fn send(&self, value: T) -> fdo::Result<()> {
         let mut slot = self.0.lock().unwrap();
         if slot.0.is_some() {
-            return Err(fdo::Error::LimitsExceeded("Notification pending".into()));
+            return Err(fdo::Error::LimitsExceeded("Request pending".into()));
         }
         slot.0 = Some(value);
         let wake = slot.1.take();
@@ -30,7 +30,7 @@ impl<T> Slot<T> {
         }
         Ok(())
     }
-    async fn take(&self) -> T {
+    pub async fn take(&self) -> T {
         poll_fn(|cx| {
             let mut slot = self.0.lock().unwrap();
             if let Some(v) = slot.0.take() {

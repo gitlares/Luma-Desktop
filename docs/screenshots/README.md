@@ -1,5 +1,11 @@
 # Luma screenshot history
 
+## Login screen, accounts and lock · aa2b544
+
+QEMU with a virtual display, January 2, 2027. Original 1280 × 800 captures at 1×, software rendering, Luma's own artwork and disposable accounts.
+
+[Login screen in Spanish](aa2b544/login-es.png), lock in [English](aa2b544/lock.png) and [Spanish](aa2b544/lock-es.png), [Users & Groups](aa2b544/users.png), [account details](aa2b544/info.png), Lock Screen settings in [English](aa2b544/lock-screen.png) and [Spanish](aa2b544/lock-screen-es.png), and the [menu to change users](aa2b544/menu.png).
+
 ## Files · 2d438e6
 
 Magnolia, January 2, 2027. 1920 × 1080 at 1× from `probe-finder.sh` in a virtual Wayland session, English catalog, generated demo files. [Name conflict](2d438e6/conflict.png), [PDF preview](2d438e6/quick-look-pdf.png), [video still](2d438e6/quick-look-video.png), [editable Get Info](2d438e6/info-editable.png), [Connect to Server](2d438e6/connect-server.png) and [view options](2d438e6/view-own.png). No Spanish captures and no capture of the progress line.

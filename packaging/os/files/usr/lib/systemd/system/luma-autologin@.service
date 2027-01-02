@@ -1,0 +1,10 @@
+[Unit]
+Description=Set the account that logs in automatically to Luma (%i)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/luma/set-autologin %i
+ProtectHome=yes
+ProtectSystem=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes

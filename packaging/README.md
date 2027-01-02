@@ -15,7 +15,7 @@ Keep this modified Ubuntu image local pending redistribution review. Record the 
 | Package | Contents |
 |---|---|
 | `luma-desktop` | Compositor, GPUI shell, session scripts and a login entry. Installs next to GNOME on any Ubuntu 26.04 amd64 system. |
-| `luma-os` | What a machine with only Luma needs: text login through greetd, automatic login on live media, Broadcom Wi-Fi driver selection. |
+| `luma-os` | What a machine with only Luma needs: login screen with a text login behind it, changing between people, automatic login on live media, Broadcom Wi-Fi driver selection. |
 | `luma-installer` | Calamares configuration. Live media only. The installer removes it from the new system. |
 
 The package keeps the repository layout under `/usr/lib/luma` because the session scripts use relative paths. Replace that with an explicit library directory once the scripts accept one.
@@ -115,4 +115,4 @@ Checked on January 1, 2027 in containers and in QEMU with the live image: update
 
 - Canonical's [policy](https://canonical.com/legal/intellectual-property-policy) allows modifying Ubuntu for personal or internal use. Distributing a modified version under its trademarks needs approval, otherwise the trademarks must go. Get a proper review first. The image still identifies itself as Ubuntu internally.
 - Complete the [license review](../THIRD_PARTY.md). The package collects crate notices automatically. That does not replace the review.
-- Use the live image for testing only. Keep automatic locking and permanent installation in the hardware validation queue.
+- The lock is experimental and has not been reviewed independently. Use the live image for testing only. Verify automatic locking and permanent installation on hardware before relying on them.
