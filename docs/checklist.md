@@ -1,0 +1,75 @@
+# Luma Desktop checklist
+
+Reference build `4325681`. Check each item when its stated outcome is verified. Hardware checks have separate boxes. Use the ID in issues and test reports. See the [roadmap](roadmap.md) and [packaging guide](../packaging/README.md).
+
+## First · daily-use blockers
+
+- [ ] L01 · Restore two-finger scrolling on physical trackpads. Check both axes, natural direction, precise deltas, gesture end and mouse-wheel fallback.
+- [ ] L02 · Resize windows by dragging edges and corners. Verify the pointer shape, minimum sizes, release and cancellation in native and external apps at fractional scale.
+- [ ] L03 · Recheck the reported stuck window-control marks on a physical MacBook after updating. Leave upward slowly and in one motion, including through the top window edge.
+
+## Quick fixes and verification
+
+- [x] L04 · Verify upward exit from the window controls in a virtual Wayland session. Physical verification stays open below.
+- [x] L05 · Keep the glass sidebar flush with the content along the inner edge.
+- [x] L06 · Distinguish Terminal and Terminal (Ptyxis) when their translated names collide. Keep both launchers.
+- [x] L07 · Read private wallpapers from the user's data directory, including a PNG alternative for Hello Grey.
+- [x] L08 · Give the battery an outline and inset fill.
+- [ ] L09 · Verify the battery on a laptop at low charge, full charge and while plugged in, in light and dark modes.
+- [ ] L10 · Verify brightness, mute, volume and Fn + F1–F12 on the MacBook without leaving the session.
+- [ ] L11 · Select each private wallpaper, restart Luma and confirm the choice persists.
+- [ ] L12 · Link the installation guide from the project overview and verify it on a clean Ubuntu machine.
+
+## Daily use
+
+- [ ] L13 · Detect the keyboard model separately from the language. Allow layout changes and remember the choice.
+- [ ] L14 · Implement shared luma-ui text fields with focus, caret, selection, clipboard, dead keys, accents and IME support.
+- [ ] L15 · Match Dock reveal and dismissal timing, keep glass aligned throughout motion and verify all three edges with reduced motion on and off.
+- [ ] L16 · Prompt for Wi-Fi credentials directly from the menu. Test cancellation, errors and reconnecting without logging secrets.
+- [ ] L17 · Route previous, play/pause and next to the active media player.
+- [ ] L18 · Validate trackpad gestures on hardware, including interrupted swipes, pinch, scrolling and reconnect.
+- [ ] L19 · Animate desktop switches consistently for the keyboard and trackpad. Respect reduced motion.
+- [ ] L20 · Verify HDMI reconnect, sleep and wake on the MacBook and monitor.
+
+## Settings and session safety
+
+- [ ] L21 · Use one Settings process, window and Dock entry across concurrent section requests.
+- [ ] L22 · Move signed updates, progress, errors and rollback into Settings. Keep privileged operations outside the UI.
+- [ ] L23 · Validate account creation, authorization and login recovery in a disposable installation.
+- [ ] L24 · Test secure lock, suspension and recovery without exposing input to inactive sessions.
+- [ ] L25 · Test panel recovery while keeping independent applications and documents open.
+- [ ] L26 · Verify window movement, popups, focus and Dock pinning with GTK, Qt, Electron, browsers and Blender.
+
+## Performance, integration and delivery
+
+- [ ] L27 · Resolve retained memory after 100 Search cycles. Compare separate, transient and reusable windows on Magnolia before changing the default.
+- [ ] L28 · Measure GPUI optimizations individually, including fonts, atlas, buffers and worker count. Preserve fallback support.
+- [ ] L29 · Track PSS, VRAM, CPU, wakeups and frame times at rest and under load on the same physical display.
+- [ ] L30 · Consolidate common controls in luma-ui and verify visual consistency at fractional scales.
+- [ ] L31 · Validate exported GTK and KDE menus and retain local menus for unsupported apps.
+- [ ] L32 · Implement interruptible minimize and restore effects with correct Dock targets across displays.
+- [ ] L33 · Add a standalone Rust text editor in this monorepo using luma-ui.
+- [ ] L34 · Build a fresh live ISO, verify its checksum and test boot, installation and updates in an isolated system.
+
+## Battery and on-screen indicators
+
+- [ ] L35 · Distinguish external power, charging, plugged in without charging and battery use. Show the power source even when charging is paused.
+- [ ] L36 · Adjust battery colors by remaining charge. Test transitions at the thresholds with a non-color cue for low charge.
+- [ ] L37 · Animate small changes to brightness and volume from the current fill. Test held keys, reversals, mute and reduced motion.
+- [ ] L38 · Match HUD translucency and edge contrast over bright and dark content. Verify that the overlay never steals focus.
+
+## Responsiveness checks for every release
+
+- [ ] L39 · Synchronize animation frames with each display. Record missed frames and p99 frame times.
+- [ ] L40 · Redraw only damaged regions and verify partial updates during scrolling.
+- [ ] L41 · Confirm no unnecessary rendering or polling when the screen is static.
+- [ ] L42 · Load resources asynchronously and cancel obsolete work.
+- [ ] L43 · Reuse textures and buffers. Verify resource release after repeated open and close cycles.
+- [ ] L44 · Keep blocking operations off the UI thread. Test slow and unavailable services.
+- [ ] L45 · Measure keyboard and pointer latency through presentation, not just event dispatch.
+- [ ] L46 · Verify native release binaries for first-party apps on each target architecture.
+- [ ] L47 · Check worker and thread counts under parallel loads and after returning to idle.
+
+## Verification record
+
+Build 4325681 passed 37 compositor tests and 47 panel tests on Magnolia. The virtual Wayland probes ran at 1920 × 1080, scale 1, with a release compositor and compact panel. Compare [idle](screenshots/4325681/buttons.png), [hover](screenshots/4325681/hover.png), [upward exit](screenshots/4325681/exit-up.png), [window exit](screenshots/4325681/exit-window.png) and [Settings](screenshots/4325681/settings.png). Both exit regions match idle exactly. The physical MacBook report remains open. The package uses the standalone launcher and does not include the experimental trackpad implementation.
