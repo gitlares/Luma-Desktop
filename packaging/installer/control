@@ -2,7 +2,7 @@ Package: luma-installer
 Version: @VERSION@
 Architecture: all
 Maintainer: Luma Desktop <noreply@luma.invalid>
-Depends: tmux, kbd, smartmontools, pciutils, calamares, casper, qt6-wayland, qt6-svg-plugins, squashfs-tools, dosfstools, e2fsprogs, efibootmgr, sudo
+Depends: cryptsetup, cryptsetup-initramfs, lvm2, btrfs-progs, xfsprogs, ubuntu-drivers-common, tmux, kbd, smartmontools, pciutils, calamares, casper, qt6-wayland, qt6-svg-plugins, squashfs-tools, dosfstools, e2fsprogs, efibootmgr, sudo
 Section: admin
 Priority: optional
 Description: Calamares configuration for the Luma live media (experimental)

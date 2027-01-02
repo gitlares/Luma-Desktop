@@ -2,7 +2,28 @@
 
 Reference build `5ca361f`. Check each item when its stated outcome is verified. Hardware checks have separate boxes. Use the ID in issues and test reports. See the [roadmap](roadmap.md) and [packaging guide](../packaging/README.md).
 
-## First · daily-use blockers
+## Priorities before adding more applications
+
+This queue sets the order of work. Existing test results below remain scoped to their original hardware and builds.
+
+| Priority | Pending verification or implementation |
+| --- | --- |
+| Critical | Recover after compositor crashes (L60), including safe reauthentication and document recovery (L61). |
+| Critical | Secure automatic locking across all outputs (L24, L69). |
+| Critical | Suspend and resume, including lid close, external displays and input recovery (L80). |
+| Critical | Reliable two-finger scrolling on a physical trackpad (L01). |
+| Critical | Restore focus after closing popups, dismissing menus and losing clients (L26). |
+| High | On-demand XWayland compatibility (L62). |
+| High | Validate external GTK, Qt, Electron, browser and creative applications (L26, L63). |
+| High | Refresh physical RAM, CPU and VRAM measurements with comparable workloads (L29). |
+| High | Reliable permanent installation, reboot without live media, updates and rollback (L34). |
+| Medium | Third-party global menus (L31). |
+| Medium | Fluid animations and transitions (L79). |
+
+- [ ] L80 · Verify suspend and resume with repeated sleep cycles on battery and AC. Check lock coverage before displaying content, reconnect displays and restore keyboard, pointer, networking and audio.
+- [ ] L81 · Reassess compositor rendering after the stability work. The [compositor manifest](../experiments/compositor/Cargo.toml) enables Smithay GL. Both `vulkan-lab` and `wgpu-lab` remain experimental, optional features. Record the actual backend separately for the compositor and GPUI in future measurements.
+
+## Daily-use blockers
 
 - [ ] L01 · Restore two-finger scrolling on physical trackpads. Check both axes, natural direction, precise deltas, gesture end and mouse-wheel fallback.
 - [ ] L02 · Resize windows by dragging edges and corners. Verify the pointer shape, minimum sizes, release and cancellation in native and external apps at fractional scale.
@@ -10,7 +31,7 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 
 - [x] L54 · Reproduce and fix Command–V in Brave. Test the address bar, web inputs and cross-app clipboard transfers on Wayland. Check Control–V separately, key release and terminal shortcuts.
 
-## Critical application compatibility
+## Application compatibility
 
 - [ ] L31 · Integrate global menus from GTK and KDE with the focused application. Reuse native actions, keep local menus accessible, expose window actions for clients without exports and include L48 and L49.
 - [ ] L62 · Support legacy X11 clients through on-demand XWayland. Verify lifecycle, focus, keyboard, clipboard, drag and drop, scaling and window integration.

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Only change the live overlay. The installed root comes from squashfs.
+[ "${1:-}" != prereqs ] || exit 0
+grep -qw 'luma.install=1' /proc/cmdline || exit 0
+sed -i 's|^command = "/usr/bin/luma-session"$|command = "/usr/bin/luma-live-install"|' /root/etc/greetd/luma.toml

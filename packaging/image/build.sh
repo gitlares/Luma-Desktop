@@ -15,7 +15,7 @@ base=(systemd-sysv systemd-resolved systemd-timesyncd dbus udev kmod sudo locale
     grub-efi-amd64-signed shim-signed efibootmgr dosfstools
     greetd tuigreet fonts-inter imagemagick librsvg2-bin libglib2.0-bin adwaita-icon-theme
     libgl1-mesa-dri libegl1 libgles2 libvulkan1 mesa-vulkan-drivers
-    broadcom-sta-dkms linux-headers-generic
+    linux-headers-generic
     calamares qt6-wayland qt6-svg-plugins squashfs-tools)
 key=$(printf '%s ' "${base[@]}" | sha256sum | cut -c1-12)
 if [ ! -f "/work/base-$key.tar" ]; then
@@ -68,6 +68,7 @@ if [ "${LUMA_BROWSER:-}" = brave-origin ]; then
     echo brave-origin > "$root/etc/skel/.config/luma/dock-pins"
 fi
 chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
+    cryptsetup cryptsetup-initramfs lvm2 btrfs-progs xfsprogs ubuntu-drivers-common \
     rsync tmux curl plymouth plymouth-label openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb'
 # Let luma-update return to this version after the first update.
 install -d "$root/var/lib/luma/packages/current"
@@ -113,9 +114,9 @@ mksquashfs "$root" "$iso/casper/filesystem.squashfs" -noappend -quiet -no-progre
 du -sx --block-size=1 "$root" | cut -f1 > "$iso/casper/filesystem.size"
 echo "Luma $version amd64" > "$iso/.disk/info"
 cat > "$iso/boot/grub/grub.cfg" <<EOF
-# The mark covers the wait. Escape opens this menu.
-set timeout_style=hidden
-set timeout=3
+# Choose an action before starting the nonpersistent live session.
+set timeout_style=menu
+set timeout=10
 set default=0
 set gfxmode=auto
 set gfxpayload=keep
@@ -124,16 +125,20 @@ if loadfont /boot/grub/luma.pf2; then
     background_image /boot/grub/luma.png
     clear
 fi
-menuentry "Luma" {
-    linux /casper/vmlinuz boot=casper ignore_uuid toram persistent noprompt quiet splash vt.global_cursor_default=0 fsck.mode=skip ${LUMA_CMDLINE:-} ---
+menuentry "Try Luma" {
+    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt systemd.gpt_auto=0 systemd.swap=0 noswap quiet splash vt.global_cursor_default=0 ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
-menuentry "Luma, showing startup messages" {
-    linux /casper/vmlinuz boot=casper ignore_uuid toram persistent noprompt fsck.mode=skip ${LUMA_CMDLINE:-} ---
+menuentry "Install Luma" {
+    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt systemd.gpt_auto=0 systemd.swap=0 noswap luma.install=1 quiet splash vt.global_cursor_default=0 ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
-menuentry "Luma from the drive, without saving" {
-    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt quiet splash vt.global_cursor_default=0 fsck.mode=skip ${LUMA_CMDLINE:-} ---
+menuentry "Try Luma (show startup messages)" {
+    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt systemd.gpt_auto=0 systemd.swap=0 noswap  ${LUMA_CMDLINE:-} ---
+    initrd /casper/initrd
+}
+menuentry "Luma portable (save changes on USB)" {
+    linux /casper/vmlinuz boot=casper ignore_uuid persistent noprompt systemd.gpt_auto=0 systemd.swap=0 noswap toram quiet splash ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
 menuentry "Automatic check" {

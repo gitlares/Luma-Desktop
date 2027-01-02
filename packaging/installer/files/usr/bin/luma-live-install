@@ -1,0 +1,15 @@
+#!/bin/sh
+# Start once in the live user's new session. Closing the installer leaves Try Luma.
+set -eu
+(
+    for n in $(seq 1 240); do
+        for display in "${XDG_RUNTIME_DIR:?}"/wayland-[0-9]*; do
+            if [ -S "$display" ]; then
+                export WAYLAND_DISPLAY="${display##*/}"
+                exec /usr/bin/luma-install
+            fi
+        done
+        sleep .5
+    done
+) >"$XDG_RUNTIME_DIR/luma-install.log" 2>&1 &
+exec /usr/bin/luma-session

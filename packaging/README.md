@@ -3,11 +3,14 @@
 Builds Luma as Ubuntu packages and assembles a live, installable USB image for amd64 UEFI machines. Everything runs in containers. The scripts write only to `packaging/out` and named Docker volumes. They never write to a disk or publish anything. Only `write-usb-macos.sh` erases a drive, and it refuses one whose name and size differ from those you pass.
 
 ```sh
-./packaging/build-deb.sh                            # packages in packaging/out/repo
-LUMA_LOCALE=en_US.UTF-8 LUMA_KEYBOARD_LAYOUT=us ./packaging/build-image.sh  # image in packaging/out
+./packaging/prepare-live.sh                         # verify the signed Stable pair and build the installer
+LUMA_LOCALE=en_US.UTF-8 LUMA_KEYBOARD_LAYOUT=us ./packaging/build-image.sh  # local ISO only
+./packaging/check-live.sh packaging/out/luma-*-amd64.iso
 ```
 
-The build accepts committed sources. The package version comes from the commit time, so a newer commit always sorts as an upgrade.
+Use a clean checkout with Docker, GitHub CLI and shasum. The live preparer verifies InRelease with the pinned public key, checks the Packages digest and both package hashes, then stages the newest matching Stable pair. It replaces Luma packages in packaging/out/repo. The installer is built locally from this checkout. Ubuntu packages resolve at build time. For a separate source build, use build-deb.sh instead. No GitHub Actions run.
+
+Keep this modified Ubuntu image local pending redistribution review. Record the checkout, ISO SHA-256 and package manifest together. A successful live boot does not establish that a permanent installation is safe.
 
 | Package | Contents |
 |---|---|
@@ -21,21 +24,18 @@ Luma is a desktop for Ubuntu, not a new distribution. The image exists only to t
 
 ## Start the live drive
 
-UEFI only. Choose `EFI Boot` on a Mac. Luma's mark appears while it loads, with a bar that follows the copy to memory. Escape switches between the mark and the startup messages.
+Use an amd64 UEFI machine or QEMU. Writing an image erases the chosen USB drive. Verify its identity, disconnect other external disks and back up any data first. On an Intel Mac choose EFI Boot. The menu waits ten seconds.
 
-Press Escape during the first three seconds, before the bar appears, for the menu:
+| Entry | Behavior |
+| --- | --- |
+| Try Luma | Default, no persistence or automatic disk installation. Open Install Luma in Applications to start setup. |
+| Install Luma | Open Calamares in the live session. Review the disk plan before confirming. Closing the installer leaves the live desktop. |
+| Try Luma (show startup messages) | Nonpersistent troubleshooting session. |
+| Luma portable (save changes on USB) | Opt-in persistence for a prepared USB. Casper may create a writable partition. |
+| Automatic check | Hardware diagnostics. Writes reports on the drive and shuts down. |
+| Console and disk tools | Recovery tools for experienced users. |
 
-| Entry | Use |
-|---|---|
-| Luma | The desktop, with `Install Luma` and `Wi-Fi` in the launcher. Loads into memory and keeps changes on the drive. |
-| Luma, showing startup messages | The same start with text only, to see where a problem occurs. |
-| Luma from the drive, without saving | For computers with little memory. |
-| Automatic check | Identifies the hardware, samples the internal disks without writing to them, saves a report in `luma-reports` on the drive and turns the machine off. |
-| Console and disk tools | Text console with large type. |
-
-The default entry copies 1.7 GB to memory, so a slow drive only affects the start. It needs 4 GB of memory. On the first start casper turns the free space that `write-usb-macos.sh` leaves into an ext4 partition named `writable`, which holds files, settings and added packages. Writing the drive again erases them.
-
-If the card is locked, Luma starts without saving and says so. macOS may still be able to write a card whose reader reports it as locked on the MacBook.
+The guided layout uses ext4 by default. Optional LUKS2 encryption leaves the EFI partition and a separate 4 GB boot partition unencrypted. Keep a backup of the unlock passphrase. The installer also offers Btrfs, XFS and manual partitioning. The live image includes LVM tools and ubuntu-drivers for hardware detection. Their presence does not guarantee a guided LVM setup or automatic driver installation. See [L34](../docs/checklist.md) for the remaining Ubuntu LTS acceptance tests.
 
 SSH is installed but off, and accepts only keys. To allow remote help, run `sudo systemctl enable --now ssh` and `ssh-import-id gh:USER`.
 
@@ -79,6 +79,15 @@ docker build -q --target vm -t luma-vm packaging
 docker run --rm -v "$PWD/packaging:/p" luma-vm python3 /p/test-vm.py --iso /p/out/IMAGE.iso --out /p/out/shots 120 shot=desktop
 ```
 
+For the [offline installer smoke test](../docs/screenshots/live-0b798ed/verification.md), use a disposable disk and a read-only image. Keep exactly one ISO in the output directory. Adjust the Down key timing to the boot menu on your host. The temporary disk disappears when the container exits.
+
+```sh
+mkdir -p packaging/out/trial
+docker run --rm --network none -v "$PWD/packaging:/p:ro" -v "$PWD/packaging/out/trial:/shots" luma-vm bash -ec '
+  qemu-img create -f qcow2 /tmp/trial.qcow2 36G
+  python3 /p/test-vm.py --iso /p/out/luma-*-amd64.iso --disk /tmp/trial.qcow2 --memory 3G --out /shots 8 key=down 1 shot=menu 2 key=ret 240 shot=installer'
+```
+
 ## Target hardware: MacBook Pro A1502
 
 The machine in use is the early 2015 model, MacBookPro12,1. The automatic check read these on January 1, 2027.
@@ -96,26 +105,7 @@ Apple used the same number for two earlier machines, MacBookPro11,1 from 2013 an
 
 ## Updates
 
-`Software Update…` in the Luma menu and `Software Update` in the launcher run `luma-update`. It checks Luma's own signed APT repository, shows the download size and installs `luma-desktop` and `luma-os`. An update is about 9 MB. It never touches the kernel, which the live drive loads from outside the saved changes, and asks before downloading anything from Ubuntu. Ubuntu's security updates are separate.
-
-- The previous packages stay in `/var/lib/luma/packages`, so going back needs no network. The image includes its own packages there.
-- Until a new version has ended one session normally, `luma-session` waits for it and offers the previous version if it fails. A session that hangs is not detected. Use `luma-update` from a text console.
-- `luma-update.timer` checks once a day, about 3 KB, and never installs anything. When a new version exists, the menu entry shows `1 update`. The menu looks for that note only when it opens, so nothing stays running.
-- A live drive that cannot save changes gets a warning instead of an update that would disappear.
-
-The repository is a set of files in a [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases), one release per channel. It was chosen on January 1, 2027. GitHub Pages also works but needs the packages in a branch and allows 1 GB. A server of our own needs maintenance. Downloading a binary without APT would mean writing signature, dependency and rollback handling again.
-
-| Channel | Contents |
-|---|---|
-| `apt-testing` | Each build that passes the checks. Images use it for now. |
-| `apt-stable` | A version already used in testing, copied without rebuilding. |
-
-```sh
-./packaging/build-deb.sh
-./packaging/publish.sh testing          # prepare packaging/out/apt-testing and review it
-./packaging/publish.sh testing --push   # publish, with the owner's approval
-./packaging/publish.sh stable --push    # promote the newest version in testing
-```
+[Software Update](deb/updates.md) in Settings controls the system-wide channel. New installations use [Stable](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-stable). [Development](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-testing) retains the historical URL. The repository publishes the same tested binaries to Stable without rebuilding. A nonpersistent live session cannot retain updates.
 
 Each channel keeps three versions. `publish.sh new-key` creates the signing key in `~/.config/luma-archive-key`. Only `public.asc` belongs in the repository, as `packaging/os/files/usr/share/keyrings/luma-archive.asc`. Without `secret.asc`, installed systems reject every later update, so keep a backup.
 
@@ -125,4 +115,4 @@ Checked on January 1, 2027 in containers and in QEMU with the live image: update
 
 - Canonical's [policy](https://canonical.com/legal/intellectual-property-policy) allows modifying Ubuntu for personal or internal use. Distributing a modified version under its trademarks needs approval, otherwise the trademarks must go. Get a proper review first. The image still identifies itself as Ubuntu internally.
 - Complete the [license review](../THIRD_PARTY.md). The package collects crate notices automatically. That does not replace the review.
-- Luma still lacks a secure lock. Use the image for testing only.
+- Use the live image for testing only. Keep automatic locking and permanent installation in the hardware validation queue.
