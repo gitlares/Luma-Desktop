@@ -53,6 +53,24 @@ chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
 install -d "$root/var/lib/luma/packages/current"
 mv "$root"/tmp/luma-desktop_*.deb "$root"/tmp/luma-os_*.deb "$root/var/lib/luma/packages/current"
 rm "$root"/tmp/*.deb
+# Private images only. Review the vendor's terms before distributing an image with it.
+if [ "${LUMA_BROWSER:-}" = brave-origin ]; then
+    say "Brave Origin"
+    brave=https://brave-browser-apt-release.s3.brave.com
+    chr curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg $brave/brave-browser-archive-keyring.gpg
+    chr curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources $brave/brave-browser.sources
+    chr apt-get update -qq
+    chr apt-get install -y -qq --no-install-recommends brave-origin
+    ls "$root/etc/apt/sources.list.d"
+    # Fails here when the package added the same repository with another key.
+    chr apt-get update -qq
+    mkdir -p "$root/etc/xdg" "$root/etc/skel/.config/luma"
+    printf '[Default Applications]\n' > "$root/etc/xdg/mimeapps.list"
+    for type in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
+        echo "$type=brave-origin.desktop" >> "$root/etc/xdg/mimeapps.list"
+    done
+    echo brave-origin > "$root/etc/skel/.config/luma/dock-pins"
+fi
 sed -i "s/^# *\(${locale} \)/\1/; s/^# *\(en_US.UTF-8 \)/\1/" "$root/etc/locale.gen"
 chr locale-gen; chr update-locale LANG="$locale"
 sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"${LUMA_KEYBOARD_LAYOUT:-us}\"/" "$root/etc/default/keyboard"
