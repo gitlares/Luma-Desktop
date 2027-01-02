@@ -471,6 +471,19 @@ The application uses the same GPUI 0.3.0 as the shell. Eleven additional package
 
 Six tests passed on Linux x86-64 with the locked debug build. In [headless Sway](screenshots/2027-01-02-trazo/README.md) the editor opened a macOS textutil RTF, accepted changes and saved a separate copy. macOS textutil recovered the Spanish accents, emoji and bold text. A separate sample retained bold, italics and underline. Enter now submits the path field. Escape, undo and the unsaved edit warning were exercised. A virtual keyboard startup failure is recorded with the captures. This was not a full TextEdit interoperability test.
 
+## January 1, 2027 · Finder file management and views
+
+Finder moved from a read-only browser to a file manager under `experiments/gpui/src/finder`. [Finder parity](finder-parity.md) lists what is done, tested, pending and impossible. No new Cargo dependency. It calls `gio`, `zip` and `df`.
+
+Virtual measurements on Magnolia, 1920 × 1080, six small files in the home folder, three launches each, PSS three seconds after start and CPU ticks over the following ten seconds. Before is the read-only build from the gestures copy, after is the first build of this work (before batch rename and tags):
+
+| Build | PSS (kB) | Idle ticks | Binary (bytes) |
+| --- | --- | --- | --- |
+| Before | 62234, 48815, 55360 | 0, 0, 1 | 50804704 |
+| After | 58604, 58849, 59120 | 0, 0, 1 | 53763592 |
+
+The runs overlap, so no memory difference is claimed. Graphics memory, latency and photo folders were not measured.
+
 ## 2027-01-02 · Application ownership and Trazo
 
 Adopted the [native application policy](application-architecture.md). Trazo now handles find and replace, private snapshots, confirmation before restoring copies, shared external activation and multiple windows. Finder, Settings, Terminal, Calculator, Notes and the application browser use the same activation adapter. Packaging guards Linux GPUI keyboard state. No remote release or deployment of this migration.

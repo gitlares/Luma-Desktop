@@ -1,5 +1,11 @@
 # Luma screenshot history
 
+## Files · 677ee15
+
+Magnolia, January 1, 2027. Original 1920 × 1080 captures at 1× from `probe-finder.sh` in a virtual Wayland session, English catalog, demo files only. Luma artwork throughout. The Applications view was captured but is left out because it shows third-party icons. No Spanish captures were taken.
+
+[Icons](677ee15/icons.png), [list](677ee15/list.png), [columns](677ee15/columns.png), [gallery](677ee15/gallery.png), [view options](677ee15/view-options.png), [search](677ee15/search-list.png), [batch rename](677ee15/batch-typed.png), [context menu](677ee15/item-menu.png), [Quick Look](677ee15/quick-look.png), [Trash](677ee15/trash.png), [settings](677ee15/settings.png) and [Smart Folder](677ee15/smart-saved.png). The folder holds the rest of the sequence.
+
 ## Clipboard · 5ca361f
 
 Magnolia, January 1, 2027. Original 1440 × 900 captures at 1× from a virtual Wayland session with the GPUI panel, a disposable Brave profile and a GTK test editor. The local page appends `-ok` after verifying the pasted sample. Only demo content is shown.

@@ -166,9 +166,62 @@ fn menus(d: &Desk) -> Vec<Menu> {
             ));
         }
         "finder" => {
-            list.push(Menu::new(&t.file, vec![close]));
-            list.push(Menu::new(&t.view, vec![full]));
-            list.push(Menu::new(&t.go, go()));
+            let f = &t.files;
+            list.push(Menu::new(
+                &t.finder,
+                vec![item(format!("{}…", t.settings), "⌘,", Front("edit-,"))],
+            ));
+            list.push(Menu::new(
+                &t.file,
+                vec![
+                    item(&f.new_window, "⌘N", Front("edit-n")),
+                    item(&f.new_folder, "⇧⌘N", Front("edit-N")),
+                    item(&f.new_tab, "⌘T", Front("edit-t")),
+                    item(&f.open, "⌘O", Front("edit-o")),
+                    Entry::Line,
+                    item(&f.get_info, "⌘I", Front("edit-i")),
+                    item(&f.duplicate, "⌘D", Front("edit-d")),
+                    item(&f.show_original, "⌘R", Front("edit-r")),
+                    Entry::Line,
+                    close,
+                ],
+            ));
+            list.push(Menu::new(
+                &t.edit,
+                vec![
+                    item(&t.undo, "⌘Z", Front("edit-z")),
+                    item(&t.redo, "⇧⌘Z", Front("edit-Z")),
+                    Entry::Line,
+                    item(&t.copy, "⌘C", Front("edit-c")),
+                    item(&t.paste, "⌘V", Front("edit-v")),
+                    item(&t.select_all, "⌘A", Front("edit-a")),
+                ],
+            ));
+            list.push(Menu::new(
+                &t.view,
+                vec![
+                    item(&f.as_icons, "⌘1", Front("edit-1")),
+                    item(&f.as_list, "⌘2", Front("edit-2")),
+                    item(&f.as_columns, "⌘3", Front("edit-3")),
+                    item(&f.as_gallery, "⌘4", Front("edit-4")),
+                    item(&f.view_options, "⌘J", Front("edit-j")),
+                    Entry::Line,
+                    full,
+                ],
+            ));
+            list.push(Menu::new(
+                &t.go,
+                vec![
+                    item(&f.back, "⌘[", Front("edit-[")),
+                    item(&f.forward, "⌘]", Front("edit-]")),
+                    Entry::Line,
+                    item(&f.recents, "⇧⌘F", Front("edit-F")),
+                    item(&ui().home, "⇧⌘H", Front("edit-H")),
+                    item(&t.applications, "⇧⌘A", Front("edit-A")),
+                    item(&ui().computer, "⇧⌘C", Front("edit-C")),
+                    item(&f.go_to_folder, "⇧⌘G", Front("edit-G")),
+                ],
+            ));
         }
         _ => {
             list.push(Menu::new(&t.file, vec![close]));
