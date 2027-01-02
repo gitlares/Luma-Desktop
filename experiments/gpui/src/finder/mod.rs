@@ -2,7 +2,6 @@
 //! and drags share one path. Directory and file I/O stays off the UI thread.
 pub mod desktop;
 mod extra;
-mod field;
 pub(crate) mod files;
 mod ops;
 mod options;
