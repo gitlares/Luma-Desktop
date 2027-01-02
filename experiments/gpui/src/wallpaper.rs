@@ -23,6 +23,31 @@ pub struct Picker {
     error: Option<&'static str>,
 }
 
+impl Picker {
+    pub(super) fn selected(&self) -> Option<(&'static str, PathBuf)> {
+        self.items
+            .as_ref()?
+            .iter()
+            .find(|(id, _)| *id == self.active)
+            .cloned()
+    }
+    pub(super) fn choices(&self) -> Vec<(String, bool)> {
+        self.items
+            .iter()
+            .flatten()
+            .map(|(id, _)| (label(id).to_owned(), *id == self.active))
+            .collect()
+    }
+    pub(super) fn status(&self) -> Option<&'static str> {
+        if self.loading {
+            Some(&ui().wall_loading)
+        } else if self.applying {
+            Some(&ui().wall_applying)
+        } else {
+            self.error
+        }
+    }
+}
 fn runtime() -> io::Result<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
@@ -96,7 +121,7 @@ fn remember(path: &Path, id: &str) -> io::Result<()> {
     fs::rename(tmp, path)
 }
 
-fn label(id: &str) -> &'static str {
+pub(super) fn label(id: &str) -> &'static str {
     match id {
         "magnolia" => &ui().magnolia,
         "eclipse" => &ui().eclipse,
@@ -135,7 +160,7 @@ impl settings::Settings {
         })
         .detach();
     }
-    fn choose(&mut self, i: usize, cx: &mut Context<Self>) {
+    pub(super) fn choose(&mut self, i: usize, cx: &mut Context<Self>) {
         let Some(&(id, _)) = self.picker.items.as_ref().and_then(|list| list.get(i)) else {
             return;
         };

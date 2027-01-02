@@ -224,6 +224,10 @@ pub(super) enum Menu {
     Battery,
     Adapter,
     Password,
+    SaverDelay,
+    SaverSpeed,
+    SaverIntensity,
+    SaverPaper,
 }
 #[derive(Clone)]
 enum Drag {

@@ -25,6 +25,8 @@ mod note_store;
 mod notifications;
 #[path = "../../people.rs"]
 mod people;
+#[path = "../../saver_rules.rs"]
+mod saver_rules;
 use note_store::Status as SaveStatus;
 mod session;
 #[path = "../../sessions.rs"]

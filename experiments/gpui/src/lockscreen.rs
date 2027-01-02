@@ -43,7 +43,7 @@ fn t() -> &'static Text {
     &ui().lock
 }
 /// The largest unit that needs no decimals, except for hours and a half.
-fn span(seconds: u32) -> String {
+pub(super) fn span(seconds: u32) -> String {
     let (n, one, many) = match seconds {
         0..60 => (seconds as f32, &t().second, &t().seconds),
         60..3600 => (seconds as f32 / 60., &t().minute, &t().minutes),
@@ -66,8 +66,8 @@ fn delay(seconds: Option<u32>) -> String {
 }
 
 pub(super) struct Page {
-    rules: Rules,
-    battery: bool,
+    pub(super) rules: Rules,
+    pub(super) battery: bool,
     message: field::Field,
     editing: bool,
 }

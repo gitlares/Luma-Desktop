@@ -77,13 +77,14 @@ use std::{
 };
 mod canvas;
 mod clipboard;
-#[path = "../../desktop_entries.rs"]
-mod desktop_entries;
 mod cursor;
 mod delegates;
+#[path = "../../desktop_entries.rs"]
+mod desktop_entries;
 mod devices;
 mod dialogs;
-mod portal_parent;
+#[cfg(not(feature = "vulkan-lab"))]
+mod flow;
 mod gestures;
 mod input;
 mod lock;
@@ -92,7 +93,11 @@ mod lock_rules;
 mod media;
 #[cfg(feature = "menu-lab")]
 mod menu;
+mod portal_parent;
 mod resize;
+mod saver;
+#[path = "../../saver_rules.rs"]
+mod saver_rules;
 mod workspaces;
 use workspaces::{Desktops, Workspace};
 mod display;
@@ -154,6 +159,7 @@ type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
 struct App {
     lock: Option<lock::Lock>,
     idle: idle::Idle,
+    saver: saver::Saver,
     /// A console to show next, where another person has a session.
     leave: Option<i32>,
     dh: DisplayHandle,
@@ -429,6 +435,17 @@ impl App {
         }
         if verb == "lock" && !input::greeter() {
             self.lock_screen(0);
+            return;
+        }
+        if matches!(verb, "preferences" | "saver-rules") {
+            self.saver.reload();
+            if verb == "saver-rules" {
+                return;
+            }
+        }
+        if verb == "saver-preview" && self.lock.is_none() && !self.idle.dark() && !input::greeter()
+        {
+            self.saver.preview();
             return;
         }
         if verb == "lock-rules" {
@@ -884,6 +901,7 @@ fn main() -> Result<()> {
         exports: Default::default(),
         lock: None,
         idle: idle::Idle::new(direct),
+        saver: saver::Saver::new(),
         leave: None,
         effects: mode,
         compositor_state: CompositorState::new::<App>(&dh),
@@ -995,6 +1013,7 @@ fn main() -> Result<()> {
             .chain(state.cursor.wake().filter(|_| any && state.lock.is_none()))
             .chain(state.lock.as_ref().and_then(lock::Lock::wake))
             .chain(state.idle.wake())
+            .chain(state.saver.wake())
             .chain(choices.wake())
             .chain(state.media.wake())
             .chain(state.clipboard.deadline())
@@ -1231,6 +1250,15 @@ fn main() -> Result<()> {
             state.check_idle(m.away());
             m.rest(state.idle.dark())?;
         }
+        #[cfg(feature = "monitor")]
+        let away = monitor.as_ref().is_some_and(|m| m.away());
+        #[cfg(not(feature = "monitor"))]
+        let away = false;
+        #[cfg(not(feature = "vulkan-lab"))]
+        let unavailable = papers.is_empty();
+        #[cfg(feature = "vulkan-lab")]
+        let unavailable = true;
+        state.check_saver(away || unavailable);
         if std::mem::take(&mut state.dirty) {
             canvases.iter_mut().for_each(|c| c.stale = true);
         }
