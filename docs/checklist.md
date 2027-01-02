@@ -155,3 +155,7 @@ See the [audit and ownership matrix by application](application-architecture.md)
 - [ ] L75 · Verify multi-window close and PTY independence with active jobs and separate Spaces on Magnolia.
 - [ ] L76 · Compare shared resource retention, GPU allocations, frame pacing, power and font coverage on physical hardware (L28, L29, L30).
 - [ ] L77 · Run [automated lifecycle probes](../benchmarks/application-lifecycle/README.md) in the release gate and verify against the installed build.
+
+## Screen savers
+
+- [ ] L78 · Add screen savers and a Screen Saver section in Settings. Include selection, preview, idle delay and persistent preferences. Coordinate with display sleep, power saving and the secure session lock. Dismissing a screen saver must never bypass authentication.
