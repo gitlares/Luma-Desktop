@@ -48,6 +48,8 @@ def main():
                 break
             assert server.poll() is None, "Luma did not start"
             time.sleep(.01)
+        else:
+            raise AssertionError(f"Luma published no displays in 3 s, only {sorted(p.name for p in root.iterdir())}")
         control = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM))
         control.connect(str(root / "luma-control"))
         settings = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM))
