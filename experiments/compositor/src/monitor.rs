@@ -510,6 +510,10 @@ impl Monitor {
             if let Some(r) = self.remote.as_mut() {
                 r.suspend();
             }
+            if app.lock.is_some() {
+                app.lock = Some(Default::default());
+                app.dirty = true;
+            }
             app.suspend_input(time);
             eprintln!("Seat paused");
         }
@@ -768,20 +772,22 @@ impl Monitor {
                         }
                         app.pointing.changed |= follow_device(&mut self.devices, e);
                     }
-                    Event::Gesture(g) => {
+                    Event::Gesture(g) if app.lock.is_none() => {
                         if let Some(g) = gesture(g) {
                             app.gesture(g, time);
                         }
                     }
                     Event::Keyboard(KeyboardEvent::Key(k)) => {
                         let pressed = k.key_state() == KeyState::Pressed;
-                        if let Some(vt) = app.key(k.key() + 8, pressed, time) {
+                        if let Some(lock) = app.lock.as_mut() {
+                            lock.key(k.key() + 8, pressed);
+                        } else if let Some(vt) = app.key(k.key() + 8, pressed, time) {
                             if let Err(e) = self.seat.borrow_mut().switch_session(vt) {
                                 eprintln!("Console {vt} unavailable: {e}");
                             }
                         }
                     }
-                    Event::Pointer(p) => {
+                    Event::Pointer(p) if app.lock.is_none() => {
                         let mut mask = app.buttons;
                         match p {
                             PointerEvent::Motion(m) => app.move_pointer(m.dx(), m.dy()),

@@ -76,12 +76,16 @@ use std::{
     time::{Duration, Instant},
 };
 mod canvas;
+mod clipboard;
+#[path = "../../desktop_entries.rs"]
+mod desktop_entries;
 mod cursor;
 mod delegates;
 mod devices;
 mod dialogs;
 mod gestures;
 mod input;
+mod lock;
 mod media;
 #[cfg(feature = "menu-lab")]
 mod menu;
@@ -138,12 +142,14 @@ use outputs::Screen;
 type Pt = Point<i32, Logical>;
 type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
 struct App {
+    lock: Option<lock::Lock>,
     dh: DisplayHandle,
     compositor_state: CompositorState,
     xdg: XdgShellState,
     shm_state: ShmState,
     seat_state: SeatState<Self>,
     data_device_state: DataDeviceState,
+    clipboard: clipboard::Clipboard,
     seat: Seat<Self>,
     layers: WlrLayerShellState,
     dma: DmabufState,
@@ -220,6 +226,9 @@ impl App {
         self.current.front()
     }
     fn focus(&mut self, window: Option<Window>) {
+        if self.lock.is_some() {
+            return;
+        }
         // A starting window takes focus by itself once it has something to show.
         if window.as_ref().is_some_and(|w| !shown(w)) {
             return;
@@ -555,7 +564,8 @@ impl XdgShellHandler for App {
                 .grab
                 .as_ref()
                 .is_some_and(|g| !g.has_ended() && g.serial() == serial);
-        if !self.seat.owns(&seat)
+        if self.lock.is_some()
+            || !self.seat.owns(&seat)
             || !valid
             || self.front().is_none_or(|w| top(&w).wl_surface() != &root)
         {
@@ -631,6 +641,9 @@ delegate_fractional_scale!(App);
 delegate_viewporter!(App);
 
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--lock-auth") {
+        lock::authenticate();
+    }
     #[cfg(feature = "monitor")]
     if std::env::args().nth(1).as_deref() == Some("--probe-output") {
         return monitor::probe();
@@ -790,12 +803,14 @@ fn main() -> Result<()> {
     let mut trial = vulkan::Trial::new(&render_node, width, height, scale)?;
     let effects_lab = std::env::var("LUMA_EFFECTS_LAB").as_deref() == Ok("1");
     let mut state = App {
+        lock: None,
         effects: mode,
         compositor_state: CompositorState::new::<App>(&dh),
         xdg: XdgShellState::new::<App>(&dh),
         layers: WlrLayerShellState::new::<App>(&dh),
         shm_state: ShmState::new::<App>(&dh, vec![]),
         data_device_state: DataDeviceState::new::<App>(&dh),
+        clipboard: clipboard::Clipboard::new(),
         seat_state,
         seat,
         dh,
@@ -839,6 +854,12 @@ fn main() -> Result<()> {
         refresh_mhz,
         render_node.display()
     );
+    if std::env::var_os("LUMA_RECOVERY").is_some() {
+        #[cfg(feature = "vulkan-lab")]
+        return Err("Recovery requires the production renderer".into());
+        #[cfg(not(feature = "vulkan-lab"))]
+        state.lock_screen(0);
+    }
     let epoch = Instant::now();
     #[cfg(feature = "vulkan-lab")]
     let mut canvases = vec![canvas::Canvas::new(look)?];
@@ -872,22 +893,28 @@ fn main() -> Result<()> {
             devices[0],
             devices[1],
             devices[2],
-            devices[3],
+            if state.lock.is_some() { -1 } else { devices[3] },
             devices[4],
+            state.clipboard.read_fd(),
+            state.clipboard.write_fd(),
+            state.lock.as_ref().map_or(-1, lock::Lock::fd),
         ]
         .map(|fd| libc::pollfd {
             fd,
             events: libc::POLLIN,
             revents: 0,
         });
+        fds[9].events = libc::POLLOUT;
         let drawing = canvases.iter().enumerate();
         let drawing = drawing.filter(|(i, c)| (c.stale || state.dirty) && ready(*i));
         let any = (0..canvases.len()).any(&ready);
         let wake = drawing
             .map(|(_, c)| c.next)
-            .chain(state.cursor.wake().filter(|_| any))
+            .chain(state.cursor.wake().filter(|_| any && state.lock.is_none()))
+            .chain(state.lock.as_ref().and_then(lock::Lock::wake))
             .chain(choices.wake())
             .chain(state.media.wake())
+            .chain(state.clipboard.deadline())
             .min();
         let ts = wake.map(|t| {
             let left = t.saturating_duration_since(Instant::now());
@@ -915,7 +942,7 @@ fn main() -> Result<()> {
         state.dirty |= any && state.cursor.due(Instant::now());
         #[cfg(feature = "monitor")]
         if let Some(m) = monitor.as_mut() {
-            m.dispatch(&fds[3..], &mut state, epoch.elapsed().as_millis() as u32)?;
+            m.dispatch(&fds[3..8], &mut state, epoch.elapsed().as_millis() as u32)?;
         }
         if let Some(message) = state.media.tick(Instant::now()) {
             state.notify_panel(message);
@@ -926,14 +953,24 @@ fn main() -> Result<()> {
                 .insert_client(stream, Arc::new(ClientState::default()))?;
         }
         display.dispatch_clients(&mut state)?;
+        state.clipboard.dispatch(&state.dh, &state.seat);
         if state.desktops.grab.as_ref().is_some_and(|g| g.has_ended()) {
             state.dismiss_popups();
             state.focus(state.front());
             state.refresh_pointer();
         }
         let mut data = [0u8; 1024];
-        while let Ok(n) = control.recv(&mut data) {
+        for _ in 0..128 {
+            let Ok(n) = control.recv(&mut data) else {
+                break;
+            };
             let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
+            if state.lock.is_some()
+                && (direct
+                    || !(msg.starts_with("key ") || matches!(msg, "capture" | "view 0" | "view 1")))
+            {
+                continue;
+            }
             #[cfg(not(feature = "vulkan-lab"))]
             if let Some(name) = msg.strip_prefix("wallpaper ") {
                 let ok = switchable && papers.replace(&mut state, name, canvases[0].size());
@@ -1095,6 +1132,7 @@ fn main() -> Result<()> {
                 .sender
                 .send_to(b"input", state.runtime.join("luma-settings"));
         }
+        state.check_lock();
         if std::mem::take(&mut state.dirty) {
             canvases.iter_mut().for_each(|c| c.stale = true);
         }
@@ -1139,7 +1177,9 @@ fn main() -> Result<()> {
                 });
                 #[cfg(not(feature = "monitor"))]
                 let scanout: Option<(&mut Dmabuf, usize)> = None;
-                let changed = if mirror {
+                let changed = if state.lock.is_some() {
+                    canvas.draw(&mut state, None, &papers, scanout)?
+                } else if mirror {
                     let main = &mut before[0];
                     let size = main.size();
                     let renderer = &mut state.renderer;
@@ -1156,9 +1196,10 @@ fn main() -> Result<()> {
                 } else {
                     let name = &canvas.look.name;
                     let view = views.iter().find(|v| v.name == *name).unwrap();
-                    canvas.draw(&mut state, view, &papers, scanout)?
+                    canvas.draw(&mut state, Some(view), &papers, scanout)?
                 };
-                if i == watched
+                if (!direct || state.lock.is_none())
+                    && i == watched
                     && preview.needed(changed)
                     && let Some(b) = canvases[i].buffer()
                 {
@@ -1185,7 +1226,7 @@ fn main() -> Result<()> {
                     state.dirty = true;
                     break;
                 }
-                if !mirror {
+                if !mirror && state.lock.is_none() {
                     let view = views.iter().position(|v| v.name == canvases[i].look.name);
                     state.frames_done(view.unwrap(), epoch.elapsed());
                 }
@@ -1193,6 +1234,6 @@ fn main() -> Result<()> {
         }
         display.flush_clients()?;
         // Keep drawing at the pace of the displays while a desktop settles.
-        state.dirty |= state.slide.moving();
+        state.dirty |= state.lock.is_none() && state.slide.moving();
     }
 }

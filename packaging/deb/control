@@ -9,4 +9,4 @@ Section: x11
 Priority: optional
 Description: Luma desktop session (experimental)
  Native Wayland compositor, panel, Dock and Notes, selectable at login next to
- other desktops. Test build. It has no secure screen lock yet.
+ other desktops. Experimental manual screen lock using Linux-PAM.

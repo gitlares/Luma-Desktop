@@ -1,7 +1,7 @@
 //! Finder's window: sidebar, toolbar, the three views and its overlays.
 use super::*;
 
-const FOLDER: &[u8] = include_bytes!("../../../../assets/brand/finder.svg");
+const FOLDER: &[u8] = include_bytes!("../../../../assets/brand/folder-symbolic.svg");
 const FILE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="1.6" fill="none" stroke-linejoin="round"><path d="M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8m-8 4h6"/></svg>"#;
 const HOUSE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M1 9 10 1l9 8m-16-2v11h5v-6h4v6h5V7" fill="none" stroke="black" stroke-width="1.6" stroke-linejoin="round"/></svg>"#;
 const GRID:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9" rx="3"/><rect x="13" y="2" width="9" height="9" rx="3"/><rect x="2" y="13" width="9" height="9" rx="3"/><rect x="13" y="13" width="9" height="9" rx="3"/></svg>"#;

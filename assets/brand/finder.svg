@@ -1,4 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<path fill="black" opacity=".66" d="M4 18q0-6 6-6h13l8 7h23q6 0 6 6v5H4Z"/>
-<path fill="black" fill-rule="evenodd" d="M4 29q0-5 5-5h46q5 0 5 5v18q0 6-6 6H10q-6 0-6-6Zm12 4a2 2 0 1 0 4 0 2 2 0 0 0-4 0Zm28 0a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM20 40q12 14 24 0l-2-2q-10 10-20 0Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="96" height="96">
+<defs>
+<linearGradient id="base" x1=".25" x2=".55" y2="1">
+<stop stop-color="#29b6fc"/>
+<stop offset="1" stop-color="#1759e4"/>
+</linearGradient>
+<linearGradient id="ice" x1=".25" x2=".55" y2="1">
+<stop stop-color="#ffffff"/>
+<stop offset="1" stop-color="#e1ecff"/>
+</linearGradient>
+<linearGradient id="blue" x1=".25" x2=".55" y2="1">
+<stop stop-color="#98edff"/>
+<stop offset="1" stop-color="#51b6ff"/>
+</linearGradient>
+<radialGradient id="glow" cx="1" cy="1" r=".84">
+<stop stop-color="#675ff5" stop-opacity=".54"/>
+<stop offset="1" stop-color="#675ff5" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<path d="M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z" fill="url(#base)" />
+<path d="M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z" fill="url(#glow)"/>
+<g>
+<path d="M15 69V31Q15 23 23 23H36Q40 23 44 28L48 32H77Q85 32 85 40V68Q85 76 77 76H23Q15 76 15 69Z" fill="url(#blue)" />
+<rect x="21" y="35" width="58" height="30" rx="4" fill="url(#ice)"/>
+<path d="M15 66L12 46Q11 40 18 40H82Q89 40 88 46L85 66Q84 76 74 76H26Q16 76 15 66Z" fill="url(#ice)" />
+<path d="M53 76Q67 75 71 64Q75 56 86 56L85 66Q84 76 74 76Z" fill="url(#blue)" />
+</g>
 </svg>

@@ -12,8 +12,8 @@ REPORT = ROOT / "docs/licenses/linux.tsv"
 
 def inventory():
     rows = set()
-    for name in ("compositor", "gpui"):
-        manifest = ROOT / "experiments" / name / "Cargo.toml"
+    for name in ("experiments/compositor", "experiments/gpui", "apps/trazo"):
+        manifest = ROOT / name / "Cargo.toml"
         data = json.loads(subprocess.check_output([
             "cargo", "metadata", "--locked", "--offline", "--all-features",
             "--format-version", "1", "--filter-platform", "x86_64-unknown-linux-gnu",

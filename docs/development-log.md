@@ -433,6 +433,44 @@ The graphics driver's own simulation still cannot bring this monitor back, as re
 
 Brightness, rotation, colour profiles and Night Shift are missing from the page because Luma cannot change them yet. [Captures](screenshots/README.md#2027-01-01--displays).
 
+## January 1, 2027 · Extended displays and clipboard
+
+The owner confirmed the BenQ image at 50 Hz and after switching back to 60 Hz. The running MacBookPro12,1 session later reported both outputs enabled. HDMI-A-2 was the main BenQ GW2780 at 1920 × 1080 and 60 Hz. The internal eDP-1 panel extended to the left at 2560 × 1600, 59.972 Hz and scale 1.75. This supersedes the first dark-screen observation. Repeated hotplug and suspend recovery remain open.
+
+On Magnolia, a GTK 4 selection pasted into Brave with Control+V while Command+V failed. Build 5ca361f uses [XDG roles and temporary client modifiers](external-windows.md#clipboard) for editing. The same round trip passed with Command+V, including the address bar and a fresh GTK client after the source exited. Virtual tests cover behavior only. No physical performance comparison was taken.
+
+## January 2, 2027 · Native application icons
+
+The Dock, switcher and application browser share [original vector artwork](../assets/brand/README.md#application-icons). Settings uses three gears. Notes uses a folded sticky note. The [Trazo pencil icon](../assets/brand/concepts/text-editor.svg) is reserved for TextEdit or another future Luma text editor. Finder keeps its monochrome folder glyph in file lists.
+
+The shell embeds six SVGs and shares each image source across sizes. Terminal and Calculator use the same files in the desktop package. The intended changes are limited to the application artwork. Existing screenshots remain historical. Physical session captures, resource measurements and a packaged deployment are pending.
+
+Local verification on Linux x86-64 under Docker emulation passed all 48 GPUI tests with notifications enabled, including both locale catalogs and SVG decoding. The license inventory matched 541 package versions. A review sheet showed the GPUI raster output at 104, 52 and 24 pixels. This was an isolated artwork check outside a running session.
+
+## 1 January 2027 · Manual lock and recovery
+
+[ADR 005](architecture.md#adr-005--compositor-lock-and-local-account-verification) records the Linux-PAM decision. [Testing instructions and captures](session-lock.md) cover the production GLES path in a disposable virtual session on Magnolia. Commit `28bd8c2` passed 44 compositor tests with one ignored. The input, focus, XKB, display and recovery probes passed. The recovery probe reopened applications and enforced a three-restart limit. It skipped the optional Notes text check. The lock probe passed in English and Spanish at 1920 × 1080 and 2560 × 1600 on two virtual outputs. Additional isolated negative checks rejected a denied account and a missing PAM service. An Ubuntu container with a disposable local user separately exercised empty, wrong and correct passwords.
+
+The Rust inventory still matches 541 package versions. The new Linux dependency is the system libpam.so.0. Ubuntu's libpam0g copyright file lists BSD-3-Clause or GPL for the general source. Luma uses the system library dynamically and ships its own PAM service file. No PAM implementation, Rust dependency, system daemon or login manager is bundled with this change. The artwork uses Luma's wallpaper, system fonts and an original avatar.
+
+Physical keyboard, real display changes, idle policy, suspension and independent security review remain open. These tests provide no physical performance measurement.
+
+## January 2, 2027 · Text editor research (L33)
+
+[The standalone editor task](checklist.md) calls for Rust and luma-ui in this repository. Keep the [Trazo icon](../assets/brand/concepts/text-editor.svg) separate from Notes. [Apple's TextEdit guide](https://support.apple.com/en-mide/guide/textedit/txtee6663a0e/mac) describes rich text by default, plain text conversion, automatic saving, Word, OpenDocument, HTML, Web Archive and PDF export. Treat those workflows as a compatibility checklist. At this research stage no dependency or fork had been approved.
+
+First candidate for a future trial is [gpdoc 0.4.0](https://docs.rs/crate/gpdoc/0.4.0), released December 10, 2026. Its [MIT repository](https://github.com/hhhjin/gpdoc) and [quick start](https://gpdoc.dev/docs/quickstart/) target the same GPUI 0.3.0 as Luma. The [API](https://docs.rs/gpdoc/0.4.0/gpdoc/) covers selection, composition and history. [Plugins](https://gpdoc.dev/docs/plugins/) add styles, lists and tables. Check plugin licenses, dependency cost and Linux Command bindings separately. [Strata Editor](https://docs.rs/strata-editor/0.1.4/strata_editor/) is a second model candidate if GPUI integration or format preservation fails. RTF clipboard support alone does not establish file fidelity. [COSMIC Edit](https://github.com/pop-os/cosmic-edit) is a standalone GPL-3.0 reference with a different UI stack. Notes currently appends and removes characters at the end of a string. Reuse the window controls and session conventions.
+
+Before choosing, round-trip a Mac TextEdit RTF containing accents, emoji, mixed styles, links and lists. Change one word and reopen it on macOS. Reject silent losses and protect unsupported originals. Check plain UTF-8 with LF and CRLF, search and replace, IME, undo, crash recovery, Finder launch and Command shortcuts. Compare cold launch, idle CPU, PSS and graphics memory against Notes on Magnolia. This initial comparison did not include a prototype, file test or performance measurement.
+
+## January 2, 2027 · Trazo (L33)
+
+Following the initial research, the owner chose **Trazo** in both languages and approved a standalone Rust application with luma-ui and GPDoc. The [implementation and current limits](../apps/trazo/README.md) use the pencil icon previously reserved for the editor. Notes remains independent. The package installs an XDG entry and a sibling binary without changing file defaults. The editor does not modify Finder.
+
+The application uses the same GPUI 0.3.0 as the shell. Eleven additional package versions enter the Linux source inventory, including seven GPDoc crates, latex-rust and three font-related packages. The offline license check matched 552 versions. Release size, physical PSS, idle CPU, graphics use, cold start and the full package remain unmeasured.
+
+Six tests passed on Linux x86-64 with the locked debug build. In [headless Sway](screenshots/2027-01-02-trazo/README.md) the editor opened a macOS textutil RTF, accepted changes and saved a separate copy. macOS textutil recovered the Spanish accents, emoji and bold text. A separate sample retained bold, italics and underline. Enter now submits the path field. Escape, undo and the unsaved edit warning were exercised. A virtual keyboard startup failure is recorded with the captures. This was not a full TextEdit interoperability test.
+
 ## January 1, 2027 · Finder file management and views
 
 Finder moved from a read-only browser to a file manager under `experiments/gpui/src/finder`. [Finder parity](finder-parity.md) lists what is done, tested, pending and impossible. No new Cargo dependency. It calls `gio`, `zip` and `df`.

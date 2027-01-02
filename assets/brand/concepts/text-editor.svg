@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+<defs>
+<linearGradient id="base" x1=".25" x2=".55" y2="1">
+<stop stop-color="#a16afa"/>
+<stop offset="1" stop-color="#6134d6"/>
+</linearGradient>
+<linearGradient id="ice" x1=".25" x2=".55" y2="1">
+<stop stop-color="#ffffff"/>
+<stop offset="1" stop-color="#e1ecff"/>
+</linearGradient>
+<linearGradient id="warm" x1=".25" x2=".55" y2="1">
+<stop stop-color="#ffcb79"/>
+<stop offset="1" stop-color="#ff786e"/>
+</linearGradient>
+
+<radialGradient id="glow" cx="1" cy="1" r=".84">
+<stop stop-color="#f570a0" stop-opacity=".54"/>
+<stop offset="1" stop-color="#f570a0" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<path d="M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z" fill="url(#base)" />
+<path d="M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z" fill="url(#glow)"/>
+<path fill="url(#ice)" d="M21 29Q21 19 31 19H63Q73 19 73 29V61L54 81H31Q21 81 21 71Z"/>
+<path fill="#c5b2ff" d="M54 81V69Q54 61 62 61H73Z"/>
+<path d="M32 34H57M32 45H49M32 56H41" fill="none" stroke="#8462dc" stroke-width="4.5" stroke-linecap="round"/>
+<path fill="url(#warm)" d="M49 63L52 52L75 24Q78 20 82 23L83 24Q86 27 83 31L60 59Z"/>
+</svg>

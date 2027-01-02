@@ -5,14 +5,15 @@ use std::{fs, io::Read, os::unix::fs::OpenOptionsExt, path::Path};
 #[cfg(not(feature = "vulkan-lab"))]
 fn load(renderer: &mut GlesRenderer, path: &Path, size: (i32, i32)) -> Result<Paper> {
     let bytes = pixels(path, size.0, size.1)?;
-    let texture = upload(renderer, &bytes, size)?;
+    let texture = upload(renderer, &bytes, size, true)?;
     Ok(Paper { texture, size })
 }
 #[cfg(not(feature = "vulkan-lab"))]
-fn upload(
+pub(super) fn upload(
     renderer: &mut GlesRenderer,
     bytes: &[u8],
     size: (i32, i32),
+    opaque: bool,
 ) -> Result<TextureRenderBuffer<GlesTexture>> {
     Ok(TextureRenderBuffer::from_memory(
         renderer,
@@ -22,7 +23,7 @@ fn upload(
         false,
         1,
         Transform::Normal,
-        Some(vec![Rectangle::from_size(size.into())]),
+        opaque.then(|| vec![Rectangle::from_size(size.into())]),
     )?)
 }
 
@@ -139,7 +140,7 @@ impl Papers {
                 )?;
             }
             None => {
-                let texture = upload(&mut app.renderer, &bytes, size)?;
+                let texture = upload(&mut app.renderer, &bytes, size, true)?;
                 self.list.push(Paper { texture, size });
             }
         }

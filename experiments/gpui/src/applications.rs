@@ -1,8 +1,8 @@
 //! Shared XDG application catalog. Never interpret Exec or start a shell.
 use super::*;
+#[cfg(test)]
+use std::fs;
 use std::{
-    collections::HashSet,
-    fs,
     path::{Path, PathBuf},
 };
 
@@ -16,28 +16,9 @@ pub struct Entry {
     pub category: usize,
 }
 
-pub fn roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Some(home) = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))
-    {
-        roots.push(home.clone());
-        roots.push(home.join("flatpak/exports/share"));
-    }
-    let dirs = std::env::var_os("XDG_DATA_DIRS")
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    roots.extend(std::env::split_paths(&dirs).filter(|p| p.is_absolute()));
-    roots.extend([
-        PathBuf::from("/var/lib/flatpak/exports/share"),
-        PathBuf::from("/var/lib/snapd/desktop"),
-    ]);
-    let mut seen = HashSet::new();
-    roots.retain(|p| seen.insert(p.clone()) && p.is_dir());
-    roots
-}
+#[path = "../../desktop_entries.rs"]
+mod desktop_entries;
+pub use desktop_entries::roots;
 pub(super) fn executable(name: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;
     let ok = |p: &Path| {
@@ -71,6 +52,11 @@ fn classify(values: &str) -> usize {
 }
 impl Entry {
     pub fn face(&self, n: f32) -> Div {
+        match self.id.as_str() {
+            "org.luma.Terminal" => return dock::icon_for('T', n),
+            CALCULATOR_ID => return dock::icon_for('C', n),
+            _ => {}
+        }
         if let Some(path) = &self.icon {
             div()
                 .size(px(n))
@@ -121,56 +107,20 @@ fn parse(text: &str, lang: &str) -> Option<(String, String, usize)> {
     let label = translation.or(name)?;
     (is_app && launch && !label.is_empty()).then(|| (label.to_owned(), icon.to_owned(), category))
 }
-fn files(root: &Path, dir: &Path, output: &mut Vec<(String, PathBuf)>) {
-    let Ok(entries) = dir.read_dir() else { return };
-    for e in entries.flatten() {
-        let path = e.path();
-        if e.file_type().is_ok_and(|t| t.is_dir()) {
-            files(root, &path, output);
-        } else if path.extension().is_some_and(|ext| ext == "desktop") && path.is_file() {
-            let id = path
-                .strip_prefix(root)
-                .unwrap()
-                .to_string_lossy()
-                .replace('/', "-");
-            output.push((id, path));
-        }
-    }
-}
 fn scan(roots: &[PathBuf], lang: &str) -> Vec<Entry> {
-    let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for root in roots {
-        let mut candidates = vec![];
-        let dir = root.join("applications");
-        files(&dir, &dir, &mut candidates);
-        candidates.sort();
-        for (id, file) in candidates {
-            if !seen.insert(id.clone()) || !file.metadata().is_ok_and(|m| m.len() <= 256 * 1024) {
-                continue;
-            }
-            if let Ok(text) = fs::read_to_string(&file)
-                && let Some((name, key, category)) = parse(&text, lang)
-            {
-                let class = text
-                    .lines()
-                    .skip_while(|s| s.trim() != "[Desktop Entry]")
-                    .skip(1)
-                    .take_while(|s| !s.trim().starts_with('['))
-                    .find_map(|s| s.trim().strip_prefix("StartupWMClass="))
-                    .unwrap_or("")
-                    .to_owned();
-                out.push(Entry {
-                    id: id.trim_end_matches(".desktop").to_owned(),
-                    class,
-                    name,
-                    category,
-                    icon: dock::resolve_icon(roots, &key),
-                    file,
-                });
-            }
+    desktop_entries::visit(roots, |id, class, file, text| {
+        if let Some((name, key, category)) = parse(text, lang) {
+            out.push(Entry {
+                id: id.to_owned(),
+                class,
+                name,
+                category,
+                icon: dock::resolve_icon(roots, &key),
+                file,
+            });
         }
-    }
+    });
     // Keep both launchers and preserve localized and user-defined names.
     if let Some(native) = out.iter().find(|a| a.id == "org.luma.Terminal")
         && let Some(other) = out
@@ -209,6 +159,15 @@ fn filters_and_translations() {
     let data =
         "[Desktop Entry]\nType=Application\nExec=example %U\nName=One\nName[es]=Uno\nIcon=test\n";
     assert_eq!(parse(data, "es").unwrap().0, "Uno");
+    let action = "[Desktop Action New]\nIcon=other";
+    assert_eq!(parse(&format!("{data}{action}"), "en").unwrap().1, "test");
+    let no_icon = data.replace("Icon=test\n", "");
+    assert!(
+        parse(&format!("{no_icon}{action}"), "en")
+            .unwrap()
+            .1
+            .is_empty()
+    );
     for field in [
         "Hidden=true",
         "NoDisplay=true",

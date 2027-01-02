@@ -32,6 +32,10 @@ Both Vulkan variants share a [scene and damage tracker](../experiments/composito
 
 The [wgpu Vulkan HAL](https://docs.rs/wgpu-hal/31.0.1/wgpu_hal/vulkan/struct.Device.html#method.texture_from_dmabuf_fd) also exposes single-plane image import. The trial deliberately uses linear buffers through [externally owned Vulkan handles](https://docs.rs/wgpu-hal/31.0.1/wgpu_hal/vulkan/struct.Buffer.html#method.from_raw_externally_owned) and [wgpu's HAL interface](https://docs.rs/wgpu/31.0.1/wgpu/struct.Device.html#method.create_buffer_from_hal) to hold the input representation constant. It does not establish the cost of tiled image sampling or a shared in-process device. Reconsider the default after wider client validation and repeated [physical tests](renderer-lab.md).
 
+### ADR 005 · Compositor lock and local account verification
+
+**Approved for an experimental release.** The compositor owns visibility and input. A short-lived, unprivileged Rust helper calls the system Linux-PAM library. The desktop can stay locked through a panel failure and deny access after a failed check. The login manager still starts new sessions. A panel overlay alone cannot enforce focus or protect secondary outputs. The tradeoff is a Linux-specific authentication adapter and additional code in the compositor. See [the lock boundary, reproduction steps and limits](session-lock.md).
+
 ## Compatibility targets
 
 | Client | Preferred behavior | Limitation or next check |

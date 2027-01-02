@@ -43,7 +43,7 @@ Keep shadow falloff and volume on the visual review list. Prioritize integration
 
 ## Older Macs
 
-The first real case is a 13-inch MacBook Pro from 2015 (`MacBookPro12,1`, Intel Iris Graphics 6100). Luma has started on it from a USB drive. The [first trial](development-log.md#january-1-2027--terminal-icon-and-two-findings-from-a-macbook) found a mismatched keyboard layout and an external monitor that stayed dark. Magnolia remains the minimum reference hardware and the place for performance comparisons.
+The first real case is a 13-inch MacBook Pro from 2015 (`MacBookPro12,1`, Intel Iris Graphics 6100). Luma has started on it from a USB drive. The [first trial](development-log.md#january-1-2027--terminal-icon-and-two-findings-from-a-macbook) found keyboard and HDMI issues. The MacBook now drives the BenQ GW2780 over HDMI at 1920 × 1080 and 60 Hz with the built-in screen extended at 2560 × 1600 and 1.75×. The next checks cover repeated reconnects, sleep and wake. Magnolia remains the minimum reference hardware and the place for performance comparisons.
 
 Before listing a Mac model as supported, check these on that model and record the results:
 

@@ -3,12 +3,9 @@ use super::*;
 use dock_layout::*;
 use std::{
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
     time::Instant,
 };
-
-const GEAR:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.6" stroke-linejoin="round"><path d="M10 2h4l.6 2.6 2 .9 2.3-1.3 2.6 3-1.5 2.1.7 2 2 1-.7 3.7-2.6.2-1.2 1.8.6 2.3-3.5 1.6-1.6-2h-3.4l-1.6 2-3.5-1.6.6-2.3-1.2-1.8L2 16l-.7-3.7 2-1 .7-2-1.5-2.1 2.6-3 2.3 1.3 2-.9z"/><circle cx="12" cy="12" r="4"/></svg>"#;
-const TERM: &[u8] = include_bytes!("../../../assets/brand/terminal.svg");
 
 pub fn label(code: char) -> &'static str {
     match code {
@@ -22,33 +19,6 @@ pub fn label(code: char) -> &'static str {
     }
 }
 
-fn icon_key(entry: &str) -> Option<&str> {
-    let mut main = false;
-    for line in entry.lines().map(str::trim) {
-        if line.starts_with('[') {
-            main = line == "[Desktop Entry]";
-        }
-        if main && let Some(key) = line.strip_prefix("Icon=") {
-            return Some(key.trim()).filter(|v| !v.is_empty());
-        }
-    }
-    None
-}
-
-// Only read metadata for the pinned applications. Never execute desktop entry text.
-fn installed(id: &str) -> Option<PathBuf> {
-    let roots = applications::roots();
-    let file = roots
-        .iter()
-        .map(|r| r.join(format!("applications/{id}.desktop")))
-        .find(|p| p.is_file())?;
-    if file.metadata().ok()?.len() > 256 * 1024 {
-        return None;
-    }
-    let entry = std::fs::read_to_string(file).ok()?;
-    let key = icon_key(&entry)?;
-    resolve_icon(&roots, key)
-}
 pub fn resolve_icon(roots: &[PathBuf], key: &str) -> Option<PathBuf> {
     if key.is_empty() {
         return None;
@@ -110,19 +80,53 @@ pub fn preview(n: i32) -> Div {
     shelf
 }
 
-fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
-    static CALCULATOR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    let tile = row().size(px(n)).justify_center();
-    let cache = match code {
-        'C' => Some(&CALCULATOR),
-        _ => None,
-    };
-    if let Some(cache) = cache
-        && let Some(path) = cache.get_or_init(|| installed(CALCULATOR_ID))
-    {
-        return tile.child(img(path.clone()).size_full().object_fit(ObjectFit::Contain));
+// Rasterize near the actual output size. One large texture loses curved edges
+// when sampled at Dock sizes. Bound the cache even during magnification.
+const ICON_SIZES: [i32; 12] = [20, 24, 28, 33, 42, 48, 60, 66, 80, 96, 128, 192];
+struct Artwork {
+    svg: &'static [u8],
+    frames: [OnceLock<Arc<RenderImage>>; ICON_SIZES.len()],
+}
+impl Artwork {
+    fn frame(&self, pixels: f32, renderer: &SvgRenderer) -> Option<Arc<RenderImage>> {
+        let index = ICON_SIZES
+            .partition_point(|&side| side < pixels.round() as i32)
+            .min(ICON_SIZES.len() - 1);
+        let side = ICON_SIZES[index];
+        let slot = &self.frames[index];
+        if let Some(cached) = slot.get() {
+            return Some(cached.clone());
+        }
+        let parsed = renderer.parse_svg(self.svg).ok()?;
+        let frame = renderer
+            .render_parsed(&parsed, SvgSize::ExactSize(size(side.into(), side.into())))
+            .ok()?;
+        Some(slot.get_or_init(|| frame).clone())
     }
-    // Keep installed artwork's own silhouette. Only Luma tiles get a shadow.
+}
+fn native_icon(code: char) -> Option<&'static Artwork> {
+    macro_rules! artwork {
+        ($file:literal) => {{
+            static ICON: Artwork = Artwork {
+                svg: include_bytes!($file),
+                frames: [const { OnceLock::new() }; ICON_SIZES.len()],
+            };
+            &ICON
+        }};
+    }
+    Some(match code {
+        'F' => artwork!("../../../assets/brand/finder.svg"),
+        'L' => artwork!("../../../assets/brand/applications.svg"),
+        'N' => artwork!("../../../assets/brand/notes.svg"),
+        'T' => artwork!("../../../assets/brand/terminal.svg"),
+        'C' => artwork!("../../../apps/calculator/org.luma.Calculator.svg"),
+        'S' => artwork!("../../../assets/brand/settings.svg"),
+        _ => return None,
+    })
+}
+
+fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
+    let tile = row().size(px(n)).justify_center();
     let tile = if in_dock {
         let depth = (n / 35.).clamp(1., 2.);
         tile.rounded(px(n * 0.23)).shadow(vec![
@@ -132,50 +136,23 @@ fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
     } else {
         tile.rounded(px(n * 0.26)).shadow_sm()
     };
-    if code == 'F' || code == 'T' {
-        let finder = code == 'F';
-        let (top, bottom) = if finder {
-            (0x73e7ff, 0x0063dc)
-        } else {
-            (0x3d445a, 0x10131f)
-        };
-        let face = tile
-            .border_1()
-            .border_color(rgba(0xffffff77))
-            .bg(linear_gradient(
-                153.,
-                linear_color_stop(rgb(top), 0.),
-                linear_color_stop(rgb(bottom), 1.),
-            ));
-        return if finder {
-            face.child(mark(
-                include_bytes!("../../../assets/brand/finder.svg"),
-                n * 0.82,
-            ))
-        } else {
-            face.child(
-                svg()
-                    .data(TERM)
-                    .size(px(n * 0.71))
-                    .text_color(rgb(0x9df8e8)),
-            )
-        };
+    if let Some(icon) = native_icon(code) {
+        return tile.child(
+            img(move |w: &mut Window, cx: &mut App| {
+                icon.frame(n * w.scale_factor(), &cx.svg_renderer()).map(Ok)
+            })
+            .size_full()
+            .object_fit(ObjectFit::Contain),
+        );
     }
-    let (glyph, top, bottom) = match code {
-        'L' => (launcher::GRID, 0x758aff, 0x3946c9),
-        'N' => (PEN, 0xac73ff, 0x5336df),
-        'S' => (GEAR, 0x929eaf, 0x384456),
-        'C' => (CALC, 0x494d6c, 0x202038),
-        _ => (LOGO, 0x7680a4, 0x393b66),
-    };
     tile.bg(linear_gradient(
         155.,
-        linear_color_stop(rgb(top), 0.),
-        linear_color_stop(rgb(bottom), 1.),
+        linear_color_stop(rgb(0x7680a4), 0.),
+        linear_color_stop(rgb(0x393b66), 1.),
     ))
     .border_1()
     .border_color(rgba(0xffffff64))
-    .child(mark(glyph, n * 0.61))
+    .child(mark(LOGO, n * 0.61))
 }
 
 mod drag;
@@ -803,15 +780,33 @@ impl Render for Dock {
     }
 }
 #[::core::prelude::v1::test]
-fn icon_is_scoped_to_main_entry() {
-    assert_eq!(
-        icon_key("[Desktop Entry]\nIcon=org.app\n[Desktop Action New]\nIcon=other"),
-        Some("org.app")
-    );
-    assert_eq!(
-        icon_key("[Desktop Entry]\nName=App\n[Desktop Action New]\nIcon=other"),
-        None
-    );
+fn native_icons_render_in_color_and_reuse_their_source() {
+    let renderer = SvgRenderer::new(Arc::new(()));
+    let mut ids = std::collections::HashSet::new();
+    for (code, _) in PINS {
+        let icon = native_icon(code).unwrap();
+        let svg = std::str::from_utf8(icon.svg).unwrap();
+        assert!(
+            !svg.lines()
+                .any(|line| line.contains("url(#glow)") && line.contains("stroke="))
+        );
+        for side in ICON_SIZES {
+            let rendered = icon.frame(side as f32, &renderer).unwrap();
+            assert!(Arc::ptr_eq(
+                &rendered,
+                &icon.frame(side as f32, &renderer).unwrap()
+            ));
+            assert!(ids.insert(rendered.id));
+            let pixels = rendered.as_bytes(0).unwrap();
+            assert_eq!(pixels.len(), (side * side * 4) as usize);
+            assert_eq!(pixels[3], 0, "opaque corner in {code}");
+            assert!(
+                pixels.chunks_exact(4).any(|p| p[3] == 255 && p[0] != p[2]),
+                "{code}"
+            );
+        }
+    }
+    assert!(native_icon('A').is_none());
 }
 #[::core::prelude::v1::test]
 fn magnification_falls_off_symmetrically() {
