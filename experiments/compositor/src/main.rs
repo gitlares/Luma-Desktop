@@ -76,6 +76,9 @@ use std::{
     time::{Duration, Instant},
 };
 mod canvas;
+mod clipboard;
+#[path = "../../desktop_entries.rs"]
+mod desktop_entries;
 mod cursor;
 mod delegates;
 mod devices;
@@ -144,6 +147,7 @@ struct App {
     shm_state: ShmState,
     seat_state: SeatState<Self>,
     data_device_state: DataDeviceState,
+    clipboard: clipboard::Clipboard,
     seat: Seat<Self>,
     layers: WlrLayerShellState,
     dma: DmabufState,
@@ -796,6 +800,7 @@ fn main() -> Result<()> {
         layers: WlrLayerShellState::new::<App>(&dh),
         shm_state: ShmState::new::<App>(&dh, vec![]),
         data_device_state: DataDeviceState::new::<App>(&dh),
+        clipboard: clipboard::Clipboard::new(),
         seat_state,
         seat,
         dh,
@@ -874,12 +879,15 @@ fn main() -> Result<()> {
             devices[2],
             devices[3],
             devices[4],
+            state.clipboard.read_fd(),
+            state.clipboard.write_fd(),
         ]
         .map(|fd| libc::pollfd {
             fd,
             events: libc::POLLIN,
             revents: 0,
         });
+        fds[9].events = libc::POLLOUT;
         let drawing = canvases.iter().enumerate();
         let drawing = drawing.filter(|(i, c)| (c.stale || state.dirty) && ready(*i));
         let any = (0..canvases.len()).any(&ready);
@@ -888,6 +896,7 @@ fn main() -> Result<()> {
             .chain(state.cursor.wake().filter(|_| any))
             .chain(choices.wake())
             .chain(state.media.wake())
+            .chain(state.clipboard.deadline())
             .min();
         let ts = wake.map(|t| {
             let left = t.saturating_duration_since(Instant::now());
@@ -915,7 +924,7 @@ fn main() -> Result<()> {
         state.dirty |= any && state.cursor.due(Instant::now());
         #[cfg(feature = "monitor")]
         if let Some(m) = monitor.as_mut() {
-            m.dispatch(&fds[3..], &mut state, epoch.elapsed().as_millis() as u32)?;
+            m.dispatch(&fds[3..8], &mut state, epoch.elapsed().as_millis() as u32)?;
         }
         if let Some(message) = state.media.tick(Instant::now()) {
             state.notify_panel(message);
@@ -926,6 +935,7 @@ fn main() -> Result<()> {
                 .insert_client(stream, Arc::new(ClientState::default()))?;
         }
         display.dispatch_clients(&mut state)?;
+        state.clipboard.dispatch(&state.dh, &state.seat);
         if state.desktops.grab.as_ref().is_some_and(|g| g.has_ended()) {
             state.dismiss_popups();
             state.focus(state.front());

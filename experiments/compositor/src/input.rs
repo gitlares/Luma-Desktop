@@ -293,6 +293,10 @@ impl App {
                         app.desktops.last_press = Some(serial);
                         return FilterResult::Forward;
                     }
+                    if app.forward_edit(&k, *m, time) {
+                        app.down.push(code);
+                        return FilterResult::Intercept(None);
+                    }
                     if let Some(action) = shortcut(m, k.modified_sym().raw()) {
                         app.down.push(code);
                         return FilterResult::Intercept(Some(action));

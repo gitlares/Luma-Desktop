@@ -1,8 +1,5 @@
 // Adapted from Smithay minimal.rs, MIT, see LICENSE-Smithay.
 use super::*;
-impl SelectionHandler for App {
-    type SelectionUserData = ();
-}
 
 impl DataDeviceHandler for App {
     fn data_device_state(&self) -> &DataDeviceState {
