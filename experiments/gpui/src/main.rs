@@ -253,7 +253,7 @@ const CLOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 const LOGO: &[u8] = include_bytes!("../../../assets/brand/luma-symbolic.svg");
 
 /// Installed by luma-os, and the note its daily check leaves when a new version exists.
-const UPDATER: &str = "/usr/share/applications/luma-update.desktop";
+const UPDATER: &str = "/usr/bin/luma-update";
 const UPDATE_READY: &str = "/var/lib/luma/update-available";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -518,7 +518,7 @@ impl Desk {
     }
     fn launch_terminal(cx: &mut Context<Self>) {
         cx.background_executor()
-            .spawn(async { terminal::run() })
+            .spawn(async { terminal::run(&[]) })
             .detach();
     }
 
@@ -573,7 +573,7 @@ impl Desk {
             Action::Lock => window_command("lock", ""),
             Action::Update => {
                 cx.background_executor()
-                    .spawn(async { applications::launch(UPDATER.into()) })
+                    .spawn(async { terminal::update() })
                     .detach();
             }
             Action::Power(power) => Self::launch_native_with(&["--confirm", power.name()], cx),

@@ -42,15 +42,64 @@ struct View {
     drag: Option<usize>,
     focus: FocusHandle,
     labels: [&'static str; 3],
+    initial_title: String,
+}
+
+// Only the first tab may run a program. Never interpret a command string as shell code.
+fn launch(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+) -> Option<(String, Vec<std::ffi::OsString>)> {
+    let mut title = String::from("Terminal");
+    let Some(mut flag) = args.next() else {
+        return Some((title, Vec::new()));
+    };
+    if flag == "--title" {
+        title = args.next()?.into_string().ok()?;
+        flag = args.next()?;
+    }
+    if flag != "--" && flag != "-e" {
+        return None;
+    }
+    let argv: Vec<_> = args.collect();
+    if argv.first()?.is_empty() {
+        return None;
+    }
+    Some((title, argv))
+}
+
+#[test]
+fn launcher_keeps_argument_boundaries() {
+    let parse = |args: &[&str]| launch(args.iter().map(std::ffi::OsString::from));
+    assert!(parse(&[]).unwrap().1.is_empty());
+    let (title, args) = parse(&[
+        "--title",
+        "Software Update",
+        "--",
+        "/usr/bin/demo",
+        "a b",
+        "$HOME",
+    ])
+    .unwrap();
+    assert_eq!(title, "Software Update");
+    assert_eq!(args, ["/usr/bin/demo", "a b", "$HOME"]);
+    assert!(parse(&["--"]).is_none());
+    assert!(parse(&["--title", "Missing command"]).is_none());
+    assert!(parse(&["unexpected"]).is_none());
+    assert_eq!(parse(&["-e", "demo"]).unwrap().1, ["demo"]);
 }
 
 fn main() {
+    let (title, argv) = launch(std::env::args_os().skip(1)).unwrap_or_else(|| {
+        eprintln!("Usage: luma-terminal [--title NAME] [-- PROGRAM [ARG...]]");
+        std::process::exit(2)
+    });
     let (tx, rx) = tabs::channel();
     let default = Profile::load();
-    let tab = Tab::open(1, default, geometry(WIDTH, HEIGHT), tx.clone()).unwrap_or_else(|e| {
-        eprintln!("Luma Terminal: {e}");
-        std::process::exit(1)
-    });
+    let tab =
+        Tab::open(1, default, geometry(WIDTH, HEIGHT), tx.clone(), argv).unwrap_or_else(|e| {
+            eprintln!("Luma Terminal: {e}");
+            std::process::exit(1)
+        });
     gpui_platform::application().run(move |cx| {
         cx.open_window(
             WindowOptions {
@@ -65,7 +114,7 @@ fn main() {
                 ..Default::default()
             },
             move |w, cx| {
-                w.set_window_title("Terminal");
+                w.set_window_title(&title);
                 cx.new(|cx| {
                     let focus = cx.focus_handle();
                     w.focus(&focus, cx);
@@ -94,6 +143,7 @@ fn main() {
                         drag: None,
                         focus,
                         labels: labels(&lang),
+                        initial_title: title,
                     }
                 })
             },
@@ -255,7 +305,11 @@ impl View {
         for (i, t) in self.tabs.iter().enumerate() {
             let title = t.session.term.get_title();
             let label = if title.is_empty() || title.eq_ignore_ascii_case("wezterm") {
-                "Terminal"
+                if t.id == 1 {
+                    &self.initial_title
+                } else {
+                    "Terminal"
+                }
             } else {
                 title
             };

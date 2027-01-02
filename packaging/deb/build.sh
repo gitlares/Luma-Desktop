@@ -4,6 +4,7 @@ set -eu
 umask 022
 : "${LUMA_VERSION:?}"
 deb=$PWD/packaging/deb
+apps="terminal calculator trazo"
 if [ "${LUMA_SKIP_BUILD:-}" != 1 ]; then
     ./experiments/extensions/build.sh
     cargo fetch --locked --manifest-path experiments/gpui/Cargo.toml
@@ -12,9 +13,7 @@ if [ "${LUMA_SKIP_BUILD:-}" != 1 ]; then
         --manifest-path experiments/compositor/Cargo.toml
     # Same variant as the physical measurements.
     LUMA_LAZY_FONTS=1 LUMA_NOTIFICATIONS=1 python3 tools/build_gpui_lab.py
-    for app in terminal calculator trazo; do
-        cargo build --locked --profile compact -j4 --manifest-path "apps/$app/Cargo.toml"
-    done
+    python3 "$deb/build-apps.py" $apps
 fi
 rm -rf /stage/*
 root=/stage/luma-desktop
@@ -24,7 +23,10 @@ install -Dm755 experiments/compositor/target/release/luma-compositor -t "$lib/ex
 install -Dm755 experiments/gpui/target/luma-gpui-vulkan "$lib/experiments/gpui/target/release/luma-gpui"
 # Native launchers look for sibling executables before searching PATH.
 install -d "$root/usr/bin"
-for app in terminal calculator trazo; do
+# Keep the dependency scan in sync with the binaries we install.
+set -- "$lib/experiments/compositor/target/release/luma-compositor" "$lib/experiments/gpui/target/release/luma-gpui"
+for app in $apps; do
+    set -- "$@" "$lib/experiments/gpui/target/release/luma-$app"
     install -Dm755 "apps/$app/target/compact/luma-$app" -t "$lib/experiments/gpui/target/release"
     ln -s "../lib/luma/experiments/gpui/target/release/luma-$app" "$root/usr/bin/luma-$app"
     install -Dm644 apps/"$app"/org.luma.*.desktop -t "$root/usr/share/applications"
@@ -50,12 +52,8 @@ python3 "$deb/notices.py" | gzip -9n > "$doc/third-party-notices.gz"
 work=$(mktemp -d)
 mkdir "$work/debian"
 printf 'Source: luma-desktop\n\nPackage: luma-desktop\nArchitecture: amd64\n' > "$work/debian/control"
-depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info \
-    "$lib/experiments/compositor/target/release/luma-compositor" \
-    "$lib/experiments/gpui/target/release/luma-gpui" \
-    "$lib/experiments/gpui/target/release/luma-trazo" \
-    "$lib/experiments/gpui/target/release/luma-calculator" \
-    "$lib/experiments/gpui/target/release/luma-terminal" | sed 's/^shlibs:Depends=//')
+depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info "$@")
+depends=${depends#shlibs:Depends=}
 mkdir "$root/DEBIAN"
 echo /etc/pam.d/luma-lock > "$root/DEBIAN/conffiles"
 sed -e "s|@VERSION@|$LUMA_VERSION|" -e "s|@DEPENDS@|$depends|" \

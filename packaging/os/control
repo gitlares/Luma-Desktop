@@ -2,7 +2,7 @@ Package: luma-os
 Version: @VERSION@
 Architecture: all
 Maintainer: Luma Desktop <noreply@luma.invalid>
-Depends: luma-desktop (= @VERSION@), accountsservice, greetd, login, passwd, polkitd, tuigreet, network-manager, ptyxis
+Depends: luma-desktop (= @VERSION@), accountsservice, greetd, login, passwd, polkitd, tuigreet, network-manager
 Recommends: plymouth, plymouth-label
 Section: metapackages
 Priority: optional
