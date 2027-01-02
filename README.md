@@ -30,7 +30,7 @@ This is a goal, not a compatibility promise. We do not list any Mac as supported
 
 ## What works today
 
-**Experimental prototype.** Luma has driven a physical monitor on Ubuntu LTS without GNOME Shell or Sway hosting it. The packaged session supports [manual screen locking](docs/screenshots/28bd8c2/lock.png) with Control+Command+Q and PAM authentication. Do not rely on automatic locking or full recovery after a crash. The standalone Notes app saves locally. Wait for “Saved on this device” before exiting. Use test data only.
+**Experimental prototype.** Luma has driven a physical monitor on Ubuntu LTS without GNOME Shell or Sway hosting it. The packaged session supports [manual screen locking](docs/screenshots/28bd8c2/lock.png) with Control+Command+Q and PAM authentication. Do not rely on automatic locking or full recovery after a crash. Notes is temporary in Alpha 3. Use test data only.
 
 | Area | Demonstrated | Still needed |
 |---|---|---|
@@ -44,6 +44,17 @@ Ubuntu LTS is the first platform. We aim to remain independent of any specific i
 See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [menu protocol review](docs/gtk-bridge.md) for the next integration tests.
 
 ## Recent changes
+
+[Changelog](CHANGELOG.md) · [Stable](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-stable) · [Development](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-testing)
+
+| Channel | Version | Highlights |
+| --- | --- | --- |
+| Stable · default | 0.1 Alpha 3 | Updates and rollback in Settings, four Files views and recovery from Trash. Notes is temporary. |
+| Development · early access | 0.1 Alpha 4 | Notes saves locally. Trazo supports whole-word and case-insensitive search. Software Update displays Alpha numbers. |
+
+The project owner approves each specific promotion to Stable. Both packages stay unchanged. Users & Groups is on `main` and is outside Alpha 4.
+
+### Earlier screenshots
 
 These captures show builds `5ca361f` and `921e766`. The [new Luma icons](assets/brand/README.md#application-icons) landed afterwards.
 
@@ -77,7 +88,7 @@ Luma draws its own pointers, including a waiting ball for apps that stop respond
 - Click **Applications** next to Files in the Dock, or press **⌘Space** and type part of an app name. **⌘1** opens the grid. Tab and Shift+Tab cycle categories. Use the arrows and Return to launch, or Escape to dismiss. This first search covers applications only.
 - Open **Files → Applications** or press **⌘⇧A** in Files. Browse installed launchers, move with the arrow keys and press Return to open one. Files reads desktop entries on demand and uses local icons when available.
 - [Build and test the Stable Live image](packaging/README.md) locally for amd64 UEFI. The default live session runs without persistence. Installation is experimental.
-- Open **System Settings → [Software Update](docs/screenshots/0b798ed/native.png)** to read release notes, switch between Stable and Development, update or restore the previous version.
+- Open **System Settings → [Software Update](docs/screenshots/alpha4/en.png)** to read release notes, switch between Stable and Development, update or restore the previous version.
 - Open **[System Settings → Appearance](docs/screenshots/2027-01-01-tour/settings.webp)** to change the native theme, adjust glass tint and choose an accent color. Back and forward arrows revisit previous pages. [Design notes](docs/native-appearance.md) describe which applications follow these choices.
 - In **System Settings → Desktop & Dock**, choose the left, bottom or right edge. Adjust the icon size and magnification, or have the Dock hide until the pointer reaches its edge.
 - Open **Notes** to try the revised Inter typography. The editor uses 17 px text with 25 px line spacing at 1×. The Dock uses a translucent material with highlights along the edges.

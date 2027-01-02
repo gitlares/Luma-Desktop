@@ -107,7 +107,7 @@ Apple used the same number for two earlier machines, MacBookPro11,1 from 2013 an
 
 [Software Update](deb/updates.md) in Settings controls the system-wide channel. New installations use [Stable](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-stable). [Development](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-testing) retains the historical URL. The repository publishes the same tested binaries to Stable without rebuilding. A nonpersistent live session cannot retain updates.
 
-Each channel keeps three versions. `publish.sh new-key` creates the signing key in `~/.config/luma-archive-key`. Only `public.asc` belongs in the repository, as `packaging/os/files/usr/share/keyrings/luma-archive.asc`. Without `secret.asc`, installed systems reject every later update, so keep a backup.
+Published package binaries are retained. Follow the [manual release procedure](deb/updates.md#release-procedure) for each channel. `publish.sh new-key` creates the signing key in `~/.config/luma-archive-key`. Only `public.asc` belongs in the repository, as `packaging/os/files/usr/share/keyrings/luma-archive.asc`. Without `secret.asc`, installed systems reject every later update, so keep a backup.
 
 Checked on January 1, 2027 in containers and in QEMU with the live image: update, return, failed installation, version that cannot start, changed signature, no network. Not yet checked on the MacBook.
 

@@ -33,7 +33,7 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 
 ## Estado del proyecto
 
-**Prototipo experimental.** Luma ya ha funcionado en una sesión física independiente de GNOME y Sway sobre Ubuntu LTS. Todavía no es adecuado para el trabajo diario. La sesión empaquetada permite [bloquear la pantalla](docs/screenshots/28bd8c2/lock-es.png) con Control+Command+Q y autenticación PAM. Todavía no se debe depender del bloqueo automático ni de la recuperación completa tras un fallo. La aplicación Notas guarda los cambios localmente. Antes de salir, espera a que aparezca «Guardado en este equipo». Usa solo datos de prueba.
+**Prototipo experimental.** Luma ya ha funcionado en una sesión física independiente de GNOME y Sway sobre Ubuntu LTS. Todavía no es adecuado para el trabajo diario. La sesión empaquetada permite [bloquear la pantalla](docs/screenshots/28bd8c2/lock-es.png) con Control+Command+Q y autenticación PAM. Todavía no se debe depender del bloqueo automático ni de la recuperación completa tras un fallo. En Alpha 3, las notas son temporales. Usa solo datos de prueba.
 
 | Área | Lo que funciona hoy | Siguiente objetivo |
 |---|---|---|
@@ -47,6 +47,17 @@ Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memo
 Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los servicios del sistema sin exigir un gestor de inicio concreto. La portabilidad a otros entornos está pendiente de validación.
 
 ## Avances recientes
+
+[Historial de versiones](CHANGELOG.md) · [Stable](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-stable) · [Development](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-testing)
+
+| Canal | Versión | Novedades |
+| --- | --- | --- |
+| Stable · predeterminado | 0.1 Alpha 3 | Actualizaciones y restauración desde Ajustes, cuatro vistas de Files y recuperación desde la Papelera. Las notas son temporales. |
+| Development · pruebas | 0.1 Alpha 4 | Notas guarda localmente. Trazo permite buscar palabras completas e ignorar mayúsculas. El actualizador muestra versiones Alpha. |
+
+Solo el responsable del proyecto decide cuándo promover una versión concreta a Stable. Se conservan los mismos paquetes. Usuarios y grupos sigue en `main`, fuera de Alpha 4.
+
+### Capturas anteriores
 
 Estas capturas corresponden a las versiones `5ca361f` y `921e766`. Los [nuevos iconos de Luma](assets/brand/README.md#application-icons) se integraron después.
 
@@ -82,7 +93,7 @@ Luma dibuja sus propios punteros, incluida una bolita de espera para las aplicac
 - Pulsa **Aplicaciones** junto a Files en el Dock o usa **⌘Espacio** y escribe parte del nombre de una aplicación. **⌘1** abre la cuadrícula. Cambia de categoría con Tab o Mayús+Tab, elige con las flechas y abre con Intro. Esc cierra el buscador. Por ahora solo busca aplicaciones.
 - Abre **Files → Aplicaciones** o pulsa **⌘⇧A** en Files. Usa las flechas y pulsa Intro para abrir una aplicación. Files consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
 - [Genera y prueba la imagen Live de Stable](packaging/README.md) para amd64 UEFI. El modo Live predeterminado no conserva cambios. La instalación es experimental.
-- En **Ajustes del Sistema → [Actualización de software](docs/screenshots/0b798ed/native-es.png)** puedes leer las novedades, elegir Stable o Development, actualizar o restaurar la versión anterior.
+- En **Ajustes del Sistema → [Actualización de software](docs/screenshots/alpha4/es.png)** puedes leer las novedades, elegir Stable o Development, actualizar o restaurar la versión anterior.
 - En **[Ajustes del Sistema → Apariencia](docs/screenshots/2027-01-01-tour/settings.webp)** puedes cambiar el tema, la intensidad del vidrio y el color de acento. Las flechas recorren las páginas visitadas. Las [notas de diseño](docs/native-appearance.md) explican qué aplicaciones respetan esas opciones.
 - En **Ajustes del Sistema → Escritorio y Dock** puedes colocar el Dock a la izquierda, abajo o a la derecha. Ajusta el tamaño de los iconos y su ampliación o activa la ocultación automática.
 - Abre **Notas** para probar la nueva tipografía. El editor utiliza Inter de 17 px con un interlineado de 25 px a escala 1×.

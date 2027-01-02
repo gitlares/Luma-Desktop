@@ -13,14 +13,11 @@ Open System Settings → Software Update or choose Software Update in the Luma m
 
 Git tracks source changes. APT delivers packages. Feature branches merge into `main` after review. The separate `gh-pages` branch hosts the website. Neither merge publishes desktop packages.
 
-1. Build a specific reviewed revision locally. Record the commit, package version, release notes and hashes for both packages. Run the affected tests.
-2. After approval, publish to Development. Verify the signed index and package hashes against the built files. Test the candidate on a disposable system, including startup, upgrade and rollback. Record hardware checks separately.
-3. Before Stable promotion, compare the newest pair in the local `packaging/out/apt-testing` directory with the exact approved Development release. The script selects the last filename in sort order from that directory. It does not validate test results or choose an approved revision automatically. Stop on a mismatch or a blocking regression.
-4. After Stable approval, promote that pair unchanged and verify both published package hashes against Development. If a fix is needed, build a new Development candidate and repeat the checks. Users can stay on their chosen channel throughout.
-
-Write short English and Spanish notes in packaging/deb/notes.en and notes.es for every build. Use one line per language with items separated by a space, a vertical bar and a space. The build embeds both fields in the desktop package. APT includes them in Packages, authenticated by InRelease. The page shows candidate notes when available and installed notes otherwise. Older builds may have no notes.
-
-After testing and obtaining publication approval, publish with `packaging/publish.sh development --push`. To promote the tested version, use `packaging/publish.sh stable --push` in the same workspace. Verify that the desktop and OS package SHA-256 values match across both channels. Never rebuild for promotion.
+1. Choose the next unused Alpha number and a clean reviewed commit. For Alpha 4 the local build command was `LUMA_ALPHA=4 ./packaging/build-deb.sh`. Keep the number increasing across candidates. Write short, matching notes in `packaging/deb/notes.en` and `notes.es` before building. Separate items with ` | `. Keep the two packages together.
+2. Test the candidate locally. Record the source commit, package version, hashes, test results and limitations. Run `./packaging/publish.sh development` to verify the proposed repository. Only after approval, run `./packaging/publish.sh development --push`. Verify the published signed index and both hashes. Development users can then test the candidate while Stable stays unchanged.
+3. **Wait for Daniel to name the Alpha he wants on Stable.** Tests have no authority to promote a release. Resolve that number to its exact Debian version in the [changelog](../../CHANGELOG.md). Verify that both Development hashes match the recorded pair.
+4. For the approved version, set `LUMA_PROMOTE` to the exact Debian version, including the plus sign. Run `LUMA_PROMOTE="$version" ./packaging/publish.sh stable` for a dry run with the approved value in `version`. Add `--push` only for the approved promotion. The script downloads signed Development packages, checks them and selects that exact pair. Never rebuild or substitute a newer candidate.
+5. Verify both published hashes again and update the changelog, README files and site. Preserve previous packages and rollback data. Cleanup requires separate approval.
 
 ## Recovery and verification
 
