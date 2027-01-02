@@ -111,7 +111,7 @@ Changing the compositor changes device allocations, session footprint and the ob
 | Device GTT by application count | [Chart](charts/l-gtt.svg) | [Chart](charts/f-gtt.svg) |
 | CPU by requested update frequency | [Chart](charts/l-frequency.svg) | [Chart](charts/f-frequency.svg) |
 | CPU package and GPU power under load | [Package](charts/l-package.svg) · [GPU](charts/l-power.svg) | [Package](charts/f-package.svg) · [GPU](charts/f-power.svg) |
-| Package energy under load | [Chart](charts/l-energy.svg) | [Chart](charts/f-energy.svg) |
+| GPU PPT energy by requested frequency | [Chart](charts/l-energy.svg) | [Chart](charts/f-energy.svg) |
 | KMS delivery intervals | [Chart](charts/l-frame.svg) | [Chart](charts/f-frame.svg) |
 | KMS delivery rate | [Chart](charts/l-delivery.svg) | [Chart](charts/f-delivery.svg) |
 | Memory after closing applications | [Chart](charts/l-retention.svg) | [Chart](charts/f-retention.svg) |
