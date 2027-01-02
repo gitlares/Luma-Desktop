@@ -132,9 +132,13 @@ update() {
 
 exec 9>/run/luma-update.lock
 flock -n 9 || exit 1
-mkdir -p "$store"
-dpkg --configure -a
-settle
+# A background check may update the signed index and the availability
+# marker. Never run package configuration or rotate rollback data here.
+if [ "$mode" != --check ]; then
+    mkdir -p "$store"
+    dpkg --configure -a
+    settle
+fi
 now=$(installed) previous=$(stored previous)
 
 if [ "$mode" = --failed ]; then
@@ -159,7 +163,8 @@ if [ "$mode" = --check ]; then
     new=$(candidate)
     # Stay quiet about a version the user already left.
     if dpkg --compare-versions "$new" gt "$now" && [ "$new" != "$previous" ]; then
-        echo "$new" > "$ready"
+        mkdir -p "${ready%/*}" || exit 1
+        printf '%s\n' "$new" > "$ready.tmp" && mv -f "$ready.tmp" "$ready" || exit 1
     else
         rm -f "$ready"
     fi

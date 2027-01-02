@@ -4,4 +4,12 @@ theme=/usr/share/plymouth/themes/luma/luma.plymouth
 if [ "$1" = configure ]; then
     update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth $theme 200
     if [ -x /usr/sbin/plymouthd ]; then update-initramfs -u; fi
+    # The Ubuntu image may acquire the timer after timers.target started.
+    # Respect masks and keep offline images and other init systems usable.
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload || :
+        case $(systemctl is-enabled luma-update.timer 2>/dev/null || :) in
+            static|enabled) systemctl --no-block start luma-update.timer || : ;;
+        esac
+    fi
 fi
