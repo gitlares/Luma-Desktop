@@ -3,5 +3,5 @@ set -e
 theme=/usr/share/plymouth/themes/luma/luma.plymouth
 if [ "$1" = configure ]; then
     update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth $theme 200
-    if command -v update-initramfs >/dev/null; then update-initramfs -u; fi
+    if [ -x /usr/sbin/plymouthd ]; then update-initramfs -u; fi
 fi

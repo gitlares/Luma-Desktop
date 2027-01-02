@@ -68,7 +68,7 @@ if [ "${LUMA_BROWSER:-}" = brave-origin ]; then
     echo brave-origin > "$root/etc/skel/.config/luma/dock-pins"
 fi
 chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
-    rsync tmux curl openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb'
+    rsync tmux curl plymouth plymouth-label openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb'
 # Let luma-update return to this version after the first update.
 install -d "$root/var/lib/luma/packages/current"
 mv "$root"/tmp/luma-desktop_*.deb "$root"/tmp/luma-os_*.deb "$root/var/lib/luma/packages/current"

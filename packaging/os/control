@@ -2,7 +2,8 @@ Package: luma-os
 Version: @VERSION@
 Architecture: all
 Maintainer: Luma Desktop <noreply@luma.invalid>
-Depends: luma-desktop, greetd, login, tuigreet, network-manager, plymouth, plymouth-label, ptyxis
+Depends: luma-desktop, greetd, login, tuigreet, network-manager, ptyxis
+Recommends: plymouth, plymouth-label
 Section: metapackages
 Priority: optional
 Description: System setup for machines that run only Luma (experimental)

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The start screen must be able to end after this point, or it would keep the display from
+# Luma. Close it here when the system on the drive is older and has no command for that.
+case "${1:-}" in prereqs) exit 0 ;; esac
+[ -x /root/usr/bin/plymouth ] || plymouth quit
+exit 0

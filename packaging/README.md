@@ -21,11 +21,14 @@ Luma is a desktop for Ubuntu, not a new distribution. The image exists only to t
 
 ## Start the live drive
 
-UEFI only. Choose `EFI Boot` on a Mac. The menu waits five seconds and offers:
+UEFI only. Choose `EFI Boot` on a Mac. Luma's mark appears while it loads, with a bar that follows the copy to memory. Escape switches between the mark and the startup messages.
+
+Press Escape during the first three seconds, before the bar appears, for the menu:
 
 | Entry | Use |
 |---|---|
 | Luma | The desktop, with `Install Luma` and `Wi-Fi` in the launcher. Loads into memory and keeps changes on the drive. |
+| Luma, showing startup messages | The same start with text only, to see where a problem occurs. |
 | Luma from the drive, without saving | For computers with little memory. |
 | Automatic check | Identifies the hardware, samples the internal disks without writing to them, saves a report in `luma-reports` on the drive and turns the machine off. |
 | Console and disk tools | Text console with large type. |
