@@ -25,6 +25,7 @@ status=0
 "$session" "$@" >"$log/session.log" 2>&1 || status=$?
 case $status in
 0|129|130|143) echo "$version" >"$log/worked" ;;
+125) ;; # Return to the greeter after failed recovery.
 *) [ ! -t 0 ] || exec /usr/bin/luma-update --failed ;;
 esac
 exit "$status"
