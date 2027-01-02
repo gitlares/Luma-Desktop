@@ -353,16 +353,23 @@ impl Render for Greeter {
         const RESTART: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3v4.5h-4.5"/></svg>"#;
         const POWER: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><path d="M12 3v8M7 6.5a7.5 7.5 0 1 0 10 0"/></svg>"#;
         let now = Local::now();
+        let day = &ui().users.login_days[now.weekday().num_days_from_monday() as usize];
+        let mut month = ui().months[now.month0() as usize].clone();
+        // The calendar starts its titles with a capital in every language.
+        if day.starts_with(char::is_lowercase) {
+            month = month.to_lowercase();
+        }
         let date = ui()
-            .users.login_date
-            .replace("{day}", &ui().users.login_days[now.weekday().num_days_from_monday() as usize])
-            .replace("{month}", &ui().months[now.month0() as usize])
+            .users
+            .login_date
+            .replace("{day}", day)
+            .replace("{month}", &month)
             .replace("{number}", &now.day().to_string());
         let time = now.format(&ui().users.login_clock).to_string();
         let button = |id: &'static str, glyph, label: &'static str| {
             div()
                 .id(id)
-                .w(px(76.))
+                .w(px(92.))
                 .flex()
                 .flex_col()
                 .items_center()
