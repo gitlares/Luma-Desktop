@@ -9,4 +9,4 @@ TryExec=luma-trazo
 Icon=org.luma.Trazo
 Terminal=false
 Categories=Utility;TextEditor;
-MimeType=text/plain;application/rtf;text/rtf;
+MimeType=text/plain;text/markdown;application/rtf;text/rtf;application/x-zerosize;

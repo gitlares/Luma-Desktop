@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Name[es]=Files
+Exec=/usr/lib/luma/experiments/gpui/target/release/luma-gpui --finder %F
+Icon=org.luma.Finder
+NoDisplay=true
+Terminal=false
+MimeType=inode/directory;
