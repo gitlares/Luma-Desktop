@@ -159,3 +159,12 @@ See the [audit and ownership matrix by application](application-architecture.md)
 ## Screen savers
 
 - [ ] L78 · Add screen savers and a Screen Saver section in Settings. Include selection, preview, idle delay and persistent preferences. Coordinate with display sleep, power saving and the secure session lock. Dismissing a screen saver must never bypass authentication.
+
+## Motion quality
+
+- [ ] L79 · Compare the following workflows side by side with a real Mac at matched refresh rates. Record input-to-frame latency, missed frames, p99 frame time, CPU and memory on physical hardware before and after changes. Honor Reduce Motion and stop rendering when idle.
+  - [ ] Resize native and external windows from every edge and corner. Keep the dragged edge under the pointer and avoid jumps, stretched content, blank frames and stale shadows.
+  - [ ] Keep Dock magnification, auto-hide, reveal and reordering continuous through fast pointer reversals. Check transparency and icon hit areas.
+  - [ ] Minimize and restore applications to their actual Dock targets. Reverse the transition midway without a position or opacity jump.
+  - [ ] Open, type, change categories and dismiss Luma Search (Spotlight workflow). Preserve focus, accept input during transitions and cancel stale results.
+  - [ ] Check workspace swipes, Overview and App Windows for matching gesture distance, momentum and interruption behavior.
