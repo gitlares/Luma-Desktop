@@ -6,9 +6,23 @@ The first three Alpha numbers retrospectively identify the three builds retained
 
 ## Unreleased
 
-- [Luma PDF](docs/luma-pdf.md) adds Trazo export, an on-demand Files preview and a shared Save as PDF dialog for the local CUPS destination and XDG Print portal. XDG and CUPS users can preview pages and zoom before saving. XDG printing adds layout options, printer settings and modal dialogs for exported Wayland windows. Trazo also gains an in-window Open and Save As chooser.
+- [Print integration](https://github.com/gitlares/Luma-Desktop/commit/3778cae) adds CUPS job previews, XDG layout options, printer settings and modal dialogs for exported Wayland windows after the Alpha 5 cut.
+
+## 0.1 Alpha 5 · 2027-01-02
+
+Development only. [Source](https://github.com/gitlares/Luma-Desktop/commit/b43baf4) · `0.1.0+git202701020806.alpha5`
+
+| Package | SHA-256 |
+| --- | --- |
+| luma-desktop | `a4dbb2a11a88c44316ec682bd0c226802819d6e38cbbd51940fc923e3ddf4469` |
+| luma-os | `0e9bfb84a65360961d0d50e8c734e28da08a6ea03818b2c60a5027177be1bc7c` |
+
+- Drag applications to the desktop or Dock. Downloads and Trash appear at the end of the Dock.
+- [Luma PDF](docs/luma-pdf.md) adds Trazo export, an on-demand Files preview and a shared Save as PDF dialog for the local CUPS destination and XDG Print portal. XDG Print users can preview pages and zoom before saving. Trazo also gains an in-window Open and Save As chooser.
 
 - Login screen, Users & Groups, user switching and Lock Screen settings landed after the Alpha 4 source snapshot. See [ce657a9](https://github.com/gitlares/Luma-Desktop/commit/ce657a9).
+
+The update may request additional Ubuntu dependencies for accounts, fonts and printing. In a disposable Ubuntu 26.04 container, both packages upgraded from Alpha 4, retained Development and restored offline in both directions. The local PDF queue test passed. Physical login and desktop behavior remain unverified for this build.
 
 ## 0.1 Alpha 4 · 2027-01-02
 
