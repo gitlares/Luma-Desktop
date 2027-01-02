@@ -273,6 +273,8 @@ Three problems appeared only outside the lab machine:
 - `gio launch` can quit before a slow computer starts a D-Bus service, which then opens no window. The image removes `DBusActivatable` from Ptyxis. A general fix in the launcher is open.
 - The MacBook firmware hides `EFI Boot` while an HDMI monitor is connected. Connect it after choosing the entry.
 
+The image written to an SD card for that MacBook was then tried in the emulated machine through its own boot menu. The personal account, SSH with a key and with a password, Luma Terminal, Brave Origin, logging out and back in, restarting, shutting down and keeping files and the password across a restart all worked. Software graphics left some stale areas on screen while menus and dialogs changed, as in the earlier captures. That card has not started on the MacBook yet.
+
 The internal SSD of that MacBook refuses every write. `luma-rescue-disk` tries the known recovery steps and maps the healthy part. In the emulated machine it found the three places made to fail, and wrote nothing to a disk of a different size. Sleep and ATA secure erase are not available there, so they remain untested. Performance was not measured. The package repository for updates is a proposal and nothing has been published.
 
 ## January 1, 2027 · Terminal icon, and findings from a MacBook
@@ -318,6 +320,14 @@ Captures: [before](screenshots/2027-01-01-menubar/base1-desktop.png), [after](sc
 
 Joining a network, turning Wi-Fi off, sleep, restart and shutdown have not been exercised on hardware. Neither has the battery item, since Magnolia has no battery.
 
+## January 1, 2027 · Luma Terminal by default
+
+The Terminal icon now opens [Luma Terminal](../apps/terminal/experiment.md) when its executable is beside the panel or on PATH. The panel opens Ptyxis when the executable is missing, cannot start or fails within five seconds. `LUMA_NATIVE_TERMINAL=0` selects Ptyxis. A crash after that time does not open a second terminal.
+
+An independent review preceded the change. The first pass, on a67cbea in a virtual session with the Latin American layout, found an extra character before every accented letter, a window that stayed open after `exit` when a background job held the PTY, line breaks inside copied wrapped lines, selections lost on new output and a history view that moved. The second pass on 456abbf found all of them fixed. Full-screen programs were checked with htop and less. Vim was not installed on that system.
+
+Open items are closing without a warning when only background jobs remain, triple click, Command with the arrow and Delete keys, and the cursor shape requested by programs. It has not been tested on a MacBook.
+
 An app that starts slowly still takes focus when it appears, which differs from macOS if the user has moved on. Dialogs are not yet kept above their parent. Both remain open, as does the reason Firefox showed no window.
 
 ## January 1, 2027 · Pointers and the waiting ball
@@ -356,10 +366,25 @@ Magnolia drove HDMI at 1920 × 1080, 75 Hz and 100% scale with Notes open. The b
 
 These single samples do not separate the moving costs. Compositor PSS was 34.8 MiB before and 34.9 MiB after. The pointer enlarged during shaking, returned to its size and then used no CPU and had no wakeups. The ball appeared over the stopped app and left when it resumed. One capture taken during motion mixed several frames. Six captures with the compositor paused mid-shake showed a single clean pointer, so the fragments came from the capture tool. Graphics memory, presentation cadence and a hardware cursor plane were not measured. Shake sensitivity still needs a person with a real mouse.
 
-## January 1, 2027 · Luma Terminal by default
+## January 1, 2027 · Restart, Shut Down and Log Out on the live image
 
-The Terminal icon now opens [Luma Terminal](../apps/terminal/experiment.md) when its executable is beside the panel or on PATH. The panel opens Ptyxis when the executable is missing, cannot start or fails within five seconds. `LUMA_NATIVE_TERMINAL=0` selects Ptyxis. A crash after that time does not open a second terminal.
+The three commands were run for real in QEMU from the live image built at 2ffe812, with a `dlares` user that has a password. Log Out ended the session, left no Luma process behind and returned to the text login, where the same user opened Luma again. Restart booted the system a second time. Shut Down powered the machine off about 31 seconds after the confirmation, on an emulated processor. No authorization was requested because the session is active on the seat.
 
-An independent review preceded the change. The first pass, on a67cbea in a virtual session with the Latin American layout, found an extra character before every accented letter, a window that stayed open after `exit` when a background job held the PTY, line breaks inside copied wrapped lines, selections lost on new output and a history view that moved. The second pass on 456abbf found all of them fixed. Full-screen programs were checked with htop and less. Vim was not installed on that system.
+Sleep was removed from the menu until suspend and resume pass on real hardware. That change was checked with unit tests and virtual sessions on Magnolia, not in the image above, which still listed it. The virtual display showed incomplete 64-pixel tiles in the bar and the menu with llvmpipe. This has not been seen on a physical display and the cause was not investigated. The notifications probe failed once while the machine was busy and passed in four later runs.
 
-Open items are closing without a warning when only background jobs remain, triple click, Command with the arrow and Delete keys, and the cursor shape requested by programs. It has not been tested on a MacBook.
+Captures: [Log Out](screenshots/2027-01-02-power/log-out.png), [login](screenshots/2027-01-02-power/login.png), [Restart](screenshots/2027-01-02-power/restart.png) and [Shut Down](screenshots/2027-01-02-power/shut-down.png).
+
+## January 1, 2027 · Updates without writing the card again
+
+Luma now has a signed APT repository kept as files of a GitHub release and a `Software Update` launcher that runs `luma-update`. The owner chose GitHub, approved publishing the experimental packages and approved the signing key. The comparison with other hosts and the commands are in the [packaging guide](../packaging/README.md#updates).
+
+| Check | Where | Result |
+|---|---|---|
+| Update from the desktop, restart Luma | QEMU, live image, full packages | Passed. The new version was still there after turning the machine off. |
+| New version that cannot start | QEMU, compositor replaced by a failing script | The text screen offered the previous version and Enter restored it. |
+| Return and forward again | Container, small packages | Passed without a download. |
+| Package that fails to install | Container | The working version was restored. |
+| Changed index, no network | Container | Rejected, nothing changed. |
+| Package that needs Ubuntu components | Container | Asked first. |
+
+apt downloaded each package twice at first, because it prefers the repository over an identical local file. Pointing its cache at the stored copy fixed that. A session that hangs without failing is not detected. An update on the MacBook and the move from testing to stable have not been tried.

@@ -8,7 +8,6 @@ pub struct Messages {
     pub clock_format: String,
     pub about_mac: String,
     pub about_computer: String,
-    pub sleep: String,
     pub restart_computer: String,
     pub shut_down: String,
     pub log_out: String,

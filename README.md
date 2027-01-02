@@ -10,9 +10,11 @@ Linux has sophisticated, capable desktops. Some of their workflows feel unfamili
 
 Luma is also for Macs that Apple no longer supports. Many of them still work well. We want to give them a second life on Linux, with a desktop where their owners feel at home.
 
-![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
+> **Luma is a desktop environment, not a Linux distribution.** Our Ubuntu-based image exists only so we can test comfortably and control the experience in our experiments. We do not intend to create another distribution or add to Linux fragmentation.
 
-*Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
+![Luma Desktop with Notes, Terminal, menu bar and Dock](docs/screenshots/2027-01-01-tour/desktop.webp)
+
+*Notes, Terminal and the Dock in a virtual session on Magnolia, 2880 × 1800 at 2×, with demo files.* [Screenshot history](docs/screenshots/README.md)
 
 ## What we are building
 
@@ -43,13 +45,25 @@ See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [me
 
 ## Explore the desktop
 
+| Terminal | Applications |
+|---|---|
+| ![Luma Terminal with demo files](docs/screenshots/2027-01-01-tour/terminal.webp) | ![Application grid with search and categories](docs/screenshots/2027-01-01-tour/launcher.webp) |
+| **Finder** | **System Settings** |
+| ![Finder showing a demo home folder](docs/screenshots/2027-01-01-tour/finder.webp) | ![Appearance page in System Settings](docs/screenshots/2027-01-01-tour/settings.webp) |
+| **Luma menu** | **About This Computer** |
+| ![Open Luma menu with Restart, Shut Down and Log Out](docs/screenshots/2027-01-01-tour/menu.webp) | ![About window on the Magnolia test computer](docs/screenshots/2027-01-01-tour/about.webp) |
+
+Luma draws its own pointers, including a waiting ball for apps that stop responding.
+
+<img src="docs/screenshots/2027-01-01-pointers/shapes.png" width="544" alt="Luma pointer shapes, enlarged">
+
 - [External windows](docs/external-windows.md) appear in the Dock. Right-click a matched app to **Keep in Dock**. Click to focus or restore. Hold **Control + Command** and drag inside a window to move it without a title bar.
 - Click **Applications** next to Finder in the Dock, or press **⌘Space** and type part of an app name. **⌘1** opens the grid. Tab and Shift+Tab cycle categories. Use the arrows and Return to launch, or Escape to dismiss. This first search covers applications only.
 - Open **Finder → Applications** or press **⌘⇧A** in Finder. Browse installed launchers, move with the arrow keys and press Return to open one. Finder reads desktop entries on demand and uses local icons when available.
-- Open **[System Settings → Appearance](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** to change the native theme, adjust glass tint and choose an accent color. Back and forward arrows revisit previous pages. [Design notes](docs/native-appearance.md) describe which applications follow these choices.
+- Open **[System Settings → Appearance](docs/screenshots/2027-01-01-tour/settings.webp)** to change the native theme, adjust glass tint and choose an accent color. Back and forward arrows revisit previous pages. [Design notes](docs/native-appearance.md) describe which applications follow these choices.
 - In **System Settings → Desktop & Dock**, choose the left, bottom or right edge. Adjust the icon size and magnification, or have the Dock hide until the pointer reaches its edge.
 - Open **Notes** to try the revised Inter typography. The editor uses 17 px text with 25 px line spacing at 1×. The Dock uses a translucent material with highlights along the edges.
-- Press the **Luma mark** for About, System Settings, Sleep, Restart, Shut Down and Log Out. [About](experiments/compositor/README.md#interaction-and-settings) names the Mac model.
+- Press the **Luma mark** for About, System Settings, Restart, Shut Down and Log Out. [About](experiments/compositor/README.md#interaction-and-settings) names the Mac model.
 - Click the **date and time** for [Notification Center](docs/screenshots/2027-01-01-center/center-en.png). It shows the current month and local Luma alerts. The example uses simulated network results. The [optional D-Bus receiver](experiments/compositor/README.md#external-notifications) accepts plain text from Linux apps in the private Luma session. [Physical measurements](docs/physical-desktops.md#external-notifications) include both builds.
 
 The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The shell uses Calculator's installed icon and original Luma marks for Finder and the Terminal launcher. The Wi-Fi menu lists networks and joins them. Changing networks on hardware still needs validation.

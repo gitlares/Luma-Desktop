@@ -47,18 +47,14 @@ sed -i -e 's/USERNAME=.*/USERNAME="luma"/' -e 's/USERFULLNAME=.*/USERFULLNAME="L
 echo 'export FLAVOUR="Luma"' >> "$root/etc/casper.conf"
 rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
 chr apt-get update -qq
-chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
-    rsync tmux curl openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb'
-# Let luma-update return to this version after the first update.
-install -d "$root/var/lib/luma/packages/current"
-mv "$root"/tmp/luma-desktop_*.deb "$root"/tmp/luma-os_*.deb "$root/var/lib/luma/packages/current"
-rm "$root"/tmp/*.deb
-# Private images only. Review the vendor's terms before distributing an image with it.
+# Private images only. Before the Luma packages, whose repository may not answer yet.
+# Review the vendor's terms before distributing an image with it.
 if [ "${LUMA_BROWSER:-}" = brave-origin ]; then
     say "Brave Origin"
     brave=https://brave-browser-apt-release.s3.brave.com
-    chr curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg $brave/brave-browser-archive-keyring.gpg
-    chr curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources $brave/brave-browser.sources
+    fetch() { chr /usr/lib/apt/apt-helper download-file "$brave/$1" "$2" && chmod 644 "$root$2"; }
+    fetch brave-browser-archive-keyring.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+    fetch brave-browser.sources /etc/apt/sources.list.d/brave-browser-release.sources
     chr apt-get update -qq
     chr apt-get install -y -qq --no-install-recommends brave-origin
     ls "$root/etc/apt/sources.list.d"
@@ -71,6 +67,12 @@ if [ "${LUMA_BROWSER:-}" = brave-origin ]; then
     done
     echo brave-origin > "$root/etc/skel/.config/luma/dock-pins"
 fi
+chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
+    rsync tmux curl openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb'
+# Let luma-update return to this version after the first update.
+install -d "$root/var/lib/luma/packages/current"
+mv "$root"/tmp/luma-desktop_*.deb "$root"/tmp/luma-os_*.deb "$root/var/lib/luma/packages/current"
+rm "$root"/tmp/*.deb
 sed -i "s/^# *\(${locale} \)/\1/; s/^# *\(en_US.UTF-8 \)/\1/" "$root/etc/locale.gen"
 chr locale-gen; chr update-locale LANG="$locale"
 sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"${LUMA_KEYBOARD_LAYOUT:-us}\"/" "$root/etc/default/keyboard"
