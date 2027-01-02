@@ -77,7 +77,7 @@ pub fn worker(id: &str, input: u32) -> Result<String, Box<dyn Error>> {
 
 // Called on the background executor. Stop and reap even a stalled child.
 pub fn invoke(id: &str, input: u32) -> Option<String> {
-    let mut child = Command::new(std::env::current_exe().ok()?)
+    let mut child = Command::new(crate::program().ok()?)
         .args(["--worker", id, &input.to_string()])
         .env_clear()
         .stdin(Stdio::null())

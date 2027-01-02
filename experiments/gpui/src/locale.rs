@@ -17,6 +17,7 @@ pub struct Messages {
     pub update_done: String,
     pub update_auth: String,
     pub update_error: String,
+    pub update_failed: String,
     pub update_confirm: String,
     pub update_current: String,
     pub update_cached: String,

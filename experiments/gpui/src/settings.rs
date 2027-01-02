@@ -1111,6 +1111,8 @@ impl Render for Settings {
             .child(
                 div()
                     .flex_1()
+                    // Wrap long text instead of growing past the window.
+                    .min_w_0()
                     .h_full()
                     .flex()
                     .flex_col()

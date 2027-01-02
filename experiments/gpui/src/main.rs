@@ -267,6 +267,23 @@ fn base() -> Div {
         .line_height(px(21.))
         .size_full()
 }
+/// This program's file, to open another Luma window. An update replaces the file while the
+/// desktop runs, and Linux then reports the old one with a suffix. Use the new one.
+fn program() -> std::io::Result<std::path::PathBuf> {
+    std::env::current_exe().map(replaced)
+}
+fn replaced(path: std::path::PathBuf) -> std::path::PathBuf {
+    match path.to_str().and_then(|p| p.strip_suffix(" (deleted)")) {
+        Some(p) => p.into(),
+        None => path,
+    }
+}
+#[::core::prelude::v1::test]
+fn program_after_update() {
+    use std::path::PathBuf;
+    assert_eq!(replaced("/a/luma (deleted)".into()), PathBuf::from("/a/luma"));
+    assert_eq!(replaced("/a/luma".into()), PathBuf::from("/a/luma"));
+}
 fn strong() -> Div {
     div().font_weight(FontWeight::SEMIBOLD)
 }
@@ -598,7 +615,7 @@ impl Desk {
         let args = args.to_vec();
         cx.background_executor()
             .spawn(async move {
-                if let Ok(path) = std::env::current_exe() {
+                if let Ok(path) = program() {
                     if let Ok(mut app) = Command::new(path).args(args).spawn() {
                         let _ = app.wait();
                     }
@@ -616,7 +633,7 @@ impl Desk {
         cx.background_executor()
             .spawn(async move {
                 let binary = "luma-calculator";
-                let command = std::env::current_exe()
+                let command = program()
                     .ok()
                     .map(|path| path.with_file_name(binary))
                     .filter(|path| path.is_file())

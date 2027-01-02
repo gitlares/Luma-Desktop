@@ -70,6 +70,7 @@ enum Failure {
     Password,
     Busy,
     Dependencies,
+    Download,
     Other,
 }
 fn run(job: Job, version: String, mut secret: Vec<u8>) -> Result<Report, Failure> {
@@ -117,6 +118,7 @@ fn run(job: Job, version: String, mut secret: Vec<u8>) -> Result<Report, Failure
         Some(1) if job != Read => Err(Failure::Password),
         Some(10) => Err(Failure::Busy),
         Some(11) => Err(Failure::Dependencies),
+        Some(12) => Err(Failure::Download),
         _ => Err(Failure::Other),
     }
 }
@@ -225,7 +227,8 @@ impl Settings {
                         u.confirm = Some(Extra)
                     }
                     Err(Failure::Busy) => u.message = Some(&t.update_busy),
-                    _ => u.message = Some(&t.update_error),
+                    Err(Failure::Download) => u.message = Some(&t.update_error),
+                    _ => u.message = Some(&t.update_failed),
                 }
                 cx.notify()
             });
@@ -353,9 +356,6 @@ impl Settings {
                     ),
             );
         }
-        if let Some(message) = u.message {
-            card = card.child(message)
-        }
         let status = if !r.next.is_empty() {
             format!("{}  {}", t.update_ready, version_label(&r.next))
         } else if u.fresh {
@@ -374,6 +374,10 @@ impl Settings {
             for line in r.notes.split(" | ") {
                 card = card.child(div().w_full().text_color(c.muted).child(line.to_owned()));
             }
+        }
+        // Beside the button. Long notes can push the top of the card out of view.
+        if let Some(message) = u.message {
+            card = card.child(strong().child(message))
         }
         if !r.next.is_empty() {
             card = card.child(actions().child(button(

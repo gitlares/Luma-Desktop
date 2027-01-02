@@ -564,3 +564,13 @@ Early in the work one key was lost when typing immediately after returning to a 
 Not checked: physical hardware, two displays with these changes, laptop batteries, video playback inhibiting the timer, and an update from a published package. Memory in the virtual machine is not comparable with Magnolia, so no figures are recorded as a result.
 
 The Dock now ends with Downloads and the Trash, which open in Files. Their artwork is original. 81 GPUI tests passed on Magnolia and the Trash was seen opening from the Dock in a virtual session. The Trash icon does not yet show whether it is full.
+
+### Updates that need new Ubuntu packages
+
+On the MacBook Pro 12,1, started from the live drive with Alpha 4, Update Now downloaded Alpha 5 and installed nothing. Alpha 5 adds CUPS, the desktop portal, AccountsService and a font package. The drive had never downloaded Ubuntu's index, so the simulated installation failed, and the helper returned a general error before the step that asks for Ubuntu packages. Settings suggested checking the connection, at the top of the card and away from the button. The helper discarded apt's explanation.
+
+The helper now asks for permission in this case, tells a failed download from other failures and keeps apt's output. Settings shows the reason beside the button. The container test reproduces the case for both package sets. It fails with the previous helper (exit 2) and passes with the new one. On the MacBook, `sudo apt-get update` (31.6 MB) was enough for a simulated installation to succeed with 34 new packages and no removals. The owner still has to run the real update there.
+
+The same case ran in QEMU from the live image f436dd6, with the Alpha 4 packages plus this change and the published Alpha 5. Settings [asked for the Ubuntu packages](screenshots/2027-01-02-update-dependencies/ubuntu-packages.png), installed both Luma packages and kept Alpha 4 for Restore. Without a network it [said so](screenshots/2027-01-02-update-dependencies/download-failed.png).
+
+Two more defects appeared there. Long text made the Settings page wider than its window and hid the buttons, so the page column now wraps. After an update replaced the running program, the Luma menu could not open Settings, Log Out, Restart or Shut Down until the next start, because Linux reports the old file with a suffix. The shell now opens the new file, and Log Out [asked as usual](screenshots/2027-01-02-update-dependencies/log-out-after-update.png) after a replacement. All 87 shell unit tests passed. Alpha 4 and Alpha 5 have this defect, so restart from a terminal with `sudo reboot` after updating them.

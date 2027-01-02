@@ -21,9 +21,11 @@ Git tracks source changes. APT delivers packages. Feature branches merge into `m
 
 ## Recovery and verification
 
+A release can add Ubuntu dependencies. A new live drive has no Ubuntu index, so apt cannot find them. The helper then exits with 11, Settings asks for permission, and the approved run downloads the index, about 32 MB on 2027-01-02, before installing. Exit 12 means a failed download and 2 any other failure. The output of the last request stays in `/var/log/luma-update.log`. Alpha 4 and Alpha 5 lack this step. On those, run `sudo apt-get update` once before updating. After updating from them, restart with `sudo reboot`, because their menu cannot open Log Out or Restart once the program file changes.
+
 Settings requests administrator authorization through sudo when needed. It sends a password only over stdin. No privileged command is constructed from release notes. Check, install and restore run off the render thread. The first update of a desktop-only machine needs the installed build available in its archive to seed recovery. Keep the current and previous package directories under /var/lib/luma/packages. Restoring an older release also restores its interface. Sign out and back in to load a new desktop.
 
-Run the integration test in a disposable Linux container, never on a workstation. Repeat with `-e TEST_OS=1` for the paired package test.
+Run the integration test in a disposable Linux container, never on a workstation. Repeat with `-e TEST_OS=1` for the paired package test. It also covers a release that needs a new Ubuntu package on a system without Ubuntu's index.
 
 ```sh
 docker run --rm --network none -v "$PWD:/src:ro" -w /src luma-image bash packaging/test-native-update.sh

@@ -215,3 +215,7 @@ Magnolia, virtual session, 1920×1080 at scale 1, demo files.
 - `cde42a7/desktop-menu.png`: desktop icons and their menu.
 
 The Applications panel is not archived because it shows third party icons.
+
+## Updates that need Ubuntu packages · January 2, 2027
+
+QEMU with llvmpipe, 1280 × 800 at 1×, live image f436dd6, Alpha 4 packages with the fixed shell and updater, English. [Failed download](2027-01-02-update-dependencies/download-failed.png), [Ubuntu packages](2027-01-02-update-dependencies/ubuntu-packages.png), [done](2027-01-02-update-dependencies/done.png) and [Log Out after an update](2027-01-02-update-dependencies/log-out-after-update.png). Incomplete tiles belong to this virtual display. Demo data only.
