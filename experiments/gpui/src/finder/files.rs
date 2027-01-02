@@ -505,7 +505,7 @@ impl Default for View {
             folders_first: false,
             hidden: false,
             path_bar: false,
-            status_bar: true,
+            status_bar: false,
             sidebar: true,
             preview_pane: false,
             icon_size: 64,

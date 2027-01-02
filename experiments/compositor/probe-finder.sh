@@ -12,6 +12,8 @@ export HOME="$tmp/home" GSETTINGS_BACKEND=memory GIO_USE_VFS=local LUMA_LANGUAGE
 export XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_DATA_HOME="$tmp/data" XDG_RUNTIME_DIR="$tmp/run"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 mkdir -p "$HOME"/{Desktop,Documents/Reports,Downloads,Pictures} "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+# The checks click fixed places, so the session adds no Music or Videos folders.
+printf 'XDG_MUSIC_DIR="$HOME"\nXDG_VIDEOS_DIR="$HOME"\n' >"$XDG_CONFIG_HOME/user-dirs.dirs"
 printf 'Quarterly numbers\n' >"$HOME/Documents/Reports/report.txt"
 printf 'Demo notes for the Finder probe.\n' >"$HOME/notes.txt"
 cp ../../assets/brand/finder.svg "$HOME/Pictures/mark.svg"
