@@ -50,8 +50,8 @@ docker run --rm -v "$PWD/$out:/repo" -v "$keys:/key:ro" -e CHANNEL="$channel" lu
 ls -l "$out"
 [ "${2:-}" = --push ] || { echo "Prepared only. Add --push to publish."; exit; }
 gh release view "$tag" -R "$project" >/dev/null 2>&1 ||
-    gh release create "$tag" -R "$project" --prerelease --title "Package repository: $channel" \
-        --notes "Files for Luma's Software Update. Experimental builds without a secure screen lock. Third-party notices are inside each package."
+    gh release create "$tag" -R "$project" --prerelease --title "Luma desktop packages for Ubuntu ($channel)" \
+        --notes "Packages of Luma, an experimental desktop for Ubuntu 26.04. Luma is not a Linux distribution, and Ubuntu keeps updating from its own repositories. Test builds without a secure screen lock. Third-party notices are inside each package."
 # The signed index goes last, so it never lists a package that is not there yet.
 gh release upload "$tag" -R "$project" "$out"/*.deb --clobber
 gh release upload "$tag" -R "$project" "$out/Packages" --clobber

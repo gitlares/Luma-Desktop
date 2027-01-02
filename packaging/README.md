@@ -17,6 +17,8 @@ The build accepts committed sources. The package version comes from the commit t
 
 The package keeps the repository layout under `/usr/lib/luma` because the session scripts use relative paths. Replace that with an explicit library directory once the scripts accept one.
 
+Luma is a desktop for Ubuntu, not a new distribution. The image exists only to test the whole experience under controlled conditions. Ubuntu keeps delivering its own updates.
+
 ## Start the live drive
 
 UEFI only. Choose `EFI Boot` on a Mac. The menu waits five seconds and offers:
