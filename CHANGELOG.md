@@ -6,6 +6,8 @@ The first three Alpha numbers retrospectively identify the three builds retained
 
 ## Unreleased
 
+- Global menu: Qt and Chromium based applications such as Brave, and GTK applications with a menubar, show their own menus in the menu bar. A Help menu searches every command by name. Applications that export nothing get a basic menu with Edit. Firefox needs two preferences enabled. See [the compatibility notes](docs/gtk-bridge.md#implementation).
+
 - [Luma PDF](docs/luma-pdf.md) adds Trazo export, an on-demand Files preview and a shared Save as PDF dialog for the local CUPS destination and XDG Print portal. XDG Print users can preview pages and zoom before saving. Trazo also gains an in-window Open and Save As chooser.
 
 - Login screen, Users & Groups, user switching and Lock Screen settings landed after the Alpha 4 source snapshot. See [ce657a9](https://github.com/gitlares/Luma-Desktop/commit/ce657a9).

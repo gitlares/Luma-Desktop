@@ -325,6 +325,29 @@ impl App {
                         app.down.push(code);
                         return FilterResult::Intercept(None);
                     }
+                    // The focused window keeps the keyboard focus while the panel searches.
+                    // Shortcuts with modifiers keep their owner.
+                    if app.desktops.panel_menu
+                        && app.desktops.menu_search
+                        && !(m.ctrl || m.alt || m.logo)
+                    {
+                        let typed = match k.modified_sym().raw() {
+                            KEY_BackSpace => Some("BackSpace".into()),
+                            KEY_Return | KEY_KP_Enter => Some("Return".into()),
+                            KEY_Up => Some("Up".into()),
+                            KEY_Down => Some("Down".into()),
+                            _ => k
+                                .modified_sym()
+                                .key_char()
+                                .filter(|c| !c.is_control())
+                                .map(String::from),
+                        };
+                        if let Some(key) = typed {
+                            app.notify_panel(&format!("menu-key {key}"));
+                            app.down.push(code);
+                            return FilterResult::Intercept(None);
+                        }
+                    }
                     if app.desktops.grab.as_ref().is_some_and(|g| !g.has_ended()) {
                         app.desktops.last_press = Some(serial);
                         return FilterResult::Forward;
