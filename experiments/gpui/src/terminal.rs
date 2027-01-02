@@ -11,12 +11,3 @@ pub fn run(args: &[&str]) {
         eprintln!("Luma Terminal: {error}");
     }
 }
-
-pub fn update() {
-    run(&[
-        "--title",
-        super::ui().software_update.trim_end_matches('…'),
-        "--",
-        super::UPDATER,
-    ]);
-}

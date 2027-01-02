@@ -1,12 +1,14 @@
 #!/bin/sh
 # Prepare and publish one channel of the signed APT repository as files of a GitHub release.
 #   publish.sh new-key                create the signing key, once, outside the repository
-#   publish.sh testing|stable         prepare packaging/out/apt-CHANNEL without publishing
-#   publish.sh testing|stable --push  also upload it. Needs the owner's approval.
+#   publish.sh development|stable         prepare packaging/out/apt-CHANNEL without publishing
+#   publish.sh development|stable --push  also upload it. Needs the owner's approval.
 # testing takes packaging/out/repo. stable takes the newest version in testing, unchanged.
 set -eu
 cd "$(dirname "$0")/.."
-channel=${1:?testing, stable or new-key}
+channel=${1:?development, stable or new-key}
+# Existing installations already trust this address.
+if [ "$channel" = development ]; then channel=testing; fi
 keys=${LUMA_KEY_DIR:-$HOME/.config/luma-archive-key}
 project=gitlares/Luma-Desktop
 tag=apt-$channel

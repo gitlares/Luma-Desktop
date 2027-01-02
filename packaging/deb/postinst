@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# Preserve channel selection across updates and existing Development installs.
+source=/etc/apt/sources.list.d/luma.sources
+if [ "$1" = configure ] && [ ! -e "$source" ]; then
+    install -Dm644 /usr/lib/luma/stable.sources "$source"
+fi

@@ -29,7 +29,7 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 
 - [x] L04 · Verify upward exit from the window controls in a virtual Wayland session. Physical verification stays open below.
 - [x] L05 · Keep the glass sidebar flush with the content along the inner edge.
-- [x] L06 · Distinguish Terminal and Terminal (Ptyxis) when their translated names collide. Keep both launchers.
+- [x] L06 · Prefer Luma Terminal in the Luma catalog and preserve the native Dock pin on upgrade.
 - [x] L07 · Read private wallpapers from the user's data directory, including a PNG alternative for Hello Grey.
 - [x] L08 · Give the battery an outline and inset fill.
 - [ ] L09 · Verify the battery on a laptop at low charge, full charge and while plugged in, in light and dark modes.
@@ -67,7 +67,14 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 - [ ] L30 · Consolidate common controls in luma-ui and verify visual consistency at fractional scales.
 - [ ] L32 · Implement interruptible minimize and restore effects with correct Dock targets across displays.
 - [ ] L33 · Validate [Trazo](../apps/trazo/README.md), the standalone Rust editor using luma-ui and GPDoc, on Magnolia. Check document fidelity, keyboard behavior, recovery and resource use.
-- [ ] L34 · Build a fresh live ISO, verify its checksum and test boot, installation and updates in an isolated system.
+- [ ] L34 · Ship one checksummed **Stable** ISO with two clear choices, **Try Luma** and **Install Luma**.
+  - [ ] Boot a live desktop without writing to the internal disk. Offer the same installer from the live session.
+  - [ ] Keep setup short. Select language, keyboard, time zone and destination. Create the first user and password during installation. Show the disk changes and require explicit confirmation before writing.
+  - [ ] Boot the installed system without the USB drive and sign in with that account. Default to Stable. Verify switching to Development and back in Settings → Software Update, including persistence across reboot and rollback.
+  - [ ] Offer optional LUKS encryption during guided setup. Keep ext4 as the simple default. Test unlocking at boot with local keyboard layouts, encrypted swap, recovery and updates. Verify the installed disk independently of live USB persistence.
+  - [ ] Provide advanced manual partitioning, EFI partition reuse, dual boot and a separate /home with an explicit choice to preserve its contents. Validate supported file systems and show exactly which partitions will be formatted.
+  - [ ] Detect optional proprietary drivers and firmware during setup and in Settings. Explain the license and hardware match, require opt-in and verify package signatures, Secure Boot enrollment, offline fallback, kernel upgrades and recovery to the previous driver. Review redistribution terms before including anything in an ISO.
+  - [ ] Verify the image checksum, live boot, cancellation, clean installation and first signed update in an isolated VM before hardware tests.
 
 ## Battery and on-screen indicators
 

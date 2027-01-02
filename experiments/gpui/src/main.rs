@@ -87,8 +87,10 @@ fn main() {
         }
         return;
     }
-    if let Some("--settings" | "--settings-network") = args.get(1).map(String::as_str) {
-        settings::run(args[1] == "--settings-network");
+    if let Some("--settings" | "--settings-network" | "--settings-update") =
+        args.get(1).map(String::as_str)
+    {
+        settings::run(&args[1]);
         return;
     }
     if args.get(1).is_some_and(|s| s == "--finder") {
@@ -255,7 +257,7 @@ const CLOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 const LOGO: &[u8] = include_bytes!("../../../assets/brand/luma-symbolic.svg");
 
 /// Installed by luma-os, and the note its daily check leaves when a new version exists.
-const UPDATER: &str = "/usr/bin/luma-update";
+const UPDATER: &str = "/usr/lib/luma/update";
 const UPDATE_READY: &str = "/var/lib/luma/update-available";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -565,11 +567,7 @@ impl Desk {
             Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_terminal(cx),
             Action::About => self.open_about(cx),
-            Action::Update => {
-                cx.background_executor()
-                    .spawn(async { terminal::update() })
-                    .detach();
-            }
+            Action::Update => Self::launch_native("--settings-update", cx),
             Action::Power(power) => Self::launch_native_with(&["--confirm", power.name()], cx),
             Action::New => {
                 self.notes.insert(
