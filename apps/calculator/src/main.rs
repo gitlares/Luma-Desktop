@@ -35,6 +35,13 @@ struct View {
     locale: &'static Labels,
     focus: FocusHandle,
 }
+// Use logical pixels. Leave room for the panel, placement offset and Dock
+// on short outputs, including 1080p at double scale.
+fn initial_size(display_height: f32) -> Size<Pixels> {
+    let height = (display_height - 155.).clamp(385., 518.);
+    size(px((height * 336. / 518.).max(250.).round()), px(height))
+}
+
 fn main() {
     let lang = ["LUMA_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
@@ -43,12 +50,16 @@ fn main() {
     let locale = labels(&lang);
     gpui_platform::application().run(move |cx| {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
+        let display_height = cx
+            .primary_display()
+            .map(|d| f32::from(d.bounds().size.height))
+            .unwrap_or(1080.);
         cx.open_window(
             WindowOptions {
                 app_id: Some("org.luma.Calculator".into()),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
-                    size(px(336.), px(518.)),
+                    initial_size(display_height),
                     cx,
                 ))),
                 window_min_size: Some(size(px(250.), px(385.))),
@@ -285,6 +296,13 @@ impl Render for View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[::core::prelude::v1::test]
+    fn initial_window_fits_small_displays() {
+        assert_eq!(initial_size(1080.), size(px(336.), px(518.)));
+        assert_eq!(initial_size(540.), size(px(250.), px(385.)));
+        assert_eq!(initial_size(640.).height, px(485.));
+    }
+
     #[::core::prelude::v1::test]
     fn keyboard_and_language() {
         for (s, c) in [
