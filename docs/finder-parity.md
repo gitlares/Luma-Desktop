@@ -1,5 +1,7 @@
 # Finder parity
 
+Luma labels this application **Files**. This list compares it with macOS Finder.
+
 Reference: the [Mac User Guide for Finder](https://support.apple.com/guide/mac-help/finder-mchlp2605/mac), walked menu by menu. The goal is 1:1 behavior. It is not met yet.
 
 - **Probe**: exercised by `experiments/compositor/probe-finder.sh` in a virtual session on Magnolia.
