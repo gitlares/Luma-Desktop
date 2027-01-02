@@ -11,5 +11,20 @@ fi
 log=${XDG_STATE_HOME:-$HOME/.local/state}/luma
 mkdir -p "$log"
 if [ -f "$log/session.log" ]; then mv -f "$log/session.log" "$log/session.old.log"; fi
-exec >"$log/session.log" 2>&1
-exec /usr/lib/luma/experiments/compositor/standalone.sh "$@"
+session=/usr/lib/luma/experiments/compositor/standalone.sh
+# Until a new version ends one session cleanly, wait for it here and offer the previous
+# one if it fails. Afterwards no extra process stays behind.
+version=$(dpkg-query -W -f '${Version}' luma-desktop 2>/dev/null || :)
+if [ ! -x /usr/bin/luma-update ] || [ "$(cat "$log/worked" 2>/dev/null)" = "$version" ]; then
+    exec >"$log/session.log" 2>&1
+    exec "$session" "$@"
+fi
+# Turning off or restarting also ends the session cleanly.
+trap : HUP INT TERM
+status=0
+"$session" "$@" >"$log/session.log" 2>&1 || status=$?
+case $status in
+0|129|130|143) echo "$version" >"$log/worked" ;;
+*) [ ! -t 0 ] || exec /usr/bin/luma-update --failed ;;
+esac
+exit "$status"

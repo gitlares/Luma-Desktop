@@ -48,7 +48,11 @@ echo 'export FLAVOUR="Luma"' >> "$root/etc/casper.conf"
 rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
 chr apt-get update -qq
 chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
-    rsync tmux curl openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb && rm /tmp/*.deb'
+    rsync tmux curl openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb'
+# Let luma-update return to this version after the first update.
+install -d "$root/var/lib/luma/packages/current"
+mv "$root"/tmp/luma-desktop_*.deb "$root"/tmp/luma-os_*.deb "$root/var/lib/luma/packages/current"
+rm "$root"/tmp/*.deb
 sed -i "s/^# *\(${locale} \)/\1/; s/^# *\(en_US.UTF-8 \)/\1/" "$root/etc/locale.gen"
 chr locale-gen; chr update-locale LANG="$locale"
 sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"${LUMA_KEYBOARD_LAYOUT:-us}\"/" "$root/etc/default/keyboard"

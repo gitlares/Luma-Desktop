@@ -66,18 +66,31 @@ The machine in use is the early 2015 model, MacBookPro12,1. The automatic check 
 
 Apple used the same number for two earlier machines, MacBookPro11,1 from 2013 and 2014. Those need `wl` from `broadcom-sta-dkms` for Wi-Fi, a proprietary module whose [license](https://packages.ubuntu.com/resolute/broadcom-sta-dkms) needs review before publishing an image, and have [incomplete Vulkan support](https://bugs.launchpad.net/bugs/2038313) in Mesa. Neither has been tried. See [EveryMac](https://everymac.com/ultimate-mac-lookup/?identify=A1502) for the differences.
 
-## Updates (proposal, not approved)
+## Updates
 
-Ubuntu keeps delivering the kernel, drivers and security fixes from its own archive. Luma adds one signed APT repository with two suites.
+`Software Update` in the launcher runs `luma-update`. It checks Luma's own signed APT repository, shows the download size and installs `luma-desktop` and `luma-os`. An update is about 9 MB. It never touches the kernel, which the live drive loads from outside the saved changes, and asks before downloading anything from Ubuntu. Ubuntu's security updates are separate.
 
-- `testing` receives each build that passes the automated checks. It is for the project's own machines.
-- `stable` receives a build already used in `testing`, copied without rebuilding.
+- The previous packages stay in `/var/lib/luma/packages`, so going back needs no network. The image includes its own packages there.
+- Until a new version has ended one session normally, `luma-session` waits for it and offers the previous version if it fails. A session that hangs is not detected. Use `luma-update` from a text console.
+- A live drive that cannot save changes gets a warning instead of an update that would disappear.
 
-Both keep the previous versions, so `apt install luma-desktop=VERSION` goes back. The installed system needs one source entry with the public key in `Signed-By`. The repository consists of static files, so any web host works. Keep the private key out of the repository and off the web host.
+The repository is a set of files in a [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases), one release per channel. It was chosen on January 1, 2027. GitHub Pages also works but needs the packages in a branch and allows 1 GB. A server of our own needs maintenance. Downloading a binary without APT would mean writing signature, dependency and rollback handling again.
 
-New images are needed only for new hardware support or a new Ubuntu release. An installed system never needs reinstalling for a Luma update.
+| Channel | Contents |
+|---|---|
+| `apt-testing` | Each build that passes the checks. Images use it for now. |
+| `apt-stable` | A version already used in testing, copied without rebuilding. |
 
-Open decisions: the host, who holds the key, and whether updates install automatically.
+```sh
+./packaging/build-deb.sh
+./packaging/publish.sh testing          # prepare packaging/out/apt-testing and review it
+./packaging/publish.sh testing --push   # publish, with the owner's approval
+./packaging/publish.sh stable --push    # promote the newest version in testing
+```
+
+Each channel keeps three versions. `publish.sh new-key` creates the signing key in `~/.config/luma-archive-key`. Only `public.asc` belongs in the repository, as `packaging/os/files/usr/share/keyrings/luma-archive.asc`. Without `secret.asc`, installed systems reject every later update, so keep a backup.
+
+Checked on January 1, 2027 in containers and in QEMU with the live image: update, return, failed installation, version that cannot start, changed signature, no network. Not yet checked on the MacBook.
 
 ## Before publishing
 
