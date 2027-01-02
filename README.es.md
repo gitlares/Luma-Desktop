@@ -27,19 +27,19 @@ Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramo
 
 Los escritorios de Linux han alcanzado un nivel técnico extraordinario. Sin embargo, algunos de sus flujos de trabajo no encajan con nuestra forma de usar la computadora. Quienes llevamos años trabajando en macOS hemos aprendido a distinguir entre cerrar una ventana y salir de una aplicación, a buscar las acciones en el menú superior y a movernos entre documentos sin soltar el teclado.
 
-Luma nació para explorar cómo conservar esos hábitos en Linux. Tomamos las [Human Interface Guidelines de Apple para macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/) como referencia para diseñar e implementar la navegación, los menús, la tipografía, los atajos y la accesibilidad. Queremos comprobar cada comportamiento con aplicaciones reales y documentar los límites de compatibilidad.
+Luma nació para explorar cómo conservar esos hábitos en Linux. Tomamos las [Human Interface Guidelines de Apple para macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/) como referencia para diseñar e implementar la navegación, los menús, la tipografía, los atajos y la accesibilidad. Luma desarrolla controles propios en Rust con luma-ui y GPUI. Usamos Inter y exigimos recursos originales o con licencias compatibles. Queremos comprobar cada comportamiento con aplicaciones reales y documentar los límites de compatibilidad.
 
 Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe conservar su función de interrupción**. Para conseguirlo necesitamos entender qué acción espera la persona y qué admite la aplicación, además de reconocer las teclas que pulsó.
 
 ## Estado del proyecto
 
-**Prototipo experimental.** Luma ya ha funcionado en una sesión física independiente de GNOME y Sway sobre Ubuntu LTS. Todavía no es adecuado para el trabajo diario. Faltan, entre otras cosas, el bloqueo seguro y la recuperación de sesión. Las notas de la demostración son temporales.
+**Prototipo experimental.** Luma ya ha funcionado en una sesión física independiente de GNOME y Sway sobre Ubuntu LTS. Todavía no es adecuado para el trabajo diario. La sesión empaquetada permite [bloquear la pantalla](docs/screenshots/28bd8c2/lock-es.png) con Control+Command+Q y autenticación PAM. Todavía no se debe depender del bloqueo automático ni de la recuperación completa tras un fallo. Las notas de la demostración son temporales.
 
 | Área | Lo que funciona hoy | Siguiente objetivo |
 |---|---|---|
 | Compositor | Rust y Smithay, varias pantallas con su propio modo, escala y posición, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y repetir las pruebas de reconexión HDMI |
 | Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
-| Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, la terminal de Luma con Ptyxis de reserva y Calculadora de Luma | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
+| Aplicaciones | Files con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, Luma Terminal, Trazo y Luma Calculator | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
 
 Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/es/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
@@ -69,8 +69,8 @@ Desliza dos dedos para desplazarte y tres para cambiar de escritorio. Puedes ele
 | Terminal | Aplicaciones |
 |---|---|
 | ![Terminal de Luma con archivos de ejemplo](docs/screenshots/2027-01-01-tour/terminal.webp) | ![Cuadrícula de aplicaciones con búsqueda y categorías](docs/screenshots/2027-01-01-tour/launcher.webp) |
-| **Finder** | **Ajustes del Sistema** |
-| ![Finder con una carpeta personal de ejemplo](docs/screenshots/2027-01-01-tour/finder.webp) | ![Página Apariencia de Ajustes del Sistema](docs/screenshots/2027-01-01-tour/settings.webp) |
+| **Files** | **Ajustes del Sistema** |
+| ![Files con una carpeta personal de ejemplo](docs/screenshots/2027-01-01-tour/finder.webp) | ![Página Apariencia de Ajustes del Sistema](docs/screenshots/2027-01-01-tour/settings.webp) |
 | **Menú de Luma** | **Acerca de este equipo** |
 | ![Menú de Luma abierto con Reiniciar, Apagar y Cerrar sesión](docs/screenshots/2027-01-01-tour/menu.webp) | ![Ventana Acerca de en Magnolia, el equipo de pruebas](docs/screenshots/2027-01-01-tour/about.webp) |
 
@@ -79,8 +79,9 @@ Luma dibuja sus propios punteros, incluida una bolita de espera para las aplicac
 <img src="docs/screenshots/2027-01-01-pointers/shapes.png" width="544" alt="Punteros de Luma ampliados">
 
 - Las [aplicaciones externas](docs/external-windows.md) aparecen en el Dock. Haz clic derecho y elige **Mantener en el Dock** si hay un lanzador asociado. Un clic recupera la ventana. Para moverla sin barra de título, mantén **Control + ⌘** y arrastra dentro de ella.
-- Pulsa **Aplicaciones** junto a Finder en el Dock o usa **⌘Espacio** y escribe parte del nombre de una aplicación. **⌘1** abre la cuadrícula. Cambia de categoría con Tab o Mayús+Tab, elige con las flechas y abre con Intro. Esc cierra el buscador. Por ahora solo busca aplicaciones.
-- Abre **Finder → Aplicaciones** o pulsa **⌘⇧A** en Finder. Usa las flechas y pulsa Intro para abrir una aplicación. Finder consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
+- Pulsa **Aplicaciones** junto a Files en el Dock o usa **⌘Espacio** y escribe parte del nombre de una aplicación. **⌘1** abre la cuadrícula. Cambia de categoría con Tab o Mayús+Tab, elige con las flechas y abre con Intro. Esc cierra el buscador. Por ahora solo busca aplicaciones.
+- Abre **Files → Aplicaciones** o pulsa **⌘⇧A** en Files. Usa las flechas y pulsa Intro para abrir una aplicación. Files consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
+- En Luma OS, abre **Ajustes del Sistema** para acceder a Wi-Fi y Actualización de software. La actualización y la vuelta a una versión anterior todavía se ejecutan en Luma Terminal. Claude Code conserva su propio acceso.
 - En **[Ajustes del Sistema → Apariencia](docs/screenshots/2027-01-01-tour/settings.webp)** puedes cambiar el tema, la intensidad del vidrio y el color de acento. Las flechas recorren las páginas visitadas. Las [notas de diseño](docs/native-appearance.md) explican qué aplicaciones respetan esas opciones.
 - En **Ajustes del Sistema → Escritorio y Dock** puedes colocar el Dock a la izquierda, abajo o a la derecha. Ajusta el tamaño de los iconos y su ampliación o activa la ocultación automática.
 - Abre **Notas** para probar la nueva tipografía. El editor utiliza Inter de 17 px con un interlineado de 25 px a escala 1×.

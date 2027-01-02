@@ -23,7 +23,7 @@ pub const PINS: [(char, &str); 6] = [
     ('F', "org.luma.Finder"),
     ('L', "org.luma.Applications"),
     ('N', "org.luma.Notes"),
-    ('T', "org.gnome.Ptyxis"),
+    ('T', "org.luma.Terminal"),
     ('C', "org.gnome.Calculator"),
     ('S', "org.luma.Settings"),
 ];
