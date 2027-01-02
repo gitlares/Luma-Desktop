@@ -295,6 +295,9 @@ impl App {
             Some(Some(action)) => self.execute(action),
             _ => {}
         }
+        if pressed && let Some(w) = self.front() {
+            self.expect_reply(&w);
+        }
         if !pressed
             && self.cycle.is_some()
             && !self.seat.get_keyboard().unwrap().modifier_state().logo
@@ -454,6 +457,7 @@ impl App {
     }
     pub(super) fn mouse(&mut self, x: u16, y: u16, mask: u8, time: u32) {
         self.pointer = (f64::from(x) / self.scale, f64::from(y) / self.scale).into();
+        self.pointer_moved();
         let ptr = self.seat.get_pointer().unwrap();
         if self.drag.is_some() {
             self.move_drag();
@@ -472,6 +476,9 @@ impl App {
         }
         self.reveal_dock();
         let (target, window) = self.hit();
+        if let Some(w) = &window {
+            self.expect_reply(w);
+        }
         let motion = MotionEvent {
             location: self.pointer,
             serial: SERIAL_COUNTER.next_serial(),

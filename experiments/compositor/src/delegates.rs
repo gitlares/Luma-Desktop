@@ -55,10 +55,13 @@ impl SeatHandler for App {
     fn cursor_image(
         &mut self,
         _seat: &Seat<Self>,
-        _image: smithay::input::pointer::CursorImageStatus,
+        image: smithay::input::pointer::CursorImageStatus,
     ) {
+        self.set_cursor(image);
     }
 }
+// Required by cursor-shape. No tablet support is advertised.
+impl smithay::wayland::tablet_manager::TabletSeatHandler for App {}
 
 #[derive(Default)]
 pub(super) struct ClientState {
@@ -75,4 +78,5 @@ delegate_xdg_shell!(App);
 delegate_compositor!(App);
 delegate_shm!(App);
 delegate_seat!(App);
+smithay::delegate_cursor_shape!(App);
 delegate_data_device!(App);

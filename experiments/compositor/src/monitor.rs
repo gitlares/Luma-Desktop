@@ -27,8 +27,6 @@ use std::{
     rc::Rc,
 };
 
-#[cfg(not(feature = "vulkan-lab"))]
-use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 type SeatHandle = Rc<RefCell<libseat::Seat>>;
 struct Access {
     seat: SeatHandle,
@@ -126,8 +124,6 @@ pub struct Monitor {
     pending: bool,
     point: (f64, f64),
     remote: Option<super::remote::Controller>,
-    #[cfg(not(feature = "vulkan-lab"))]
-    pub cursor: MemoryRenderBuffer,
 }
 
 pub(super) fn cursor_pixels() -> Vec<u8> {
@@ -147,17 +143,6 @@ pub(super) fn cursor_pixels() -> Vec<u8> {
         }
     }
     rgba
-}
-#[cfg(not(feature = "vulkan-lab"))]
-fn arrow() -> MemoryRenderBuffer {
-    MemoryRenderBuffer::from_slice(
-        &cursor_pixels(),
-        Fourcc::Abgr8888,
-        (24, 28),
-        1,
-        Transform::Normal,
-        None,
-    )
 }
 
 fn active_seat() -> Result<(libseat::Seat, Rc<Cell<Link>>)> {
@@ -427,8 +412,6 @@ impl Monitor {
                 None
             },
             point: (size.0 as f64 / 2., size.1 as f64 / 2.),
-            #[cfg(not(feature = "vulkan-lab"))]
-            cursor: arrow(),
         })
     }
     pub fn fds(&mut self) -> Result<[i32; 5]> {
