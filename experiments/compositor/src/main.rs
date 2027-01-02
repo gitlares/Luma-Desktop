@@ -88,6 +88,8 @@ mod display;
 mod dock_layout;
 #[cfg(not(feature = "vulkan-lab"))]
 mod effects;
+#[cfg(feature = "monitor")]
+mod hotplug;
 mod mode;
 #[cfg(feature = "monitor")]
 mod monitor;
@@ -601,7 +603,7 @@ fn main() -> Result<()> {
     let render_path = std::env::var_os("LUMA_RENDER_NODE").map(PathBuf::from);
     #[cfg(not(feature = "vulkan-lab"))]
     #[allow(unused_variables)]
-    let (mut renderer, render_node, primary) = {
+    let (mut renderer, render_node, mut monitor) = {
         let device = EGLDevice::enumerate()?
             .find(|d| {
                 d.render_device_path()
@@ -611,12 +613,20 @@ fn main() -> Result<()> {
         let render_node = device.render_device_path()?;
         #[cfg(feature = "monitor")]
         let primary = device.drm_device_path();
+        // Open the output first. Software Mesa opens the primary node and would
+        // otherwise take DRM master away from the session.
+        #[cfg(feature = "monitor")]
+        let monitor = if direct {
+            Some(monitor::Monitor::open(&primary?)?)
+        } else {
+            None
+        };
+        #[cfg(not(feature = "monitor"))]
+        let monitor = ();
         // EGL owns the device for the display lifetime. All GL use stays on this thread.
         let egl = unsafe { EGLDisplay::new(device)? };
         let renderer = unsafe { GlesRenderer::new(EGLContext::new(&egl)?)? };
-        #[cfg(not(feature = "monitor"))]
-        let primary = ();
-        (renderer, render_node, primary)
+        (renderer, render_node, monitor)
     };
     #[cfg(feature = "vulkan-lab")]
     let (render_node, primary) = vulkan::nodes(direct, render_path)?;
@@ -662,7 +672,7 @@ fn main() -> Result<()> {
     if direct {
         return Err("Rebuild with --features monitor".into());
     }
-    #[cfg(feature = "monitor")]
+    #[cfg(feature = "vulkan-lab")]
     let mut monitor = if direct {
         Some(monitor::Monitor::open(&primary?)?)
     } else {
@@ -795,7 +805,7 @@ fn main() -> Result<()> {
     #[cfg(not(feature = "vulkan-lab"))]
     let mut preview = preview::Preview::new(&runtime, width, height)?;
     loop {
-        let (devices, ready) = ([-1; 4], true);
+        let (devices, ready) = ([-1; 5], true);
         #[cfg(feature = "monitor")]
         let (devices, ready) = match monitor.as_mut() {
             Some(m) => (m.fds()?, m.ready()),
@@ -809,6 +819,7 @@ fn main() -> Result<()> {
             devices[1],
             devices[2],
             devices[3],
+            devices[4],
         ]
         .map(|fd| libc::pollfd {
             fd,

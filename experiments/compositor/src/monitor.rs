@@ -107,6 +107,14 @@ pub struct Monitor {
     card: Card,
     connector: kms::connector::Handle,
     crtc: kms::crtc::Handle,
+    timing: kms::Mode,
+    /// The display chosen at startup. It comes back into use when it is plugged in again.
+    home: kms::connector::Handle,
+    /// Displays that refused a picture since the last change.
+    refused: Vec<kms::connector::Handle>,
+    hotplug: super::hotplug::Hotplug,
+    dark: bool,
+    recheck: bool,
     pub mode: kms::Mode,
     pub mm: (i32, i32),
     buffers: [Scanout; 2],
@@ -171,8 +179,16 @@ fn active_seat() -> Result<(libseat::Seat, Rc<Cell<Link>>)> {
     Ok((seat, link))
 }
 
+fn built_in(con: &kms::connector::Info) -> bool {
+    use kms::connector::Interface;
+    matches!(
+        con.interface(),
+        Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
+    )
+}
+
 fn select(card: &Card, res: &kms::ResourceHandles) -> Result<(kms::connector::Info, kms::Mode)> {
-    use kms::connector::{Interface, State};
+    use kms::connector::State;
     let requested = std::env::var("LUMA_MODE")
         .ok()
         .filter(|s| s != "auto")
@@ -210,16 +226,54 @@ fn select(card: &Card, res: &kms::ResourceHandles) -> Result<(kms::connector::In
     if outputs.len() > 1 {
         eprintln!("Multiple outputs detected. Using one display in the single-output lab.");
     }
-    outputs.sort_by_key(|(c, _)| {
-        !matches!(
-            c.interface(),
-            Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
-        )
-    });
+    // Someone who plugs in a monitor wants to see the desktop there.
+    outputs.sort_by_key(|(c, _)| built_in(c));
     outputs
         .into_iter()
         .next()
         .ok_or_else(|| "No connected output supports the requested mode".into())
+}
+
+fn crtc_for(
+    card: &Card,
+    res: &kms::ResourceHandles,
+    con: &kms::connector::Info,
+) -> Option<kms::crtc::Handle> {
+    con.encoders()
+        .iter()
+        .filter_map(|&e| card.get_encoder(e).ok())
+        .find_map(|e| {
+            e.crtc()
+                .or_else(|| res.filter_crtcs(e.possible_crtcs()).first().copied())
+        })
+}
+
+/// Show a picture of the same size on another display. Laptop panels list only their
+/// own size, and the driver scales smaller ones if the refresh rate matches.
+fn timing_for(wanted: kms::Mode, modes: &[kms::Mode]) -> kms::Mode {
+    if modes.contains(&wanted) {
+        return wanted;
+    }
+    if let Some(same) = modes.iter().find(|m| m.size() == wanted.size()) {
+        return *same;
+    }
+    match modes.first() {
+        Some(own) if own.vrefresh() != wanted.vrefresh() && wanted.vrefresh() != 0 => {
+            at_refresh(wanted, own.vrefresh())
+        }
+        _ => wanted,
+    }
+}
+fn at_refresh(mut mode: kms::Mode, hz: u32) -> kms::Mode {
+    let clock = mode.clock() as u64 * hz as u64 / mode.vrefresh() as u64;
+    // drm-rs cannot edit a mode. It is a transparent drm_mode_modeinfo, whose kernel
+    // layout starts with the clock, followed by ten u16 and the refresh rate.
+    unsafe {
+        let raw = (&raw mut mode).cast::<u32>();
+        raw.write(clock as u32);
+        raw.add(6).write(hz);
+    }
+    mode
 }
 
 // Probe with the session's own permissions before the launcher sizes the wallpaper.
@@ -241,12 +295,7 @@ pub fn probe() -> Result<()> {
         if let Ok(res) = card.resource_handles()
             && let Ok((con, mode)) = select(&card, &res)
         {
-            use kms::connector::Interface;
-            let internal = matches!(
-                con.interface(),
-                Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
-            );
-            options.push((!internal, render, mode.size()));
+            options.push((built_in(&con), render, mode.size()));
         }
         drop(card);
         seat.close_device(gpu)?;
@@ -272,15 +321,7 @@ impl Monitor {
             .size()
             .map(|(w, h)| (w as i32, h as i32))
             .unwrap_or_default();
-        let crtc = con
-            .encoders()
-            .iter()
-            .filter_map(|&e| card.get_encoder(e).ok())
-            .find_map(|e| {
-                e.crtc()
-                    .or_else(|| res.filter_crtcs(e.possible_crtcs()).first().copied())
-            })
-            .ok_or("No CRTC")?;
+        let crtc = crtc_for(&card, &res, &con).ok_or("No CRTC")?;
         let make = || -> Result<Scanout> {
             #[cfg(feature = "vulkan-lab")]
             let bo = GbmBuffer::from_bo(
@@ -349,6 +390,12 @@ impl Monitor {
             card,
             connector: con.handle(),
             crtc,
+            timing: mode,
+            home: con.handle(),
+            refused: vec![],
+            hotplug: super::hotplug::Hotplug::new()?,
+            dark: false,
+            recheck: false,
             mode,
             mm,
             buffers,
@@ -367,16 +414,17 @@ impl Monitor {
             point: (size.0 as f64 / 2., size.1 as f64 / 2.),
         })
     }
-    pub fn fds(&mut self) -> Result<[i32; 4]> {
+    pub fn fds(&mut self) -> Result<[i32; 5]> {
         let seat = self.seat.borrow_mut().get_fd()?.as_raw_fd();
         if self.paused {
-            return Ok([seat, -1, -1, -1]);
+            return Ok([seat, -1, -1, -1, -1]);
         }
         Ok([
             seat,
             self.input.as_fd().as_raw_fd(),
             self.card.as_fd().as_raw_fd(),
             self.remote.as_ref().map_or(-1, |r| r.fd()),
+            self.hotplug.fd(),
         ])
     }
     /// Act on recorded seat changes. Returns whether devices may be used.
@@ -420,10 +468,51 @@ impl Monitor {
         self.paused = false;
         // Another session owned the output. Start over with a mode set and a full redraw.
         self.restart();
+        self.recheck = true;
         app.resume_input();
         app.dirty = true;
         eprintln!("Seat resumed");
         Ok(())
+    }
+    /// Keep the current display while it works, go back to the first one when it returns
+    /// and use any other meanwhile. Returns whether the picture must be drawn again.
+    fn follow_outputs(&mut self) -> std::io::Result<bool> {
+        let res = self.card.resource_handles()?;
+        let mut outputs = res
+            .connectors()
+            .iter()
+            .filter_map(|&c| self.card.get_connector(c, true).ok())
+            .filter(|c| c.state() == kms::connector::State::Connected)
+            .filter(|c| !self.refused.contains(&c.handle()))
+            .collect::<Vec<_>>();
+        outputs.sort_by_key(|c| {
+            let c = (c.handle(), built_in(c));
+            (c.0 != self.home, c.0 != self.connector, c.1)
+        });
+        let next = outputs
+            .iter()
+            .find_map(|c| Some((c, crtc_for(&self.card, &res, c)?)));
+        let Some((con, crtc)) = next else {
+            if !self.dark {
+                eprintln!("No display connected");
+                // Draw nothing meanwhile. The driver also finds a returning display more
+                // reliably once the old picture is gone.
+                let _ = self.card.set_crtc(self.crtc, None, (0, 0), &[], None);
+                self.restart();
+            }
+            self.dark = true;
+            return Ok(false);
+        };
+        if con.handle() == self.connector && !self.dark {
+            return Ok(false);
+        }
+        eprintln!("Display changed to {con}");
+        self.timing = timing_for(self.mode, con.modes());
+        self.connector = con.handle();
+        self.crtc = crtc;
+        self.dark = false;
+        self.restart();
+        Ok(true)
     }
     fn restart(&mut self) {
         self.frames = 0;
@@ -441,6 +530,13 @@ impl Monitor {
         }
         if !self.follow_seat(app, time)? {
             return Ok(true);
+        }
+        if poll[4].revents != 0 {
+            self.recheck |= self.hotplug.take()?;
+        }
+        if std::mem::take(&mut self.recheck) {
+            self.refused.clear();
+            app.dirty |= self.follow_outputs()?;
         }
         if poll[3].revents != 0
             && let Some(r) = self.remote.as_mut()
@@ -525,7 +621,7 @@ impl Monitor {
         Ok(true)
     }
     pub fn ready(&self) -> bool {
-        !self.pending && !self.paused
+        !self.pending && !self.paused && !self.dark
     }
     /// The next presentation sets the mode. Earlier buffer contents no longer count.
     #[cfg(feature = "vulkan-lab")]
@@ -551,8 +647,25 @@ impl Monitor {
                 self.restart();
                 Ok(false)
             }
-            Err(e) => Err(e.into()),
+            Err(e) => {
+                eprintln!("The display refused the picture: {e}");
+                self.refused.push(self.connector);
+                if self.follow_outputs()? {
+                    Ok(false)
+                } else {
+                    Err(e.into())
+                }
+            }
         }
+    }
+    /// Turn off the displays we do not draw on. They would keep the last console picture.
+    fn blank_others(&self) -> std::io::Result<()> {
+        for &crtc in self.card.resource_handles()?.crtcs() {
+            if crtc != self.crtc && self.card.get_crtc(crtc)?.mode().is_some() {
+                self.card.set_crtc(crtc, None, (0, 0), &[], None)?;
+            }
+        }
+        Ok(())
     }
     fn submit(&mut self) -> std::io::Result<()> {
         let fb = self.buffers[self.frames % 2].fb;
@@ -562,12 +675,13 @@ impl Monitor {
             let _ = self
                 .card
                 .set_cursor(self.crtc, None::<&kms::dumbbuffer::DumbBuffer>);
+            self.blank_others()?;
             self.card.set_crtc(
                 self.crtc,
                 Some(fb),
                 (0, 0),
                 &[self.connector],
-                Some(self.mode),
+                Some(self.timing),
             )?;
             // The mode set waited for earlier flips. Their events must not match a new one.
             while self.card.readable() {
@@ -594,4 +708,27 @@ fn a_brief_seat_loss_is_never_missed() {
     let bounced = away.enable();
     assert_eq!((bounced.enabled, bounced.lost), (true, true));
     assert_eq!(bounced.disable(), away);
+}
+
+#[test]
+fn another_display_gets_the_same_size_at_its_own_refresh() {
+    // struct drm_mode_modeinfo, 68 bytes: clock, ten u16, vrefresh, flags, type and name.
+    let mode = |clock: u32, w: u16, h: u16, hz: u32| {
+        let mut raw = [0u32; 17];
+        raw[0] = clock;
+        raw[1] = w as u32;
+        raw[3] = (h as u32) << 16;
+        raw[6] = hz;
+        unsafe { std::mem::transmute::<[u32; 17], kms::Mode>(raw) }
+    };
+    let wanted = mode(174_500, 1920, 1080, 75);
+    assert_eq!((wanted.size(), wanted.vrefresh()), ((1920, 1080), 75));
+    let (panel, twin) = (mode(268_500, 2560, 1600, 60), mode(148_500, 1920, 1080, 60));
+    assert_eq!(timing_for(wanted, &[twin, wanted]), wanted);
+    assert_eq!(timing_for(wanted, &[panel, twin]), twin);
+    let scaled = timing_for(wanted, &[panel]);
+    assert_eq!(
+        (scaled.size(), scaled.vrefresh(), scaled.clock()),
+        ((1920, 1080), 60, 139_600)
+    );
 }
