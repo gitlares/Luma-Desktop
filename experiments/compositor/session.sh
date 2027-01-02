@@ -31,6 +31,14 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
+# One theme for the compositor and for apps that still draw their own pointer.
+themes=$PWD/target/cursors
+if [[ -d "$themes/Luma" ]]; then
+    export LUMA_CURSORS="$themes/Luma/cursors" XCURSOR_THEME=Luma XCURSOR_SIZE=24
+    export XCURSOR_PATH="$themes:${XCURSOR_PATH:-$HOME/.icons:/usr/share/icons}"
+else
+    echo "Run tools/build_cursors.py for the Luma pointers. Using the plain arrow." >&2
+fi
 start_server() {
     # Mesa device selection may otherwise connect back to our unserviced socket.
     if [[ "${LUMA_VULKAN_LAB:-}" == 1 ]]; then

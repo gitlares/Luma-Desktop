@@ -128,3 +128,9 @@ Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes reope
 ## 2027-01-01 · Menu bar and About
 
 Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note, English. [Before, a67cbea](2027-01-01-menubar/base1-desktop.png), [after](2027-01-01-menubar/new1-desktop.png), [Luma menu](2027-01-01-menubar/new1-menu.png) and [About](2027-01-01-menubar/new1-about.png). Comparisons that use Apple wallpapers stay private. See the [log entry](../development-log.md#january-1-2027--a-menu-bar-that-follows-macos-and-about).
+
+## 2027-01-01 · Pointers
+
+Virtual Wayland on Magnolia at 1920 × 1080. The [shape sheet](2027-01-01-pointers/shapes.png) enlarges the theme files for 2× and 1×. The [captures](2027-01-01-pointers/virtual-1x-and-1.5x.png) alternate 1× and 1.5× and show the desktop, Notes, the Dock, a paused Notes process and its recovery. [GTK 4](2027-01-01-pointers/gtk4-virtual-1x.png) at 1280 × 800 shows the text beam, an app-drawn pointer and the window edge. [Sizes](2027-01-01-pointers/sizes-and-shake.png) alternate 1× and 1.5× at 100, 150, 200 and 400 percent, then shaken.
+
+Physical HDMI captures at 1920 × 1080, 75 Hz, 100% scale and Spanish, from a local test merge of 31550fc and 273732c: [desktop](2027-01-01-pointers/hdmi-desktop.png), [Notes](2027-01-01-pointers/hdmi-notes.png), [shaken](2027-01-01-pointers/hdmi-shaken.png), [200%](2027-01-01-pointers/hdmi-size-200.png), [400%](2027-01-01-pointers/hdmi-size-400.png) and the [waiting ball](2027-01-01-pointers/hdmi-ball.png). The compositor was paused for the shaken capture.
