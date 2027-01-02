@@ -47,6 +47,26 @@ sed -i -e 's/USERNAME=.*/USERNAME="luma"/' -e 's/USERFULLNAME=.*/USERFULLNAME="L
 echo 'export FLAVOUR="Luma"' >> "$root/etc/casper.conf"
 rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
 chr apt-get update -qq
+# Private images only. Before the Luma packages, whose repository may not answer yet.
+# Review the vendor's terms before distributing an image with it.
+if [ "${LUMA_BROWSER:-}" = brave-origin ]; then
+    say "Brave Origin"
+    brave=https://brave-browser-apt-release.s3.brave.com
+    fetch() { chr /usr/lib/apt/apt-helper download-file "$brave/$1" "$2" && chmod 644 "$root$2"; }
+    fetch brave-browser-archive-keyring.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+    fetch brave-browser.sources /etc/apt/sources.list.d/brave-browser-release.sources
+    chr apt-get update -qq
+    chr apt-get install -y -qq --no-install-recommends brave-origin
+    ls "$root/etc/apt/sources.list.d"
+    # Fails here when the package added the same repository with another key.
+    chr apt-get update -qq
+    mkdir -p "$root/etc/xdg" "$root/etc/skel/.config/luma"
+    printf '[Default Applications]\n' > "$root/etc/xdg/mimeapps.list"
+    for type in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
+        echo "$type=brave-origin.desktop" >> "$root/etc/xdg/mimeapps.list"
+    done
+    echo brave-origin > "$root/etc/skel/.config/luma/dock-pins"
+fi
 chr sh -c 'apt-get install -y -qq --no-install-recommends zstd \
     rsync tmux curl openssh-server ssh-import-id hdparm pipewire-audio alsa-utils bluez upower libspa-0.2-bluetooth smartmontools nvme-cli gdisk parted hfsprogs apfsprogs libfsapfs-utils gddrescue testdisk /tmp/*.deb'
 # Let luma-update return to this version after the first update.
@@ -68,11 +88,15 @@ mkdir -p "$root/etc/netplan"
 printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > "$root/etc/netplan/01-network-manager.yaml"
 chmod 600 "$root/etc/netplan/01-network-manager.yaml"
 printf 'GRUB_DEFAULT=0\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2\nGRUB_DISTRIBUTOR=Luma\nGRUB_CMDLINE_LINUX_DEFAULT="quiet"\n' > "$root/etc/default/grub"
-# Remote help is off until someone runs: sudo ssh-keygen -A; sudo systemctl enable --now ssh
+# Remote help is off until someone runs: sudo systemctl enable --now ssh
 chr systemctl disable ssh.service ssh.socket
 rm -f "$root"/etc/ssh/ssh_host_*
 mkdir -p "$root/etc/ssh/sshd_config.d"
 echo 'PasswordAuthentication no' > "$root/etc/ssh/sshd_config.d/10-luma.conf"
+# Each computer makes its own host keys. sshd checks them before it starts.
+mkdir -p "$root/etc/systemd/system/ssh.service.d"
+printf '[Service]\nExecStartPre=\nExecStartPre=/usr/bin/ssh-keygen -A\nExecStartPre=/usr/sbin/sshd -t\n' \
+    > "$root/etc/systemd/system/ssh.service.d/luma.conf"
 chr systemctl enable greetd NetworkManager systemd-resolved
 chr systemctl set-default graphical.target
 chr update-initramfs -u -k all

@@ -3,7 +3,7 @@ Version: @VERSION@
 Architecture: amd64
 Maintainer: Luma Desktop <noreply@luma.invalid>
 Installed-Size: @SIZE@
-Depends: @DEPENDS@, bash, dbus-bin, dbus-daemon, default-logind | logind, fonts-inter, imagemagick, libegl1, libgles2, libgl1-mesa-dri, libglib2.0-bin, librsvg2-bin, libvulkan1, mesa-vulkan-drivers
+Depends: @DEPENDS@, bash, dbus-bin, dbus-daemon, default-logind | logind, fonts-dejavu-mono, fonts-inter, imagemagick, libegl1, libgles2, libgl1-mesa-dri, libglib2.0-bin, librsvg2-bin, libvulkan1, mesa-vulkan-drivers
 Recommends: network-manager, ptyxis
 Section: x11
 Priority: optional

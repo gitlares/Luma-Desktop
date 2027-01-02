@@ -128,3 +128,19 @@ Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes reope
 ## 2027-01-01 · Menu bar and About
 
 Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note, English. [Before, a67cbea](2027-01-01-menubar/base1-desktop.png), [after](2027-01-01-menubar/new1-desktop.png), [Luma menu](2027-01-01-menubar/new1-menu.png) and [About](2027-01-01-menubar/new1-about.png). Comparisons that use Apple wallpapers stay private. See the [log entry](../development-log.md#january-1-2027--a-menu-bar-that-follows-macos-and-about).
+
+## 2027-01-01 · Pointers
+
+Virtual Wayland on Magnolia at 1920 × 1080. The [shape sheet](2027-01-01-pointers/shapes.png) enlarges the theme files for 2× and 1×. The [captures](2027-01-01-pointers/virtual-1x-and-1.5x.png) alternate 1× and 1.5× and show the desktop, Notes, the Dock, a paused Notes process and its recovery. [GTK 4](2027-01-01-pointers/gtk4-virtual-1x.png) at 1280 × 800 shows the text beam, an app-drawn pointer and the window edge. [Sizes](2027-01-01-pointers/sizes-and-shake.png) alternate 1× and 1.5× at 100, 150, 200 and 400 percent, then shaken.
+
+Physical HDMI captures at 1920 × 1080, 75 Hz, 100% scale and Spanish, from a local test merge of 31550fc and 273732c: [desktop](2027-01-01-pointers/hdmi-desktop.png), [Notes](2027-01-01-pointers/hdmi-notes.png), [shaken](2027-01-01-pointers/hdmi-shaken.png), [200%](2027-01-01-pointers/hdmi-size-200.png), [400%](2027-01-01-pointers/hdmi-size-400.png) and the [waiting ball](2027-01-01-pointers/hdmi-ball.png). The compositor was paused for the shaken capture.
+
+## 2027-01-02 · Power commands on the live image
+
+QEMU with llvmpipe, 1280 × 800 at 1×, package 2ffe812, English. The folder uses the guest clock, which is UTC. [Log Out](2027-01-02-power/log-out.png), [login](2027-01-02-power/login.png), [Restart](2027-01-02-power/restart.png) and [Shut Down](2027-01-02-power/shut-down.png). Incomplete tiles in the bar come from the virtual display.
+
+## 2027-01-01 · README tour
+
+Virtual Wayland on Magnolia, Radeon RX 6500 XT, main 6a99edd, 2880 × 1800 at 2×, English, original sky, lossless WebP. [Desktop](2027-01-01-tour/desktop.webp), [Terminal](2027-01-01-tour/terminal.webp), [Applications](2027-01-01-tour/launcher.webp), [Finder](2027-01-01-tour/finder.webp), [System Settings](2027-01-01-tour/settings.webp), [Luma menu](2027-01-01-tour/menu.webp) and [About](2027-01-01-tour/about.webp). The home folder, shell prompt and files are demo data. The application list was limited to Luma's apps and GNOME Calculator to keep other marks out. These captures make no performance claim.
+
+Terminal shows a bare glyph in the Applications grid because its installed icon lacks the tile that the Dock draws.

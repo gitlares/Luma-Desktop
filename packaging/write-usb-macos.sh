@@ -4,6 +4,8 @@
 # Usage: write-usb-macos.sh diskN "exact media name" size-in-bytes image.iso [PRODUCT:DISK_MODEL:BYTES]
 # The last argument adds a first start that ERASES that internal disk while trying to
 # recover it. See luma-rescue-disk.
+# LUMA_SETUP=folder adds a private account and SSH access to this drive only. The folder holds
+# user, password-hash, authorized_keys and, to also accept the password, an empty ssh-password.
 set -euo pipefail
 disk=${1:?} name=${2:?} bytes=${3:?} image=${4:?} rescue=${5:-}
 [[ $disk =~ ^disk[0-9]+$ ]] || { echo "Expected a whole disk such as disk4" >&2; exit 1; }
@@ -40,6 +42,18 @@ menuentry "Erase and recover the internal disk" --id rescue {
 }
 if [ ! -f /luma-reports/rescue-done ]; then set default=rescue; fi
 EOF
+    sync
+fi
+if [ -n "${LUMA_SETUP:-}" ]; then
+    user=$(<"$LUMA_SETUP/user")
+    [[ $user =~ ^[a-z][a-z0-9_-]*$ ]]
+    mkdir "$target/luma-setup"
+    for file in password-hash authorized_keys ssh-password; do
+        if [ -f "$LUMA_SETUP/$file" ]; then cp "$LUMA_SETUP/$file" "$target/luma-setup/"; fi
+    done
+    # The quirk skips the write protection switch, which Apple's card reader can misreport.
+    sed -i '' "s/ ---\$/ username=$user userfullname=$user usb-storage.quirks=05ac:8406:w ---/" "$target/boot/grub/grub.cfg"
+    grep -q " username=$user " "$target/boot/grub/grub.cfg"
     sync
 fi
 diskutil eject "$disk"

@@ -17,9 +17,11 @@
 
 Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
-![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
+> **Luma es un entorno de escritorio, no una distribución de Linux.** Nuestra imagen basada en Ubuntu existe solo para probar con comodidad y controlar la experiencia en nuestros experimentos. No pretendemos crear otra distribución ni sumar fragmentación a Linux.
 
-*Sesión física de Magnolia en inglés, por HDMI a 1920 × 1080, 75 Hz y escala del 100 %.* [Historial visual](docs/screenshots/README.md)
+![Luma Desktop con Notas, Terminal, la barra de menús y el Dock](docs/screenshots/2027-01-01-tour/desktop.webp)
+
+*Notas, Terminal y el Dock en una sesión virtual en inglés de Magnolia, a 2880 × 1800 y 2×, con archivos de ejemplo.* [Historial visual](docs/screenshots/README.md)
 
 ## Por qué Luma
 
@@ -37,7 +39,7 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 |---|---|---|
 | Compositor | Rust y Smithay, selección automática de una pantalla, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y admitir más configuraciones de pantalla |
 | Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
-| Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, Terminal mediante Ptyxis y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
+| Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, la terminal de Luma con Ptyxis de reserva y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
 
 Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/es/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
@@ -46,10 +48,22 @@ Ubuntu LTS es nuestra primera plataforma. Diseñamos Luma para aprovechar los se
 
 ## Explora el escritorio
 
+| Terminal | Aplicaciones |
+|---|---|
+| ![Terminal de Luma con archivos de ejemplo](docs/screenshots/2027-01-01-tour/terminal.webp) | ![Cuadrícula de aplicaciones con búsqueda y categorías](docs/screenshots/2027-01-01-tour/launcher.webp) |
+| **Finder** | **Ajustes del Sistema** |
+| ![Finder con una carpeta personal de ejemplo](docs/screenshots/2027-01-01-tour/finder.webp) | ![Página Apariencia de Ajustes del Sistema](docs/screenshots/2027-01-01-tour/settings.webp) |
+| **Menú de Luma** | **Acerca de este equipo** |
+| ![Menú de Luma abierto con Reiniciar, Apagar y Cerrar sesión](docs/screenshots/2027-01-01-tour/menu.webp) | ![Ventana Acerca de en Magnolia, el equipo de pruebas](docs/screenshots/2027-01-01-tour/about.webp) |
+
+Luma dibuja sus propios punteros, incluida una bolita de espera para las aplicaciones que dejan de responder.
+
+<img src="docs/screenshots/2027-01-01-pointers/shapes.png" width="544" alt="Punteros de Luma ampliados">
+
 - Las [aplicaciones externas](docs/external-windows.md) aparecen en el Dock. Haz clic derecho y elige **Mantener en el Dock** si hay un lanzador asociado. Un clic recupera la ventana. Para moverla sin barra de título, mantén **Control + ⌘** y arrastra dentro de ella.
 - Pulsa **Aplicaciones** junto a Finder en el Dock o usa **⌘Espacio** y escribe parte del nombre de una aplicación. **⌘1** abre la cuadrícula. Cambia de categoría con Tab o Mayús+Tab, elige con las flechas y abre con Intro. Esc cierra el buscador. Por ahora solo busca aplicaciones.
 - Abre **Finder → Aplicaciones** o pulsa **⌘⇧A** en Finder. Usa las flechas y pulsa Intro para abrir una aplicación. Finder consulta los lanzadores instalados bajo demanda y muestra sus iconos cuando los encuentra.
-- En **[Ajustes del Sistema → Apariencia](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** puedes cambiar el tema, la intensidad del vidrio y el color de acento. Las flechas recorren las páginas visitadas. Las [notas de diseño](docs/native-appearance.md) explican qué aplicaciones respetan esas opciones.
+- En **[Ajustes del Sistema → Apariencia](docs/screenshots/2027-01-01-tour/settings.webp)** puedes cambiar el tema, la intensidad del vidrio y el color de acento. Las flechas recorren las páginas visitadas. Las [notas de diseño](docs/native-appearance.md) explican qué aplicaciones respetan esas opciones.
 - En **Ajustes del Sistema → Escritorio y Dock** puedes colocar el Dock a la izquierda, abajo o a la derecha. Ajusta el tamaño de los iconos y su ampliación o activa la ocultación automática.
 - Abre **Notas** para probar la nueva tipografía. El editor utiliza Inter de 17 px con un interlineado de 25 px a escala 1×.
 - Haz clic en la **fecha y la hora** para abrir el [centro de notificaciones](docs/screenshots/2027-01-01-center/center-es.png). Muestra el mes y los avisos de Luma. La captura usa resultados de red simulados. El [receptor opcional de D-Bus](experiments/compositor/README.md#external-notifications) recibe avisos de texto de otras aplicaciones en la sesión privada de Luma. [Medimos las dos versiones en Magnolia](docs/physical-desktops.md#external-notifications).

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Live media only. Apply the optional luma-setup folder of the boot drive once:
+#   password-hash    password of the account named by username= on the kernel line
+#   authorized_keys  turns SSH on for these keys
+#   ssh-password     when present, SSH also takes the password, from local networks only
+# The folder is written by write-usb-macos.sh and is never part of an image.
+case "${1:-}" in prereqs) exit 0 ;; esac
+user=${USERNAME:-luma} setup=/root/cdrom/luma-setup done=/root/var/lib/luma/setup-done
+set_hash() { echo "$user:$1" | chroot /root chpasswd -e; }
+if [ -f "$done" ]; then
+    hash=$(cut -d: -f2 /luma-shadow 2>/dev/null)
+    case "$hash" in '$'*) set_hash "$hash" ;; esac
+    rm -f /luma-shadow
+    exit 0
+fi
+rm -f /luma-shadow
+[ -d "$setup" ] || exit 0
+[ ! -f "$setup/password-hash" ] || set_hash "$(cat "$setup/password-hash")"
+if [ -f "$setup/authorized_keys" ]; then
+    home=/root/home/$user
+    mkdir -p "$home/.ssh" /root/etc/ssh/sshd_config.d
+    cp "$setup/authorized_keys" "$home/.ssh/authorized_keys"
+    chmod 700 "$home/.ssh"; chmod 600 "$home/.ssh/authorized_keys"
+    chroot /root chown -R "$user:$user" "/home/$user/.ssh"
+    if [ -f "$setup/ssh-password" ]; then
+        cat > /root/etc/ssh/sshd_config.d/20-luma-local.conf <<EOF
+Match User $user Address 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fe80::/10,fc00::/7
+    PasswordAuthentication yes
+Match all
+EOF
+    fi
+    chroot /root systemctl enable ssh.service
+    # Answer to <host name>.local, so nobody has to look up the address.
+    mkdir -p /root/etc/systemd/resolved.conf.d /root/etc/NetworkManager/conf.d
+    printf '[Resolve]\nMulticastDNS=yes\n' > /root/etc/systemd/resolved.conf.d/luma-local.conf
+    printf '[connection]\nconnection.mdns=2\n' > /root/etc/NetworkManager/conf.d/luma-local.conf
+fi
+mkdir -p /root/var/lib/luma
+: > "$done"

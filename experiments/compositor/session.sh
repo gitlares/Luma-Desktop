@@ -21,7 +21,7 @@ stop_children() {
 cleanup() {
     trap - EXIT INT TERM HUP
     stop_children
-    rm -f "$rt"/{wall.png,wall.rgba,"$display","$display.lock",luma-control,lab-input,luma-panel,luma-notes,luma-settings,start-notes,open-apps,wall-top.raw,join-network,notes-text,notes-text.tmp,systemd,pipewire-0,pulse}
+    rm -f "$rt"/{wall.png,wall.rgba,"$display","$display.lock",luma-control,lab-input,luma-panel,luma-notes,luma-settings,start-notes,open-apps,wall-top.raw,join-network,notes-text,notes-text.tmp,systemd}
     rm -f "$rt"/{wall-active,wall-active.tmp,wall-reply,preview-*.png,next-*.rgba}
     if [[ -n "${LUMA_SOCKET:-}" ]]; then
         # Another compositor may already have taken over the released name.
@@ -31,6 +31,14 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
+# One theme for the compositor and for apps that still draw their own pointer.
+themes=$PWD/target/cursors
+if [[ -d "$themes/Luma" ]]; then
+    export LUMA_CURSORS="$themes/Luma/cursors" XCURSOR_THEME=Luma XCURSOR_SIZE=24
+    export XCURSOR_PATH="$themes:${XCURSOR_PATH:-$HOME/.icons:/usr/share/icons}"
+else
+    echo "Run tools/build_cursors.py for the Luma pointers. Using the plain arrow." >&2
+fi
 start_server() {
     # Mesa device selection may otherwise connect back to our unserviced socket.
     if [[ "${LUMA_VULKAN_LAB:-}" == 1 ]]; then

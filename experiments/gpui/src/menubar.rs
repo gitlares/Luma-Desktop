@@ -99,7 +99,6 @@ fn menus(d: &Desk) -> Vec<Menu> {
             Entry::Line,
             item(format!("{}…", t.settings), "", Do(Action::Settings)),
             Entry::Line,
-            item(&t.sleep, "", Do(Action::Power(about::Power::Sleep))),
             item(
                 &t.restart_computer,
                 "",
