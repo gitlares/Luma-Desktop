@@ -373,13 +373,17 @@ fn battery_icon(b: &status::Battery, ink: Rgba) -> Div {
                 .relative()
                 .w(px(24.))
                 .h(px(12.))
-                .rounded(px(3.8))
-                .overflow_hidden()
-                .bg(fade(ink, 0.35))
+                .rounded(px(3.5))
+                .border_1()
+                .border_color(fade(ink, 0.55))
                 .child(
                     div()
-                        .h_full()
-                        .w(px(24. * f32::from(b.level.max(4)) / 100.))
+                        .absolute()
+                        .left(px(1.))
+                        .top(px(1.))
+                        .h(px(8.))
+                        .rounded(px(1.5))
+                        .w(px(20. * f32::from(b.level.min(100)) / 100.))
                         .bg(fill),
                 )
                 .when(b.charging, |d| {
@@ -387,7 +391,7 @@ fn battery_icon(b: &status::Battery, ink: Rgba) -> Div {
                         BOLT,
                         7.5,
                         10.,
-                        rgb(0xffffff),
+                        rgb(0x111316),
                     )))
                 }),
         )

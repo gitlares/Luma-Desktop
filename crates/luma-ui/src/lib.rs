@@ -23,11 +23,15 @@ pub fn lights(
     const MINIMIZE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 5h8" stroke="black" stroke-width="1.6" stroke-linecap="round"/></svg>"#;
     const ZOOM:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 1h6L1 7zm8 8H3l6-6z"/></svg>"#;
     let active = w.is_window_active();
+    // Limit hover to the controls. The rest of the title bar is a drag target.
+    // A Wayland leave can arrive without a final motion. GPUI's on_hover
+    // observes both events, while group_hover alone only tracks movement.
+    let over_window = w.is_window_hovered();
     let mut controls = row()
         .group("lights")
-        .ml(px(15.))
-        .h(px(52.))
-        .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move());
+        .h(px(23.))
+        .id("window-lights")
+        .on_hover(|_, window, _| window.refresh());
     for (i, (top, bottom, rim, symbol, action)) in [
         (0xff594f, 0xff998f, 0xe74940, CLOSE, WindowAction::Close),
         (0xffb024, 0xffdc58, 0xe29512, MINIMIZE, WindowAction::Hide),
@@ -64,7 +68,9 @@ pub fn lights(
                             div()
                                 .size(px(10.))
                                 .opacity(0.)
-                                .group_hover("lights", |s| s.opacity(1.))
+                                .group_hover("lights", move |s| {
+                                    s.opacity(if over_window { 1. } else { 0. })
+                                })
                                 .child(svg().data(symbol).size_full().text_color(rgba(0x18181abf))),
                         ),
                 )
@@ -72,7 +78,11 @@ pub fn lights(
                 .on_click(move |_, w, cx| handle(action, w, cx)),
         );
     }
-    controls
+    row()
+        .ml(px(15.))
+        .h(px(52.))
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
+        .child(controls)
 }
 
 /// Application-level Command shortcuts. Physical Control stays with the client.

@@ -12,12 +12,15 @@ uniform sampler2D tex;
 uniform float alpha;
 uniform vec2 extent;
 uniform float radius;
+uniform float sidebar;
 uniform vec2 inset;
 varying vec2 v_coords;
 
 void main() {
     vec2 p = (v_coords - 0.5) * extent;
     vec2 q = abs(p) - extent * 0.5 + inset + radius;
+    // A sidebar joins the content flush. Keep the bevel on its outer edge.
+    if (sidebar > 0.5) q.x = -p.x - extent.x * 0.5 + radius;
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
     if (d > 0.5) discard;
     vec2 normal = sign(p) * max(q, 0.0) / max(length(max(q, 0.0)), 0.001);

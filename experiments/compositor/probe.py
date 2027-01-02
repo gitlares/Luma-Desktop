@@ -320,6 +320,12 @@ if sys.argv[1:] == ["--window-controls"]:
     idle = region("buttons", 555, 277, 68, 22)
     move(565, 289)
     assert region("hover", 555, 277, 68, 22) != idle
+    move(565, 270)
+    assert region("exit-up", 555, 277, 68, 22) == idle
+    move(565, 289)
+    assert region("hover-again", 555, 277, 68, 22) != idle
+    move(565, 235)
+    assert region("exit-window", 555, 277, 68, 22) == idle
     click(725, 289)
     assert page("expanded") != before
     click(725, 289)

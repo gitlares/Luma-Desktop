@@ -34,6 +34,7 @@ impl Effects {
                     UniformName::new("extent", UniformType::_2f),
                     UniformName::new("inset", UniformType::_2f),
                     UniformName::new("radius", UniformType::_1f),
+                    UniformName::new("sidebar", UniformType::_1f),
                 ],
             )?);
         }
@@ -352,6 +353,7 @@ impl Lens {
                 vec![
                     Uniform::new("extent", (area.size.w as f32, area.size.h as f32)),
                     Uniform::new("radius", radius),
+                    Uniform::new("sidebar", if radius == 17. { 1.0_f32 } else { 0.0 }),
                     Uniform::new("inset", (inset.0 as f32, inset.1 as f32)),
                 ],
             ));
