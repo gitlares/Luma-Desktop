@@ -20,7 +20,8 @@ No item here has been checked on a physical display or compared side by side wit
 | Views | Sort by name, kind, dates, size; folders on top | Built |
 | Views | List disclosure triangles | Probe |
 | Views | Path, status, sidebar, preview pane, toolbar, tab bar toggles | Built |
-| Views | Per-folder view settings, Clean Up, free icon placement, column resizing | Pending |
+| Views | Per-folder view settings, Use as Defaults | Unit |
+| Views | Clean Up, free icon placement, column resizing | Pending |
 | Search | Name matching, scopes, filters by kind, dates, size, tag; contents of small text files | Probe (name), unit |
 | Search | Smart Folders: create and save; reopen and remove are built | Probe (save) |
 | Search | Editing a Smart Folder's name in place, any-of and nested rules, more attributes | Pending |
@@ -29,19 +30,24 @@ No item here has been checked on a physical display or compared side by side wit
 | Files | Batch rename: replace text, add text, format | Probe (replace), unit |
 | Files | Alias, new folder with selection | Probe |
 | Files | Compress, color tags | Probe |
-| Files | Replace or keep both on conflicts | Unit |
-| Files | Copy progress, cancel, merge folders, apply to all, stop | Pending |
-| Files | Open With | Built |
-| Files | Always Open With, Print, Slideshow, Summary Info, inspector | Pending |
+| Files | Conflicts: keep both, replace, skip, merge folders, apply to all | Probe (keep both), unit (merge, skip) |
+| Files | Copy progress and stop (also ⌘.) | Built; stopping is unit tested |
+| Files | Open With, and always open a type with an app | Built |
+| Files | Print, Slideshow, inspector | Pending |
 | Trash | Move, put back, empty, delete immediately, 30-day removal | Probe (move, undo), unit |
 | Info | Kind, size, where, dates, permissions | Probe |
-| Info | Editing permissions, lock, custom icon, comments | Pending |
+| Info | Editing permissions; summary of several items | Built |
+| Info | Comments | Probe |
+| Info | Lock, custom icon | Pending |
 | Quick Look | Images and text | Probe (text) |
-| Quick Look | PDF, audio, video, office files | Pending, needs new decoders |
+| Quick Look | PDF (first ten pages) and a still of videos, with system tools | Probe |
+| Quick Look | Audio and video playback, office files | Pending |
 | Sidebar | Favorites, add and remove, locations, tags, saved searches | Built |
 | Sidebar | Reordering, choosing which sections show | Pending |
 | Go | Back, forward, enclosing, standard folders, Go to Folder, Computer | Probe (some) |
-| Go | Recent folders, Connect to Server, network browsing | Pending |
+| Go | Recent folders, listed in Go to Folder | Built |
+| Go | Connect to Server without a password (smb, sftp with keys) | Built, no server tried |
+| Go | Server passwords, network browsing | Pending |
 | Volumes | List and eject mounted volumes | Built |
 | Windows | Tabs, new window, move tab to a window | Probe (tabs) |
 | Windows | Merge windows, show all tabs, cycle windows inside Finder | Pending |
@@ -65,7 +71,8 @@ Proposal, not approved: keep walking folders for now. Measure `localsearch` on M
 ## Known risks
 
 - Tags use the `user.xdg.tags` attribute through `gio`. Copies to another volume drop them.
-- Moving large files shows "Working…" and blocks further file operations until it ends.
+- One file operation runs at a time.
+- Quick Look uses `pdftoppm` and `totem-video-thumbnailer` when installed. The package does not declare them; without them the preview shows file details.
 - The window does not watch the folder. It refreshes on activation and after its own changes.
 - Image previews decode the whole file. Memory in photo folders is not measured.
 

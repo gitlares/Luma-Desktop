@@ -493,3 +493,9 @@ Adopted the [native application policy](application-architecture.md). Trazo now 
 ## 2027-01-02 · Files integration
 
 Merged 0295238 locally with application ownership at f5da0d4. Ported activation to finder/mod.rs and kept the new tab closure behavior, start-location preferences and file actions. Two role runs passed. Two folders in one launch shared a process. Closing an extra tab preserved both windows before progressive close. The [Files preview](screenshots/f5da0d4-files/README.md) passed 27 checks with a temporary home, including undo, Trash, batch rename, aliases, archives, tags and a saved Smart Folder. The probe reported a GDK disconnect when the private display shut down. This was a virtual session. The installed desktop and physical input remain unverified.
+
+## January 2, 2027 · Files: conflicts, Get Info and previews
+
+Copies and moves report progress and can be stopped. Taken names offer Skip, Merge, Replace and Keep Both. Folders can keep their own view. Get Info edits permissions and comments and summarizes several items. Quick Look shows PDF pages and video stills through the system's `pdftoppm` and `totem-video-thumbnailer`. Connect to Server mounts addresses that need no password through `gio`. No new Cargo dependency.
+
+On Magnolia, 65 GPUI tests and the 29 checks of `probe-finder.sh` passed in a virtual session. Connect to Server was not tried against a server. No new resource measurements.

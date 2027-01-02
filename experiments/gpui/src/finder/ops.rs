@@ -9,6 +9,7 @@ use std::{
         fs::MetadataExt,
     },
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
 };
 
 /// A step that can be applied now. Applying it yields the step that reverts it.
@@ -30,6 +31,17 @@ pub struct Trashed {
 pub enum Conflict {
     KeepBoth,
     Replace,
+    Skip,
+    /// Only for two folders. Same-named files inside are replaced.
+    Merge,
+}
+
+/// Shared with the window while a copy or move runs.
+#[derive(Default, Debug)]
+pub struct Progress {
+    pub total: AtomicU64,
+    pub done: AtomicU64,
+    pub stop: AtomicBool,
 }
 
 #[derive(Default, Debug)]
@@ -86,7 +98,10 @@ pub fn free_name(dir: &Path, name: &OsStr, folder: bool, tag: &str) -> PathBuf {
 }
 
 /// Copy a file, link or tree to a path that does not exist yet.
-fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
+fn copy_new(from: &Path, to: &Path, progress: &Progress) -> io::Result<()> {
+    if progress.stop.load(Relaxed) {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     let meta = from.symlink_metadata()?;
     if meta.is_symlink() {
         std::os::unix::fs::symlink(fs::read_link(from)?, to)
@@ -94,14 +109,24 @@ fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
         fs::create_dir(to)?;
         for entry in fs::read_dir(from)? {
             let entry = entry?;
-            copy_new(&entry.path(), &to.join(entry.file_name()))?;
+            copy_new(&entry.path(), &to.join(entry.file_name()), progress)?;
         }
         // Set last, so a read-only folder can still receive its contents.
         fs::set_permissions(to, meta.permissions())
     } else if meta.is_file() {
         let mut source = fs::File::open(from)?;
         let mut target = fs::File::create_new(to)?;
-        io::copy(&mut source, &mut target)?;
+        // A bounded `io::copy` keeps the kernel's fast path and stays cancellable.
+        loop {
+            let copied = io::copy(&mut io::Read::take(&mut source, 8 << 20), &mut target)?;
+            progress.done.fetch_add(copied, Relaxed);
+            if copied == 0 {
+                break;
+            }
+            if progress.stop.load(Relaxed) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+        }
         target.set_permissions(meta.permissions())?;
         if let Ok(time) = meta.modified() {
             target.set_modified(time)?;
@@ -120,11 +145,11 @@ fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
-fn copy_or_clean(from: &Path, to: &Path) -> io::Result<()> {
+fn copy_or_clean(from: &Path, to: &Path, progress: &Progress) -> io::Result<()> {
     if exists(to) {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
-    copy_new(from, to).inspect_err(|_| {
+    copy_new(from, to, progress).inspect_err(|_| {
         // Only the partial copy made here is removed.
         let _ = remove(to);
     })
@@ -132,12 +157,16 @@ fn copy_or_clean(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Rename, or copy and then delete when the target is on another volume.
 fn relocate(from: &Path, to: &Path) -> io::Result<()> {
+    relocate_reporting(from, to, &Progress::default())
+}
+
+fn relocate_reporting(from: &Path, to: &Path, progress: &Progress) -> io::Result<()> {
     if exists(to) {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
     match fs::rename(from, to) {
         Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {
-            copy_or_clean(from, to)?;
+            copy_or_clean(from, to, progress)?;
             remove(from)
         }
         other => other,
@@ -161,19 +190,141 @@ pub fn conflicts(sources: &[PathBuf], dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Copy or move items into a folder.
+/// Bytes in the files of a tree, not following links.
+fn bytes(path: &Path) -> u64 {
+    match path.symlink_metadata() {
+        Ok(m) if m.is_dir() => fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| bytes(&e.path()))
+            .sum(),
+        Ok(m) if m.is_file() => m.len(),
+        _ => 0,
+    }
+}
+
+fn real_folder(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_dir())
+}
+
+struct Job<'a> {
+    moving: bool,
+    trash: &'a Trash,
+    progress: &'a Progress,
+    out: Outcome,
+    moved: Vec<(PathBuf, PathBuf)>,
+    copied: Vec<PathBuf>,
+}
+
+impl Job<'_> {
+    fn stopped(&self) -> bool {
+        self.progress.stop.load(Relaxed)
+    }
+
+    fn bring(&mut self, source: &Path, target: PathBuf) {
+        let result = if self.moving {
+            relocate_reporting(source, &target, self.progress)
+        } else {
+            copy_or_clean(source, &target, self.progress)
+        };
+        match result {
+            Ok(()) => {
+                if self.moving {
+                    self.moved.push((target.clone(), source.to_owned()));
+                } else {
+                    self.copied.push(target.clone());
+                }
+                self.out.created.push(target);
+            }
+            // Cancelling is the person's choice, not a failure to report.
+            Err(_) if self.stopped() => {}
+            Err(e) => self.out.fail(source, e),
+        }
+    }
+
+    /// Move an item that is in the way to the Trash, so undo can bring it back.
+    fn set_aside(&mut self, target: &Path) -> bool {
+        match self.trash.put(target) {
+            Ok(old) => {
+                self.out.undo.push(Change::Restore(vec![old]));
+                true
+            }
+            Err(e) => {
+                self.out.fail(target, e);
+                false
+            }
+        }
+    }
+
+    fn record(&mut self) {
+        if !self.moved.is_empty() {
+            let moved = std::mem::take(&mut self.moved);
+            self.out.undo.push(Change::Move(moved));
+        }
+        if !self.copied.is_empty() {
+            let copied = std::mem::take(&mut self.copied);
+            self.out.undo.push(Change::Trash(copied));
+        }
+    }
+
+    fn merge(&mut self, source: &Path, target: &Path) {
+        let entries = match fs::read_dir(source) {
+            Ok(entries) => entries.flatten().collect::<Vec<_>>(),
+            Err(e) => return self.out.fail(source, e),
+        };
+        for entry in entries {
+            if self.stopped() {
+                return;
+            }
+            let (child, into) = (entry.path(), target.join(entry.file_name()));
+            if !exists(&into) {
+                self.bring(&child, into);
+            } else if real_folder(&child) && real_folder(&into) {
+                self.merge(&child, &into);
+            } else if self.set_aside(&into) {
+                self.bring(&child, into);
+            }
+        }
+        // A moved folder that gave everything away goes to the Trash. Recorded
+        // last, so undo brings the folder back before its contents.
+        if self.moving && fs::read_dir(source).is_ok_and(|mut d| d.next().is_none()) {
+            self.record();
+            self.set_aside(source);
+        }
+    }
+}
+
+/// Copy or move items into a folder. `choose` answers for each taken name.
 pub fn transfer(
     sources: &[PathBuf],
     dir: &Path,
     moving: bool,
-    conflict: Conflict,
+    choose: impl Fn(&Path) -> Conflict,
     copy_tag: &str,
     trash: &Trash,
+    progress: &Progress,
 ) -> Outcome {
-    let mut out = Outcome::default();
-    let mut moved = Vec::new();
-    let mut copied = Vec::new();
+    let mut job = Job {
+        moving,
+        trash,
+        progress,
+        out: Outcome::default(),
+        moved: Vec::new(),
+        copied: Vec::new(),
+    };
+    // A move within a volume is a rename and copies no bytes.
+    let device = |p: &Path| p.symlink_metadata().map(|m| m.dev()).ok();
+    let total = sources
+        .iter()
+        .filter(|s| !moving || device(s) != device(dir))
+        .map(|s| bytes(s))
+        .sum();
+    progress.total.store(total, Relaxed);
     for source in sources {
+        if job.stopped() {
+            break;
+        }
         let Some(name) = source.file_name() else {
             continue;
         };
@@ -181,55 +332,40 @@ pub fn transfer(
         if moving && same {
             continue;
         }
-        let folder = source.symlink_metadata().is_ok_and(|m| m.is_dir());
+        let folder = real_folder(source);
         if folder && inside(dir, source) {
-            out.fail(source, io::ErrorKind::InvalidInput.into());
+            job.out.fail(source, io::ErrorKind::InvalidInput.into());
             continue;
         }
         let mut target = dir.join(name);
         if same {
             target = free_name(dir, name, folder, copy_tag);
         } else if exists(&target) {
-            match conflict {
+            match choose(source) {
+                Conflict::Skip => continue,
                 Conflict::KeepBoth => target = free_name(dir, name, folder, ""),
-                // Never trash something that holds the item being moved.
-                Conflict::Replace if inside(source, &target) => {
-                    out.fail(source, io::ErrorKind::InvalidInput.into());
+                // Never trash or merge something that holds the item being moved.
+                Conflict::Replace | Conflict::Merge if inside(source, &target) => {
+                    job.out.fail(source, io::ErrorKind::InvalidInput.into());
                     continue;
                 }
-                Conflict::Replace => match trash.put(&target) {
-                    Ok(old) => out.undo.push(Change::Restore(vec![old])),
-                    Err(e) => {
-                        out.fail(&target, e);
+                Conflict::Merge if folder && real_folder(&target) => {
+                    job.merge(source, &target);
+                    continue;
+                }
+                // Merging needs two folders. Keep both otherwise.
+                Conflict::Merge => target = free_name(dir, name, folder, ""),
+                Conflict::Replace => {
+                    if !job.set_aside(&target) {
                         continue;
                     }
-                },
+                }
             }
         }
-        let result = if moving {
-            relocate(source, &target)
-        } else {
-            copy_or_clean(source, &target)
-        };
-        match result {
-            Ok(()) if moving => {
-                moved.push((target.clone(), source.clone()));
-                out.created.push(target);
-            }
-            Ok(()) => {
-                copied.push(target.clone());
-                out.created.push(target);
-            }
-            Err(e) => out.fail(source, e),
-        }
+        job.bring(source, target);
     }
-    if !moved.is_empty() {
-        out.undo.push(Change::Move(moved));
-    }
-    if !copied.is_empty() {
-        out.undo.push(Change::Trash(copied));
-    }
-    out
+    job.record();
+    job.out
 }
 
 pub fn duplicate(sources: &[PathBuf], copy_tag: &str, trash: &Trash) -> Outcome {
@@ -240,9 +376,10 @@ pub fn duplicate(sources: &[PathBuf], copy_tag: &str, trash: &Trash) -> Outcome 
             std::slice::from_ref(source),
             dir,
             false,
-            Conflict::KeepBoth,
+            |_| Conflict::KeepBoth,
             copy_tag,
             trash,
+            &Progress::default(),
         );
         out.created.extend(one.created);
         out.errors.extend(one.errors);
@@ -602,9 +739,10 @@ mod tests {
             &source,
             &dir.join("b"),
             true,
-            Conflict::Replace,
+            |_| Conflict::Replace,
             "copy",
             &trash,
+            &Progress::default(),
         );
         assert!(done.errors.is_empty(), "{:?}", done.errors);
         assert_eq!(read(dir.join("b/f")), "new");
@@ -624,9 +762,10 @@ mod tests {
             &[dir.join("a/x")],
             &dir.join("a/x/y"),
             false,
-            Conflict::KeepBoth,
+            |_| Conflict::KeepBoth,
             "copy",
             &trash,
+            &Progress::default(),
         );
         assert_eq!(out.errors.len(), 1);
         assert!(out.created.is_empty());
@@ -662,15 +801,81 @@ mod tests {
             &[dir.join("a/link")],
             &dir.join("b"),
             false,
-            Conflict::KeepBoth,
+            |_| Conflict::KeepBoth,
             "copy",
             &trash,
+            &Progress::default(),
         );
         assert!(out.errors.is_empty(), "{:?}", out.errors);
         assert_eq!(
             fs::read_link(dir.join("b/link")).unwrap(),
             Path::new("/nowhere")
         );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn merging_replaces_inside_and_undoes() {
+        let (dir, trash) = lab("merge");
+        for (path, text) in [
+            ("a/d/new", "1"),
+            ("a/d/same", "2"),
+            ("b/d/same", "3"),
+            ("b/d/kept", "4"),
+        ] {
+            let path = dir.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let done = transfer(
+            &[dir.join("a/d")],
+            &dir.join("b"),
+            true,
+            |_| Conflict::Merge,
+            "copy",
+            &trash,
+            &Progress::default(),
+        );
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert_eq!(read(dir.join("b/d/same")), "2");
+        assert_eq!(read(dir.join("b/d/new")), "1");
+        assert_eq!(read(dir.join("b/d/kept")), "4");
+        assert!(!exists(&dir.join("a/d")));
+        for change in done.undo.into_iter().rev() {
+            let out = apply(change, &trash);
+            assert!(out.errors.is_empty(), "{:?}", out.errors);
+        }
+        assert_eq!(read(dir.join("a/d/same")), "2");
+        assert_eq!(read(dir.join("a/d/new")), "1");
+        assert_eq!(read(dir.join("b/d/same")), "3");
+        assert!(!exists(&dir.join("b/d/new")));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn skipping_and_stopping_leave_files_alone() {
+        let (dir, trash) = lab("stop");
+        fs::write(dir.join("a/f"), "new").unwrap();
+        fs::write(dir.join("b/f"), "old").unwrap();
+        let progress = Progress::default();
+        let run = |progress: &Progress| {
+            transfer(
+                &[dir.join("a/f")],
+                &dir.join("b"),
+                false,
+                |_| Conflict::Skip,
+                "copy",
+                &trash,
+                progress,
+            )
+        };
+        assert!(run(&progress).created.is_empty());
+        progress.stop.store(true, Relaxed);
+        fs::remove_file(dir.join("b/f")).unwrap();
+        let out = run(&progress);
+        assert!(out.created.is_empty() && out.errors.is_empty());
+        assert!(!exists(&dir.join("b/f")));
+        assert_eq!(progress.total.load(Relaxed), 3);
         fs::remove_dir_all(dir).unwrap();
     }
 }
