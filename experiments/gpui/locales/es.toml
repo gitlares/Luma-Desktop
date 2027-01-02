@@ -116,7 +116,6 @@ categories = ["Todas", "Desarrollo", "Social", "Productividad", "Utilidades", "M
 clock_format = "%H:%M"
 about_mac = "Acerca de esta Mac"
 about_computer = "Acerca de este equipo"
-sleep = "Reposo"
 restart_computer = "Reiniciar…"
 shut_down = "Apagar equipo…"
 log_out = "Cerrar sesión…"

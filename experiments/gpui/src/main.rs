@@ -537,7 +537,6 @@ impl Desk {
             Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_terminal(cx),
             Action::About => self.open_about(cx),
-            Action::Power(about::Power::Sleep) => Self::sleep(cx),
             Action::Power(power) => Self::launch_native_with(&["--confirm", power.name()], cx),
             Action::New => {
                 self.notes.insert(

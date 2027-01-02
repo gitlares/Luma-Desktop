@@ -2,9 +2,9 @@
 use super::*;
 use std::process::Stdio;
 
+/// Sleep is left out until suspend and resume pass on real hardware.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Power {
-    Sleep,
     Restart,
     ShutDown,
     LogOut,
@@ -12,21 +12,19 @@ pub enum Power {
 impl Power {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Sleep => "sleep",
             Self::Restart => "restart",
             Self::ShutDown => "shut-down",
             Self::LogOut => "log-out",
         }
     }
     pub fn parse(name: &str) -> Option<Self> {
-        [Self::Sleep, Self::Restart, Self::ShutDown, Self::LogOut]
+        [Self::Restart, Self::ShutDown, Self::LogOut]
             .into_iter()
             .find(|p| p.name() == name)
     }
     /// logind and elogind share this interface, so no particular init is assumed.
     fn method(self) -> Option<&'static str> {
         match self {
-            Self::Sleep => Some("Suspend"),
             Self::Restart => Some("Reboot"),
             Self::ShutDown => Some("PowerOff"),
             Self::LogOut => None,
@@ -70,22 +68,6 @@ impl Desk {
                 })
                 .await;
             let _ = desk.update(cx, |d, _| d.about = false);
-        })
-        .detach();
-    }
-    pub fn sleep(cx: &mut Context<Self>) {
-        cx.spawn(async move |desk, cx| {
-            let ok = cx
-                .background_executor()
-                .spawn(async { Power::Sleep.run() })
-                .await;
-            let _ = desk.update(cx, |d, cx| {
-                if !ok {
-                    let open = d.menu == Some(notifications::MENU);
-                    d.center.post(&ui().system, &ui().power_failed, open);
-                }
-                cx.notify();
-            });
         })
         .detach();
     }
@@ -496,12 +478,12 @@ impl Render for Alert {
 
 #[::core::prelude::v1::test]
 fn power_names_round_trip() {
-    for p in [Power::Sleep, Power::Restart, Power::ShutDown, Power::LogOut] {
+    for p in [Power::Restart, Power::ShutDown, Power::LogOut] {
         assert_eq!(Power::parse(p.name()), Some(p));
     }
-    assert_eq!(Power::parse("reboot"), None);
+    assert_eq!(Power::parse("sleep"), None);
     // Virtual sessions and tests never reach the login manager.
     if std::env::var_os("LUMA_DIRECT").is_none() {
-        assert!(!Power::Restart.run() && !Power::ShutDown.run() && !Power::Sleep.run());
+        assert!(!Power::Restart.run() && !Power::ShutDown.run());
     }
 }
