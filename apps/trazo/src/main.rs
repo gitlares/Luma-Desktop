@@ -1,4 +1,5 @@
 //! Trazo: a standalone Luma document window.
+mod app;
 mod files;
 mod find;
 mod recovery;
@@ -9,7 +10,7 @@ use gpdoc_plugin_paragraph::paragraph;
 use gpui::{prelude::*, *};
 use luma_ui::{WindowAction, lights, row};
 use recovery::Draft;
-use std::{path::PathBuf, process::Command};
+use std::path::PathBuf;
 
 #[derive(Clone, Copy)]
 struct Labels {
@@ -122,6 +123,9 @@ fn config() -> EditorConfig {
 }
 #[derive(Clone, Copy, PartialEq)]
 enum TaskKind {
+    Quit,
+    Recover,
+    Later,
     New,
     Open,
     Save,
@@ -147,6 +151,13 @@ struct TrazoWindow {
     saved: gpdoc::Node,
     observed: gpdoc::Node,
     draft: Option<Draft>,
+    awaiting: Option<String>,
+    saving: bool,
+    writing: bool,
+    after_write: Option<TaskKind>,
+    approved: Option<gpdoc::Node>,
+    handle: AnyWindowHandle,
+    _keys: Subscription,
     recovered: bool,
     pending: bool,
     draft_error: bool,
@@ -159,30 +170,92 @@ impl TrazoWindow {
     fn dirty(&self, cx: &App) -> bool {
         self.recovered || self.editor.read(cx).editor().document().root() != &self.saved
     }
-    fn clear_draft(&mut self) -> Result<(), Problem> {
-        if let Some(draft) = &self.draft {
-            draft.remove()?;
+    // Serialize snapshot updates and removals for this document only.
+    fn checkpoint(&mut self, then: Option<TaskKind>, cx: &mut Context<Self>) {
+        if then == Some(Discard) {
+            self.saving = true;
         }
-        self.draft = None;
-        self.draft_error = false;
-        Ok(())
+        if self.writing {
+            if then.is_some() {
+                self.after_write = then;
+            }
+            return;
+        }
+        let data = if then.is_none() && self.dirty(cx) {
+            match self.editor.read(cx).editor().document().to_json() {
+                Ok(data) => Some(data),
+                Err(_) => {
+                    self.draft_error = true;
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let mut draft = self.draft.take();
+        if data.is_none() && draft.is_none() {
+            self.complete(then, cx);
+            return;
+        }
+        self.writing = true;
+        let job = cx.background_executor().spawn(async move {
+            let result = (|| -> std::io::Result<()> {
+                if let Some(data) = data {
+                    if draft.is_none() {
+                        draft = Some(Draft::create(
+                            &recovery::directory().ok_or(std::io::ErrorKind::NotFound)?,
+                        )?);
+                    }
+                    if let Some(d) = draft.as_mut() {
+                        d.snapshot(&data)?;
+                    }
+                } else if let Some(d) = &draft {
+                    d.remove()?;
+                    draft = None;
+                }
+                Ok(())
+            })();
+            (draft, result)
+        });
+        cx.spawn(async move |this, cx| {
+            let (draft, result) = job.await;
+            let _ = this.update(cx, |s, cx| {
+                s.draft = draft;
+                s.writing = false;
+                s.draft_error = result.is_err();
+                if let Some(next) = s.after_write.take() {
+                    s.checkpoint(Some(next), cx)
+                } else if result.is_ok() {
+                    s.complete(then, cx)
+                } else if then.is_some() {
+                    s.saving = false;
+                    app::cancel(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach()
     }
-    fn checkpoint(&mut self, cx: &App) -> Result<(), Problem> {
-        if !self.dirty(cx) {
-            return self.clear_draft();
+    fn complete(&mut self, then: Option<TaskKind>, cx: &mut Context<Self>) {
+        match then {
+            Some(Discard) => {
+                let h = self.handle;
+                cx.defer(move |cx| {
+                    let _ = h.update(cx, |_, w, _| w.remove_window());
+                });
+            }
+            Some(Save)
+                if (self.closing || cx.global::<app::Session>().quitting) && !self.dirty(cx) =>
+            {
+                if cx.global::<app::Session>().quitting {
+                    cx.defer(app::review)
+                } else {
+                    self.checkpoint(Some(Discard), cx)
+                }
+            }
+            _ => {}
         }
-        let data = self
-            .editor
-            .read(cx)
-            .editor()
-            .document()
-            .to_json()
-            .map_err(|_| Problem::Io)?;
-        if self.draft.is_none() {
-            self.draft = Some(Draft::create(&recovery::directory().ok_or(Problem::Io)?)?);
-        }
-        self.draft.as_mut().unwrap().snapshot(&data)?;
-        Ok(())
     }
     fn edited(&mut self, cx: &mut Context<Self>) {
         cx.notify();
@@ -203,7 +276,7 @@ impl TrazoWindow {
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.pending = false;
-                s.draft_error = s.checkpoint(cx).is_err();
+                s.checkpoint(None, cx);
                 cx.notify();
             });
         })
@@ -216,7 +289,7 @@ impl TrazoWindow {
             .as_ref()
             .and_then(|p| p.file_name())
             .and_then(|n| n.to_str())
-            .unwrap_or(if self.recovered {
+            .unwrap_or(if self.recovered || self.awaiting.is_some() {
                 self.labels.recovered
             } else {
                 self.labels.untitled
@@ -286,28 +359,49 @@ impl TrazoWindow {
             return Err(Problem::Unsupported);
         }
         let doc = view.editor().document();
-        self.file.save(path, doc)?;
-        self.saved = doc.root().clone();
-        self.recovered = false;
-        self.clear_draft()?;
-        self.field = None;
-        if self.closing {
-            w.remove_window()
-        } else {
-            self.focus(w, cx)
-        }
-        Ok(())
-    }
-    fn spawn(&self, path: Option<PathBuf>) -> Result<(), Problem> {
-        let mut child = Command::new(std::env::current_exe()?)
-            .arg(path.unwrap_or_else(|| PathBuf::from("--new")))
-            .spawn()?;
-        std::thread::spawn(move || {
-            let _ = child.wait();
+        let mut file = self.file.clone();
+        let doc = doc.clone();
+        let saved = doc.root().clone();
+        let handle = w.window_handle().downcast::<Self>().ok_or(Problem::Io)?;
+        self.saving = true;
+        let job = cx.background_executor().spawn(async move {
+            let path = std::path::absolute(path)?;
+            file.save(path, &doc)?;
+            Ok::<_, Problem>(file)
         });
+        cx.spawn(async move |_, cx| {
+            let result = job.await;
+            let _ = handle.update(cx, move |s, w, cx| {
+                s.saving = false;
+                match result {
+                    Ok(file) => {
+                        s.file = file;
+                        s.saved = saved;
+                        s.recovered = false;
+                        s.field = None;
+                        s.focus(w, cx);
+                        if !s.dirty(cx) {
+                            s.checkpoint(Some(Save), cx)
+                        } else {
+                            s.checkpoint(None, cx);
+                        }
+                    }
+                    Err(e) => s.error = Some(e),
+                }
+                cx.notify()
+            });
+        })
+        .detach();
         Ok(())
     }
     fn act(&mut self, action: TaskKind, w: &mut Window, cx: &mut Context<Self>) {
+        if self.saving
+            || self.after_write == Some(Discard)
+            || (self.awaiting.is_some()
+                && !matches!(action, Recover | Later | Discard | Cancel | Close | Quit))
+        {
+            return;
+        }
         self.error = None;
         if let Err(e) = self.perform(action, w, cx) {
             self.error = Some(e)
@@ -333,7 +427,20 @@ impl TrazoWindow {
                     panel.run(action, &self.editor, w, cx)?;
                 }
             }
-            New => self.spawn(None)?,
+            New => cx.defer(|cx| app::open(None, cx)),
+            Quit => cx.defer(app::review),
+            Recover => {
+                if let Some(data) = self.awaiting.take() {
+                    self.editor = config()
+                        .open(DocumentSource::Json(&data), cx)
+                        .map_err(|_| Problem::Unsupported)?;
+                    self.observed = self.editor.read(cx).editor().document().root().clone();
+                    cx.observe(&self.editor, |s, _, cx| s.edited(cx)).detach();
+                    self.recovered = true;
+                    self.focus(w, cx);
+                }
+            }
+            Later => w.remove_window(),
             Open | SaveAs => self.prompt(action, w, cx),
             Submit => {
                 let Some((mode, field)) = &self.field else {
@@ -349,8 +456,7 @@ impl TrazoWindow {
                 }
                 let path = PathBuf::from(name);
                 if *mode == Open {
-                    File::open(path.clone())?;
-                    self.spawn(Some(path))?;
+                    cx.defer(move |cx| app::open(Some(path), cx));
                     self.field = None;
                     self.focus(w, cx);
                 } else {
@@ -365,22 +471,34 @@ impl TrazoWindow {
                 }
             }
             Close => {
-                if self.dirty(cx) {
+                if self.awaiting.is_some() {
+                    w.remove_window()
+                } else if self.dirty(cx) {
                     self.field = None;
                     self.closing = true;
                 } else {
-                    self.clear_draft()?;
-                    w.remove_window()
+                    self.checkpoint(Some(Discard), cx)
                 }
             }
             Cancel => {
+                if self.awaiting.is_some() {
+                    w.remove_window();
+                    return Ok(());
+                }
+                if self.closing {
+                    app::cancel(cx);
+                }
                 self.field = None;
                 self.closing = false;
                 self.focus(w, cx)
             }
             Discard => {
-                self.clear_draft()?;
-                w.remove_window()
+                if cx.global::<app::Session>().quitting {
+                    self.approved = Some(self.editor.read(cx).editor().document().root().clone());
+                    cx.defer(app::review)
+                } else {
+                    self.checkpoint(Some(Discard), cx)
+                }
             }
             Bold | Italic | Underline => {
                 let command = match action {
@@ -409,7 +527,8 @@ impl TrazoWindow {
         };
         let action = if (m.platform || m.control) && !m.alt {
             match key {
-                "w" | "q" => Close,
+                "w" => Close,
+                "q" => Quit,
                 "s" if self.field.is_some() => Submit,
                 "s" if m.shift => SaveAs,
                 "s" => Save,
@@ -541,6 +660,17 @@ impl Render for TrazoWindow {
                     true,
                     cx,
                 ));
+        } else if self.awaiting.is_some() {
+            let es = l.cancel == "Cancelar";
+            bar = bar
+                .child(div().flex_1().child(if es {
+                    "¿Recuperar borrador?"
+                } else {
+                    "Recover draft?"
+                }))
+                .child(self.button(if es { "Después" } else { "Later" }, Later, false, cx))
+                .child(self.button(l.discard, Discard, false, cx))
+                .child(self.button(if es { "Recuperar" } else { "Recover" }, Recover, true, cx));
         } else if self.closing {
             bar = bar
                 .child(div().flex_1().text_size(px(13.)).child(l.warning))
@@ -571,6 +701,15 @@ impl Render for TrazoWindow {
                     .unwrap_or(false);
                 bar = bar.child(self.button(label, action, active, cx))
             }
+        }
+        if self.awaiting.is_some() {
+            return div()
+                .size_full()
+                .bg(white())
+                .rounded(px(13.))
+                .overflow_hidden()
+                .child(top)
+                .child(bar);
         }
         div()
             .size_full()
@@ -618,152 +757,151 @@ impl Render for TrazoWindow {
             )
     }
 }
-fn main() {
+fn main() -> std::io::Result<()> {
     let lang = ["LUMA_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .find_map(|k| std::env::var(k).ok().filter(|s| !s.is_empty()))
         .unwrap_or_default();
     let l = labels(&lang);
-    let path = std::env::args_os().nth(1).map(PathBuf::from);
-    let attempt_recovery = path.is_none();
-    let path = path.filter(|p| p != std::path::Path::new("--new"));
-    let (file, source, error) = match path.map(File::open).transpose() {
-        Ok(Some((file, json))) => (file, Some(json), None),
-        Ok(None) => (File::default(), None, None),
-        Err(e) => (File::default(), None, Some(e)),
-    };
-    gpui_platform::application().run(move |cx| {
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
-        cx.open_window(
-            WindowOptions {
-                app_id: Some("org.luma.Trazo".into()),
-                titlebar: None,
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(740.), px(510.)),
-                    cx,
-                ))),
-                window_min_size: Some(size(px(500.), px(265.))),
-                window_background: WindowBackgroundAppearance::Transparent,
-                ..Default::default()
-            },
-            move |w, cx| {
-                let cfg = config();
-                let (draft, source) = if attempt_recovery
-                    && let Some((draft, data)) =
-                        recovery::directory().and_then(|dir| Draft::latest(&dir, &cfg))
-                {
-                    (Some(draft), Some(data))
-                } else {
-                    (None, source)
-                };
-                let opened = cfg.open(
-                    source
-                        .as_deref()
-                        .map(DocumentSource::Json)
-                        .unwrap_or(DocumentSource::Empty),
-                    cx,
-                );
-                let (editor, file, error) = match opened {
-                    Ok(editor) => (editor, file, error),
-                    Err(_) => (
-                        cfg.open(DocumentSource::Empty, cx)
-                            .expect("empty paragraph"),
-                        File::default(),
-                        Some(Problem::Unsupported),
-                    ),
-                };
-                let saved = editor.read(cx).editor().document().root().clone();
-                cx.new(|cx| {
-                    // GPDoc binds Enter and Escape before ordinary key listeners.
-                    // Only override these bindings while a document prompt is active.
-                    let prompt = cx.weak_entity();
-                    cx.intercept_keystrokes(move |event, w, cx| {
-                        let key = event.keystroke.key.as_str();
-                        if !matches!(key, "escape" | "enter" | "tab") {
-                            return;
-                        }
-                        let _ = prompt.update(cx, |s: &mut TrazoWindow, cx| {
-                            if key == "tab"
-                                && let Some(panel) = &s.search
-                                && panel.focused(w, cx)
-                            {
-                                cx.stop_propagation();
-                                w.prevent_default();
-                                panel.tab(w, cx);
-                                cx.notify();
-                                return;
-                            }
-                            let action = match key {
-                                "enter" if s.search.is_some() => {
-                                    let Some(action) = s
-                                        .search
-                                        .as_ref()
-                                        .and_then(|p| p.enter(&event.keystroke, w, cx))
-                                    else {
-                                        return;
-                                    };
-                                    action
-                                }
-                                "escape" if s.search.is_some() => Cancel,
-                                "escape" if s.field.is_some() || s.closing || s.error.is_some() => {
-                                    Cancel
-                                }
-                                "enter"
-                                    if s.field.as_ref().is_some_and(|(_, e)| {
-                                        e.read(cx).focus_handle(cx).is_focused(w)
-                                            && !e.read(cx).is_composing()
-                                    }) =>
-                                {
-                                    Submit
-                                }
-                                _ => return,
-                            };
+    app::run(l)
+}
+fn window(
+    file: File,
+    source: Option<String>,
+    error: Option<Problem>,
+    draft: Option<Draft>,
+    cx: &mut App,
+) {
+    let l = cx.global::<app::Session>().labels;
+    cx.open_window(
+        WindowOptions {
+            app_id: Some("org.luma.Trazo".into()),
+            titlebar: None,
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(740.), px(510.)),
+                cx,
+            ))),
+            window_min_size: Some(size(px(500.), px(265.))),
+            window_background: WindowBackgroundAppearance::Transparent,
+            ..Default::default()
+        },
+        move |w, cx| {
+            let cfg = config();
+            let (awaiting, source) = if draft.is_some() {
+                (source, None)
+            } else {
+                (None, source)
+            };
+            let opened = cfg.open(
+                source
+                    .as_deref()
+                    .map(DocumentSource::Json)
+                    .unwrap_or(DocumentSource::Empty),
+                cx,
+            );
+            let (editor, file, error) = match opened {
+                Ok(editor) => (editor, file, error),
+                Err(_) => (
+                    cfg.open(DocumentSource::Empty, cx)
+                        .expect("empty paragraph"),
+                    File::default(),
+                    Some(Problem::Unsupported),
+                ),
+            };
+            let saved = editor.read(cx).editor().document().root().clone();
+            cx.new(|cx| {
+                // GPDoc binds Enter and Escape before ordinary key listeners.
+                // Only override these bindings while a document prompt is active.
+                let prompt = cx.weak_entity();
+                let id = w.window_handle().window_id();
+                let keys = cx.intercept_keystrokes(move |event, w, cx| {
+                    if w.window_handle().window_id() != id {
+                        return;
+                    }
+                    let key = event.keystroke.key.as_str();
+                    if !matches!(key, "escape" | "enter" | "tab") {
+                        return;
+                    }
+                    let _ = prompt.update(cx, |s: &mut TrazoWindow, cx| {
+                        if key == "tab"
+                            && let Some(panel) = &s.search
+                            && panel.focused(w, cx)
+                        {
                             cx.stop_propagation();
                             w.prevent_default();
-                            s.act(action, w, cx);
-                        });
-                    })
-                    .detach();
-                    let weak = cx.weak_entity();
-                    w.on_window_should_close(cx, move |_, cx| {
-                        weak.update(cx, |s: &mut TrazoWindow, cx| {
-                            if !s.dirty(cx) {
-                                return s.clear_draft().is_ok();
-                            }
-                            s.field = None;
-                            s.search = None;
-                            s.closing = true;
+                            panel.tab(w, cx);
                             cx.notify();
-                            false
-                        })
-                        .unwrap_or(true)
+                            return;
+                        }
+                        let action = match key {
+                            "enter" if s.awaiting.is_some() => Recover,
+                            "escape" if s.awaiting.is_some() => Later,
+                            "enter" if s.closing && s.field.is_none() => Save,
+                            "enter" if s.search.is_some() => {
+                                let Some(action) = s
+                                    .search
+                                    .as_ref()
+                                    .and_then(|p| p.enter(&event.keystroke, w, cx))
+                                else {
+                                    return;
+                                };
+                                action
+                            }
+                            "escape" if s.search.is_some() => Cancel,
+                            "escape" if s.field.is_some() || s.closing || s.error.is_some() => {
+                                Cancel
+                            }
+                            "enter"
+                                if s.field.as_ref().is_some_and(|(_, e)| {
+                                    e.read(cx).focus_handle(cx).is_focused(w)
+                                        && !e.read(cx).is_composing()
+                                }) =>
+                            {
+                                Submit
+                            }
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        w.prevent_default();
+                        s.act(action, w, cx);
                     });
-                    cx.observe(&editor, |s: &mut TrazoWindow, _, cx| s.edited(cx))
-                        .detach();
-                    cx.observe_window_activation(w, |_: &mut TrazoWindow, _, cx| cx.notify())
-                        .detach();
-                    let view = TrazoWindow {
-                        labels: l,
-                        file,
-                        editor,
-                        observed: saved.clone(),
-                        saved,
-                        pending: false,
-                        recovered: draft.is_some(),
-                        draft,
-                        draft_error: false,
-                        field: None,
-                        search: None,
-                        closing: false,
-                        error,
-                    };
-                    view.focus(w, cx);
-                    view
-                })
-            },
-        )
-        .detach_and_log_err(cx);
-        cx.activate(true)
-    });
+                });
+                let weak = cx.weak_entity();
+                w.on_window_should_close(cx, move |w, cx| {
+                    let _ = weak.update(cx, |s: &mut TrazoWindow, cx| s.act(Close, w, cx));
+                    false
+                });
+                cx.observe(&editor, |s: &mut TrazoWindow, _, cx| s.edited(cx))
+                    .detach();
+                cx.observe_window_activation(w, |_: &mut TrazoWindow, _, cx| cx.notify())
+                    .detach();
+                let view = TrazoWindow {
+                    labels: l,
+                    file,
+                    editor,
+                    observed: saved.clone(),
+                    saved,
+                    pending: false,
+                    recovered: false,
+                    awaiting,
+                    writing: false,
+                    after_write: None,
+                    saving: false,
+                    approved: None,
+                    handle: w.window_handle(),
+                    _keys: keys,
+                    draft,
+                    draft_error: false,
+                    field: None,
+                    search: None,
+                    closing: false,
+                    error,
+                };
+                view.focus(w, cx);
+                view
+            })
+        },
+    )
+    .detach_and_log_err(cx);
 }
