@@ -57,22 +57,29 @@ def main():
         results = []
         heard, state = ask("terminal")
         results.append(check("closed: the icon launches", "launch-terminal" in heard, heard))
-        for app_id in ("org.luma.Terminal", "org.gnome.Ptyxis"):
-            terminal = window(app_id)
-            heard, state = ask("status")
-            # state, desktop, desktops, focus, -opened, front, others
-            results.append(check(f"{app_id}: one open Terminal icon, focused",
-                                 state[3:] == ["terminal", "-T", "-"], state))
-            other = window("org.example.Editor")
-            heard, state = ask("status")
-            results.append(check(f"{app_id}: another app takes the front",
-                                 state[3:] == ["other", "-T", "org.example.Editor", "org.example.Editor"], state))
-            heard, state = ask("terminal")
-            results.append(check(f"{app_id}: the icon activates it without a launch",
-                                 state[3] == "terminal" and "launch-terminal" not in heard, heard))
-            for client in (terminal, other):
-                client.sock.close()
-            time.sleep(.2)
+        app_id = "org.luma.Terminal"
+        terminal = window(app_id)
+        heard, state = ask("status")
+        # state, desktop, desktops, focus, -opened, front, others
+        results.append(check(f"{app_id}: one open Terminal icon, focused",
+                             state[3:] == ["terminal", "-T", "-"], state))
+        other = window("org.example.Editor")
+        heard, state = ask("status")
+        results.append(check(f"{app_id}: another app takes the front",
+                             state[3:] == ["other", "-T", "org.example.Editor", "org.example.Editor"], state))
+        heard, state = ask("terminal")
+        results.append(check(f"{app_id}: the icon activates it without a launch",
+                             state[3] == "terminal" and "launch-terminal" not in heard, heard))
+        for client in (terminal, other):
+            client.sock.close()
+        time.sleep(.2)
+        external = window("org.gnome.Ptyxis")
+        heard, state = ask("terminal")
+        results.append(check("an external terminal does not take the native pin",
+                             "launch-terminal" in heard and "T" not in state[4]
+                             and "org.gnome.Ptyxis" in state[5:], (heard, state)))
+        external.sock.close()
+        time.sleep(.2)
         heard, state = ask("terminal")
         results.append(check("closed again: the icon launches", "launch-terminal" in heard, heard))
         raise SystemExit(not all(results))

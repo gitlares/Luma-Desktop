@@ -2,6 +2,7 @@
 use super::{extra, extra::Tag, ops};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -423,6 +424,32 @@ pub enum StartAt {
     Documents,
 }
 
+/// The settings a folder can keep for itself.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(default)]
+pub struct FolderView {
+    pub mode: Mode,
+    pub sort: Sort,
+    pub reverse: bool,
+    pub group: Group,
+    pub icon_size: u16,
+    pub grid_gap: u16,
+    pub text_size: u16,
+    pub labels_right: bool,
+    pub item_info: bool,
+    pub thumbnails: bool,
+    pub column_modified: bool,
+    pub column_created: bool,
+    pub column_size: bool,
+    pub column_kind: bool,
+}
+
+impl Default for FolderView {
+    fn default() -> Self {
+        View::default().current()
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct View {
@@ -460,6 +487,12 @@ pub struct View {
     pub tab_bar: bool,
     pub toolbar: bool,
     pub tags_in_sidebar: bool,
+    /// What folders without settings of their own use.
+    pub defaults: Option<FolderView>,
+    /// Folders visited lately, newest first.
+    pub recent: Vec<PathBuf>,
+    /// Folders set to always open their own way.
+    pub folders: BTreeMap<String, FolderView>,
 }
 
 impl Default for View {
@@ -498,6 +531,9 @@ impl Default for View {
             tab_bar: false,
             toolbar: true,
             tags_in_sidebar: true,
+            defaults: None,
+            recent: vec![],
+            folders: BTreeMap::new(),
         }
     }
 }
@@ -512,6 +548,70 @@ fn config(home: &Path) -> PathBuf {
 impl View {
     fn path(home: &Path) -> PathBuf {
         config(home).join("luma/finder.toml")
+    }
+
+    pub fn current(&self) -> FolderView {
+        FolderView {
+            mode: self.mode,
+            sort: self.sort,
+            reverse: self.reverse,
+            group: self.group,
+            icon_size: self.icon_size,
+            grid_gap: self.grid_gap,
+            text_size: self.text_size,
+            labels_right: self.labels_right,
+            item_info: self.item_info,
+            thumbnails: self.thumbnails,
+            column_modified: self.column_modified,
+            column_created: self.column_created,
+            column_size: self.column_size,
+            column_kind: self.column_kind,
+        }
+    }
+    fn apply(&mut self, view: FolderView) {
+        self.mode = view.mode;
+        self.sort = view.sort;
+        self.reverse = view.reverse;
+        self.group = view.group;
+        self.icon_size = view.icon_size;
+        self.grid_gap = view.grid_gap;
+        self.text_size = view.text_size;
+        self.labels_right = view.labels_right;
+        self.item_info = view.item_info;
+        self.thumbnails = view.thumbnails;
+        self.column_modified = view.column_modified;
+        self.column_created = view.column_created;
+        self.column_size = view.column_size;
+        self.column_kind = view.column_kind;
+    }
+    fn key(folder: &Path) -> String {
+        folder.to_string_lossy().into_owned()
+    }
+    pub fn has_own(&self, folder: &Path) -> bool {
+        self.folders.contains_key(&Self::key(folder))
+    }
+    pub fn set_own(&mut self, folder: &Path, own: bool) {
+        if own {
+            self.folders.insert(Self::key(folder), self.current());
+        } else {
+            self.folders.remove(&Self::key(folder));
+            self.enter(None);
+        }
+    }
+    /// Show a place the way it was last left.
+    pub fn enter(&mut self, folder: Option<&Path>) {
+        let own = folder.and_then(|f| self.folders.get(&Self::key(f)));
+        if let Some(view) = own.or(self.defaults.as_ref()).copied() {
+            self.apply(view);
+        }
+    }
+    /// Keep a change with the folder that has its own view, else as usual.
+    pub fn remember(&mut self, folder: Option<&Path>) {
+        let current = self.current();
+        match folder.and_then(|f| self.folders.get_mut(&Self::key(f))) {
+            Some(own) => *own = current,
+            None => self.defaults = Some(current),
+        }
     }
     pub fn load(home: &Path) -> Self {
         fs::read_to_string(Self::path(home))
@@ -646,5 +746,25 @@ mod tests {
         (query.matching, query.contents) = (Match::Contains, true);
         assert_eq!(search(&dir, &query, false).len(), 2);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_folder_keeps_its_own_view() {
+        let (a, b) = (Path::new("/a"), Path::new("/b"));
+        let mut view = View::default();
+        view.enter(Some(a));
+        view.set_own(a, true);
+        view.mode = Mode::List;
+        view.remember(Some(a));
+        view.enter(Some(b));
+        assert_eq!(view.mode, Mode::List, "nothing was saved as usual yet");
+        view.mode = Mode::Icons;
+        view.remember(Some(b));
+        view.enter(Some(a));
+        assert_eq!(view.mode, Mode::List);
+        let text = toml::to_string(&view).unwrap();
+        let mut read: View = toml::from_str(&text).unwrap();
+        read.enter(Some(b));
+        assert_eq!(read.mode, Mode::Icons);
     }
 }

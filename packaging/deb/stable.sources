@@ -1,0 +1,5 @@
+# Signed Luma updates. Keep this URL compatible with existing installations.
+Types: deb
+URIs: https://github.com/gitlares/Luma-Desktop/releases/download/apt-stable/
+Suites: ./
+Signed-By: /usr/lib/luma/archive.asc

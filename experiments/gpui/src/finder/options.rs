@@ -427,6 +427,37 @@ impl Finder {
             }
             Mode::Columns | Mode::Gallery => {}
         }
+        if let Some(folder) = self.folder().map(Path::to_owned) {
+            let own = view.has_own(&folder);
+            let mark = if own { "✓" } else { "" };
+            panel = panel.child(heading("")).child(
+                row()
+                    .id("own-view")
+                    .h(px(20.))
+                    .gap(px(6.))
+                    .cursor_pointer()
+                    .child(div().w(px(12.)).child(mark))
+                    .child(t.always_this_view.clone())
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.view.set_own(&folder, !own);
+                        s.save_view(cx);
+                        s.load(s.selection(), cx);
+                    })),
+            );
+        }
+        panel = panel.child(
+            row()
+                .id("use-defaults")
+                .h(px(20.))
+                .pl(px(18.))
+                .cursor_pointer()
+                .child(t.use_defaults.clone())
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.view.defaults = Some(s.view.current());
+                    s.view.save(&s.home);
+                    cx.notify();
+                })),
+        );
         panel = panel
             .child(heading(""))
             .child(check("thumbnails", &t.thumbnails, view.thumbnails, |v| {

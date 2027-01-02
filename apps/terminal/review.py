@@ -13,7 +13,7 @@ rows = []
 for package in packages:
     source = package["source"]
     if source is None:
-        if package["name"] not in {"luma-terminal", "luma-ui"} or package["license"] != "MIT":
+        if package["name"] not in {"luma-terminal", "luma-ui", "luma-app"} or package["license"] != "MIT":
             raise SystemExit("Review local package")
         continue
     if not package["license"]:

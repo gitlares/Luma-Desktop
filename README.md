@@ -30,7 +30,7 @@ This is a goal, not a compatibility promise. We do not list any Mac as supported
 
 ## What works today
 
-**Experimental prototype.** Luma has driven a physical monitor on Ubuntu LTS without GNOME Shell or Sway hosting it. The packaged session supports [manual screen locking](docs/screenshots/28bd8c2/lock.png) with Control+Command+Q and PAM authentication. Do not rely on automatic locking or full recovery after a crash. Notes are temporary. Use test data only.
+**Experimental prototype.** Luma has driven a physical monitor on Ubuntu LTS without GNOME Shell or Sway hosting it. The packaged session supports [manual screen locking](docs/screenshots/28bd8c2/lock.png) with Control+Command+Q and PAM authentication. Do not rely on automatic locking or full recovery after a crash. The standalone Notes app saves locally. Wait for “Saved on this device” before exiting. Use test data only.
 
 | Area | Demonstrated | Still needed |
 |---|---|---|

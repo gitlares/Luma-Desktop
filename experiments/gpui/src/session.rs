@@ -25,7 +25,28 @@ pub fn listen(role: Role, cx: &mut Context<Desk>) {
         "luma-notes"
     };
     let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join(name);
-    let socket = UnixDatagram::bind(path).expect("bind private session endpoint");
+    // Direct launches can follow a crash without going through session.sh.
+    // Only remove a dead socket after the Notes owner election.
+    if role == Role::Notes
+        && let Ok(check) = UnixDatagram::unbound()
+        && check
+            .connect(&path)
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
+        && std::fs::symlink_metadata(&path).is_ok_and(|m| {
+            use std::os::unix::fs::FileTypeExt;
+            m.file_type().is_socket()
+        })
+    {
+        let _ = std::fs::remove_file(&path);
+    }
+    let socket = match UnixDatagram::bind(path) {
+        Ok(socket) => socket,
+        Err(e) if role == Role::Notes => {
+            eprintln!("Notes session control unavailable: {e}");
+            return;
+        }
+        Err(e) => panic!("bind private session endpoint: {e}"),
+    };
     listen_on(socket, cx, Desk::receive);
     if role == Role::Panel {
         window_command("status", "");

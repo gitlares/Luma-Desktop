@@ -952,7 +952,7 @@ impl Finder {
         bar
     }
 
-    fn status(&self) -> Div {
+    fn status(&self, cx: &Context<Self>) -> Div {
         let t = &ui().files;
         let count = self.items.len();
         let mut text = if self.selected.is_empty() {
@@ -976,6 +976,14 @@ impl Finder {
         if self.busy {
             text = t.working.clone();
         }
+        let running = self.progress.as_ref().map(|p| {
+            let total = p.total.load(Relaxed);
+            if total > 0 {
+                let percent = (p.done.load(Relaxed) * 100 / total).min(100);
+                text = format!("{} {percent}%", t.working);
+            }
+            p.clone()
+        });
         if let Some(error) = &self.error {
             text = error.clone();
         }
@@ -992,6 +1000,16 @@ impl Finder {
                 self.colors.muted
             })
             .child(div().truncate().child(text))
+            .children(running.map(|progress| {
+                div()
+                    .id("stop-transfer")
+                    .ml(px(8.))
+                    .child(t.stop.clone())
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        progress.stop.store(true, Relaxed);
+                        cx.notify();
+                    }))
+            }))
     }
 
     fn context_menu(
@@ -1153,14 +1171,35 @@ impl Finder {
             .shadow_lg();
         let buttons = row().justify_end().gap(px(8.));
         body = match sheet {
-            Sheet::Conflict { name, .. } => body
-                .child(strong().child(t.conflict.replace("{name}", name)))
-                .child(
-                    buttons
-                        .child(cancel())
-                        .child(button("replace", &t.replace, false, Some(2)))
-                        .child(button("keep-both", &t.keep_both, true, Some(1))),
-                ),
+            Sheet::Conflict {
+                dir, pending, all, ..
+            } => {
+                let name = pending[0].file_name().unwrap_or_default();
+                let all = *all;
+                let folders = pending[0].is_dir() && dir.join(name).is_dir();
+                let toggle = (pending.len() > 1).then(|| {
+                    let mark = if all { "☑" } else { "☐" };
+                    div()
+                        .id("apply-to-all")
+                        .child(format!("{mark} {}", t.apply_to_all))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            if let Some(Sheet::Conflict { all, .. }) = &mut s.sheet {
+                                *all = !*all;
+                                cx.notify();
+                            }
+                        }))
+                });
+                body.child(strong().child(t.conflict.replace("{name}", &name.to_string_lossy())))
+                    .children(toggle)
+                    .child(
+                        buttons
+                            .child(cancel())
+                            .child(button("skip", &t.skip, false, Some(3)))
+                            .children(folders.then(|| button("merge", &t.merge, false, Some(4))))
+                            .child(button("replace", &t.replace, false, Some(2)))
+                            .child(button("keep-both", &t.keep_both, true, Some(1))),
+                    )
+            }
             Sheet::Delete(_) | Sheet::DeletePaths(_) | Sheet::Empty => {
                 let (title, action) = match sheet {
                     Sheet::Empty => (&t.ask_empty, &t.empty_trash),
@@ -1178,9 +1217,30 @@ impl Finder {
                             .child(button("destroy", action, true, Some(1))),
                     )
             }
+            Sheet::Connect(field) => body
+                .child(strong().child(t.connect_server.clone()))
+                .child(self.editor(field, true))
+                .child(
+                    buttons
+                        .child(cancel())
+                        .child(button("connect", &t.connect, true, Some(1))),
+                ),
             Sheet::GoTo(field) => body
                 .child(strong().child(t.go_to_folder.clone()))
                 .child(self.editor(field, true))
+                .children(self.view.recent.iter().enumerate().map(|(i, dir)| {
+                    let dir = dir.clone();
+                    div()
+                        .id(("recent-folder", i))
+                        .cursor_pointer()
+                        .truncate()
+                        .text_color(self.colors.muted)
+                        .child(dir.display().to_string())
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.sheet = None;
+                            s.go(Place::Folder(dir.clone()), cx);
+                        }))
+                }))
                 .child(
                     buttons
                         .child(cancel())
@@ -1191,7 +1251,13 @@ impl Finder {
             | Sheet::Extension { .. }
             | Sheet::OpenWith { .. }
             | Sheet::Settings => return overlay().child(self.more_sheets(body, sheet, cx)),
-            Sheet::Info { item, bytes, mode } => {
+            Sheet::Info {
+                item,
+                bytes,
+                mode,
+                comment,
+                ..
+            } => {
                 let line = |label: &str, value: String| {
                     row()
                         .items_start()
@@ -1221,11 +1287,67 @@ impl Finder {
                         place.parent().unwrap_or(place).display().to_string(),
                     ))
                     .child(line(&t.modified, date(item.modified)))
-                    .child(line(&t.permissions, permissions(*mode)))
-                    .child(buttons.child(button("done", &ui().done, true, None)))
+                    .child(if item.trashed.is_some() {
+                        line(&t.permissions, permissions(*mode))
+                    } else {
+                        line(&t.permissions, String::new())
+                            .child(self.permission_toggles(*mode, cx))
+                    })
+                    .child(strong().child(t.comments.clone()))
+                    .child(self.editor(comment, true))
+                    .child(
+                        buttons
+                            .child(cancel())
+                            .child(button("done", &ui().done, true, Some(1))),
+                    )
             }
+            Sheet::Summary { count, bytes } => body
+                .child(strong().child(t.items.replace("{n}", &count.to_string())))
+                .child(format!(
+                    "{}: {}",
+                    t.size,
+                    bytes.map_or_else(
+                        || ui().loading.clone(),
+                        |b| files::size_text(b, &ui().decimal_mark),
+                    )
+                ))
+                .child(buttons.child(button("done", &ui().done, true, None))),
         };
         overlay().child(body)
+    }
+
+    /// Read, write and execute for the owner, the group and everyone else.
+    fn permission_toggles(&self, mode: u32, cx: &Context<Self>) -> Div {
+        let t = &ui().files;
+        let names = [&t.owner, &t.group_users, &t.everyone];
+        div().flex().flex_col().children((0..3).map(|who| {
+            row()
+                .gap(px(6.))
+                .child(div().w(px(80.)).child(names[who].clone()))
+                .children((0..3).map(|what| {
+                    let bit = 0o400 >> (who * 3 + what);
+                    let on = mode & bit != 0;
+                    div()
+                        .id((OWNERS[who], what))
+                        .w(px(20.))
+                        .cursor_pointer()
+                        .child(if on { ["r", "w", "x"][what] } else { "-" })
+                        .on_click(cx.listener(move |s, _, _, cx| s.toggle_permission(bit, cx)))
+                }))
+        }))
+    }
+
+    fn toggle_permission(&mut self, bit: u32, cx: &mut Context<Self>) {
+        use std::os::unix::fs::PermissionsExt;
+        let Some(Sheet::Info { item, mode, .. }) = &mut self.sheet else {
+            return;
+        };
+        let wanted = (*mode ^ bit) & 0o7777;
+        match std::fs::set_permissions(&item.path, std::fs::Permissions::from_mode(wanted)) {
+            Ok(()) => *mode ^= bit,
+            Err(e) => self.error = Some(format!("{}: {e}", ui().files.failed)),
+        }
+        cx.notify();
     }
 
     fn quick_look(&self, preview: &Preview, cx: &Context<Self>) -> Div {
@@ -1240,6 +1362,22 @@ impl Finder {
                 img(path.clone())
                     .size_full()
                     .object_fit(ObjectFit::ScaleDown),
+            ),
+            Preview::Pages(pages) => div().size_full().child(
+                div()
+                    .id("pages")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(pages.iter().map(|page| {
+                        img(page.clone())
+                            .w_full()
+                            .flex_none()
+                            .object_fit(ObjectFit::ScaleDown)
+                    })),
             ),
             Preview::Text(text) => div().size_full().child(text.clone()),
             Preview::Details(text) => {
@@ -1307,6 +1445,8 @@ fn overlay() -> Div {
         .justify_center()
         .bg(rgba(0x00000030))
 }
+
+const OWNERS: [&str; 3] = ["owner", "group", "others"];
 
 fn permissions(mode: u32) -> String {
     (0..9)
@@ -1408,7 +1548,7 @@ impl Render for Finder {
             pane = pane.child(self.path_bar(dir, cx));
         }
         if self.view.status_bar || self.busy || self.error.is_some() {
-            pane = pane.child(self.status());
+            pane = pane.child(self.status(cx));
         }
         let mut root = base()
             .relative()

@@ -10,6 +10,8 @@ pub mod lockscreen;
 mod mouse;
 #[path = "trackpad.rs"]
 mod trackpad;
+#[path = "updates.rs"]
+mod updates;
 pub use appearance::{Colors, Theme};
 #[path = "users.rs"]
 pub mod users;
@@ -127,14 +129,53 @@ pub(super) struct Settings {
     pending: Option<network::Choice>,
     busy: bool,
     password: String,
-    updates: Option<bool>,
+    updates: updates::State,
     net_message: Option<&'static str>,
     users: users::Users,
     lock: lockscreen::Page,
 }
-pub fn run(network: bool) {
+pub fn run(flag: &str) {
+    let network = flag == "--settings-network";
+    let update = flag == "--settings-update";
+    let args = if update {
+        vec!["update".into()]
+    } else if network {
+        vec!["network".into()]
+    } else {
+        vec![]
+    };
+    let owner = match luma_app::activate("org.luma.Settings", &args) {
+        Ok(Some(owner)) => owner,
+        Ok(None) => return,
+        Err(e) => {
+            eprintln!("Settings: {e}");
+            return;
+        }
+    };
     gpui_platform::application().run(move |cx: &mut App| {
         finish_startup(cx);
+        owner.listen(cx, |args, cx| {
+            if let Some(h) = cx.windows().first().and_then(|h| h.downcast::<Settings>()) {
+                let _ = h.update(cx, |s, w, cx| {
+                    if let Some(section @ ("network" | "update")) = args.first().and_then(|arg| arg.to_str())
+                        && s.pending.is_none()
+                        && !s.users.modal()
+                    {
+                        s.query.clear();
+                        s.searching = false;
+                        s.select(
+                            if section == "network" {
+                                2
+                            } else {
+                                Settings::update_page()
+                            },
+                            cx,
+                        );
+                    }
+                    w.activate_window();
+                });
+            }
+        });
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             WindowOptions {
@@ -161,7 +202,13 @@ pub fn run(network: bool) {
                     let focus = cx.focus_handle();
                     w.focus(&focus, cx);
                     let prefs = Preferences::load();
-                    let page = if network { 2 } else { appearance::PAGE };
+                    let page = if update {
+                        Settings::update_page()
+                    } else if network {
+                        2
+                    } else {
+                        appearance::PAGE
+                    };
                     let mut view = Settings {
                         picker: wallpaper::Picker::default(),
                         displays: Default::default(),
@@ -181,12 +228,18 @@ pub fn run(network: bool) {
                         pending: None,
                         busy: false,
                         password: String::new(),
-                        updates: menubar::waiting(UPDATER, UPDATE_READY),
+                        updates: Default::default(),
                         net_message: None,
                         users: Default::default(),
                         lock: lockscreen::Page::load(),
                     };
                     view.users.load();
+                    // Only the elected owner may replace a stale section endpoint.
+                    if let Some(control) = std::env::var_os("LUMA_CONTROL")
+                        && let Some(dir) = std::path::Path::new(&control).parent()
+                    {
+                        let _ = std::fs::remove_file(dir.join("luma-settings"));
+                    }
                     if let Some(control) = std::env::var_os("LUMA_CONTROL")
                         && let Some(dir) = std::path::Path::new(&control).parent()
                         && let Ok(socket) =
@@ -208,6 +261,9 @@ pub fn run(network: bool) {
                     }
                     view.load_displays(cx);
                     view.load_input(cx);
+                    if update {
+                        view.read_updates(cx);
+                    }
                     if network {
                         view.refresh(false, cx);
                     }
@@ -500,25 +556,10 @@ impl Settings {
     fn update_page() -> usize {
         Self::categories().len() - 1
     }
-    fn update_view(&self) -> Div {
-        let t = ui();
-        self.group()
-            .py(px(14.))
-            .child(row().gap(px(10.)).child(strong().child("Luma Desktop"))
-                .when(self.updates == Some(true), |r| r.child(div().text_color(self.colors.accent).child(t.update_ready.as_str()))))
-            .child(div().mt(px(7.)).text_color(self.colors.muted).child(t.update_detail.as_str()))
-            .child(row().justify_end().mt(px(14.)).child(
-                div().id("check-updates").rounded(px(8.)).px(px(14.)).py(px(6.))
-                    .cursor_pointer().bg(self.colors.accent).text_color(white())
-                    .child(t.update_check.as_str())
-                    .on_click(|_, _, cx| {
-                        cx.background_executor().spawn(async { terminal::update() }).detach();
-                    })))
-    }
     /// Pages about a device are only listed while there is one.
     fn present(&self, i: usize) -> bool {
         match i {
-            page if page == Self::update_page() => self.updates.is_some(),
+            page if page == Self::update_page() => self.updates.available,
             trackpad::PAGE => self.pointing.trackpad,
             mouse::PAGE => self.pointing.mouse,
             _ => true,
@@ -532,7 +573,11 @@ impl Settings {
             1 => [&ui().clock, &ui().date, &ui().day],
             appearance::PAGE => [&ui().theme, &ui().glass_label, &ui().color],
             displays::PAGE => [&ui().resolution, &ui().refresh_rate, &ui().arrange_displays],
-            trackpad::PAGE => [&ui().tap_to_click, &ui().natural_scrolling, &ui().swipe_desktops],
+            trackpad::PAGE => [
+                &ui().tap_to_click,
+                &ui().natural_scrolling,
+                &ui().swipe_desktops,
+            ],
             mouse::PAGE => [
                 &ui().tracking_speed,
                 &ui().natural_scrolling,
@@ -584,9 +629,10 @@ impl Settings {
         self.cancel_join();
         self.users.load();
         self.lock = lockscreen::Page::load();
+        self.updates.cancel();
         self.page = i;
         if i == Self::update_page() {
-            self.updates = menubar::waiting(UPDATER, UPDATE_READY);
+            self.read_updates(cx);
         }
         if i == wallpaper::PAGE {
             self.load_gallery(cx);
@@ -600,6 +646,9 @@ impl Settings {
         let k = &e.keystroke;
         if self.users.modal() {
             self.users_key(e, cx);
+            return;
+        }
+        if self.update_key(k, cx) {
             return;
         }
         if let Some(ap) = &self.pending {
@@ -1017,7 +1066,9 @@ impl Render for Settings {
                 mouse::PAGE => content = content.child(self.mouse_view(cx)),
                 lockscreen::PAGE => content = content.child(self.lock_view(cx)),
                 users::PAGE => content = content.child(self.users_view(cx)),
-                page if page == Self::update_page() => content = content.child(self.update_view()),
+                page if page == Self::update_page() => {
+                    content = content.child(self.update_view(cx))
+                }
                 _ => content = content.child(self.network_view(cx)),
             }
         }

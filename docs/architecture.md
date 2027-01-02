@@ -81,3 +81,7 @@ The lock and the login screen share the same account data and measurements, draw
 A universal third-party menu cannot be assumed. Keep local menus accessible when an application exposes no equivalent actions. Review the [original menu research](es/investigacion/01-menu-global.md), [keyboard matrix](es/investigacion/05-sesion-y-teclado.md) and [workflow roadmap](roadmap.md).
 
 See the [GTK and KDE menu integration review](gtk-bridge.md) for proposed discovery, fallback and licensing checks.
+
+## Application process decision
+
+Use [per-session application ownership](application-architecture.md) for native applications. Keep GPUI, luma-ui, Smithay and native Wayland. This supersedes the initial process-per-document design for Trazo. The independent Notes owner remains separate from the panel.

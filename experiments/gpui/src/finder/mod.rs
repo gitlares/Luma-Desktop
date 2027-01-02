@@ -14,10 +14,11 @@ use field::Field;
 use files::{Filter, Group, Item, Mode, Query, Sort};
 use ops::{Change, Conflict, Outcome};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     io::Read,
     path::{Path, PathBuf},
-    time::{Instant, SystemTime},
+    sync::{Arc, atomic::Ordering::Relaxed},
+    time::{Duration, Instant, SystemTime},
 };
 
 const SIDEBAR: f32 = surfaces::FINDER as f32;
@@ -75,6 +76,7 @@ enum Command {
     Documents,
     Downloads,
     GoToFolder,
+    ConnectServer,
     NewWindow,
     NewTab,
     CloseTab,
@@ -138,6 +140,7 @@ const BINDINGS: &[(Command, bool, bool, &str)] = &[
     (Command::Documents, true, false, "o"),
     (Command::Downloads, false, true, "l"),
     (Command::GoToFolder, true, false, "g"),
+    (Command::ConnectServer, false, false, "k"),
     (Command::NewWindow, false, false, "n"),
     (Command::NewTab, false, false, "t"),
     (Command::CloseTab, false, false, "w"),
@@ -244,22 +247,34 @@ enum Sheet {
     OpenWith {
         path: PathBuf,
         apps: Vec<applications::Entry>,
+        always: bool,
     },
     Settings,
     Conflict {
         sources: Vec<PathBuf>,
         dir: PathBuf,
         moving: bool,
-        name: String,
+        /// Sources whose name is taken and still need an answer.
+        pending: Vec<PathBuf>,
+        chosen: HashMap<PathBuf, Conflict>,
+        all: bool,
     },
     Delete(Vec<ops::Trashed>),
     DeletePaths(Vec<PathBuf>),
     Empty,
     GoTo(Field),
+    Connect(Field),
     Info {
         item: Item,
         bytes: Option<u64>,
         mode: u32,
+        comment: Field,
+        saved: String,
+    },
+    /// Several items at once.
+    Summary {
+        count: usize,
+        bytes: Option<u64>,
     },
 }
 
@@ -267,6 +282,7 @@ enum Sheet {
 enum Preview {
     Loading,
     Image(PathBuf),
+    Pages(Vec<PathBuf>),
     Text(String),
     Details(String),
 }
@@ -471,6 +487,8 @@ struct Finder {
     undo: Vec<Vec<Change>>,
     redo: Vec<Vec<Change>>,
     busy: bool,
+    /// Set while a copy or move runs, so it can report and be cancelled.
+    progress: Option<Arc<ops::Progress>>,
     error: Option<String>,
     typed: (String, Instant),
     revision: u64,
@@ -479,7 +497,18 @@ struct Finder {
 }
 
 pub fn run() {
-    gpui_platform::application().run(|cx: &mut App| {
+    let Ok(args) = luma_app::paths(std::env::args_os().skip(2)) else {
+        return;
+    };
+    let owner = match luma_app::activate("org.luma.Finder", &args) {
+        Ok(Some(owner)) => owner,
+        Ok(None) => return,
+        Err(e) => {
+            eprintln!("Files: {e}");
+            return;
+        }
+    };
+    gpui_platform::application().run(move |cx: &mut App| {
         finish_startup(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -487,12 +516,24 @@ pub fn run() {
             }
         })
         .detach();
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        let place = start_place(&home);
-        open_window(place, cx);
+        owner.listen(cx, dispatch);
+        dispatch(args, cx);
     })
+}
+
+fn dispatch(args: luma_app::Request, cx: &mut App) {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    if args.is_empty() {
+        open_window(start_place(&home), cx);
+    }
+    for path in args {
+        let place = if path == "--new" {
+            start_place(&home)
+        } else {
+            Place::Folder(path.into())
+        };
+        open_window(place, cx);
+    }
 }
 
 /// Where a new window opens, as Finder's settings say.
@@ -602,6 +643,7 @@ impl Finder {
             undo: vec![],
             redo: vec![],
             busy: false,
+            progress: None,
             error: None,
             typed: (String::new(), Instant::now()),
             revision: 0,
@@ -756,6 +798,8 @@ impl Finder {
         self.unreadable = false;
         cx.notify();
         let place = self.place().clone();
+        let folder = self.folder().map(Path::to_owned);
+        self.view.enter(folder.as_deref());
         let mut query = self.query.clone();
         query.text = self
             .search
@@ -812,6 +856,14 @@ impl Finder {
             self.search = None;
             self.load(self.selection(), cx);
             return;
+        }
+        if let Place::Folder(path) = &place
+            && *path != self.home
+        {
+            self.view.recent.retain(|p| p != path);
+            self.view.recent.insert(0, path.clone());
+            self.view.recent.truncate(6);
+            self.view.save(&self.home);
         }
         let tab = &mut self.tabs[self.tab];
         tab.back.push(std::mem::replace(&mut tab.place, place));
@@ -951,6 +1003,7 @@ impl Finder {
                 .await;
             let _ = view.update(cx, |s, cx| {
                 s.busy = false;
+                s.progress = None;
                 // Reverting runs the newest step first.
                 out.undo.reverse();
                 if !out.undo.is_empty() {
@@ -1015,37 +1068,61 @@ impl Finder {
         moving: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(first) = ops::conflicts(&sources, &dir).first() {
-            let name = first
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
+        let pending = ops::conflicts(&sources, &dir);
+        if !pending.is_empty() {
             self.sheet = Some(Sheet::Conflict {
                 sources,
                 dir,
                 moving,
-                name,
+                pending,
+                chosen: HashMap::new(),
+                all: false,
             });
             cx.notify();
             return;
         }
-        self.transfer_with(sources, dir, moving, Conflict::KeepBoth, cx);
+        self.transfer_with(sources, dir, moving, HashMap::new(), cx);
     }
     fn transfer_with(
         &mut self,
         sources: Vec<PathBuf>,
         dir: PathBuf,
         moving: bool,
-        conflict: Conflict,
+        chosen: HashMap<PathBuf, Conflict>,
         cx: &mut Context<Self>,
     ) {
+        if self.busy {
+            return;
+        }
         let tag = ui().files.copy_tag.clone();
+        let progress = Arc::new(ops::Progress::default());
+        let report = progress.clone();
         self.perform(
             Record::New,
-            move |trash| ops::transfer(&sources, &dir, moving, conflict, &tag, trash),
+            move |trash| {
+                // A name taken after the question was asked keeps both.
+                let choose = |s: &Path| chosen.get(s).copied().unwrap_or(Conflict::KeepBoth);
+                ops::transfer(&sources, &dir, moving, choose, &tag, trash, &report)
+            },
             cx,
         );
+        self.progress = Some(progress);
+        // Redraw only while the work runs.
+        cx.spawn(async move |view, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(200))
+                    .await;
+                let running = view.update(cx, |s, cx| {
+                    cx.notify();
+                    s.progress.is_some()
+                });
+                if !running.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     /// A drop moves within a volume and copies across volumes. Option copies.
@@ -1162,6 +1239,8 @@ impl Finder {
     }
 
     fn save_view(&mut self, cx: &mut Context<Self>) {
+        let folder = self.folder().map(Path::to_owned);
+        self.view.remember(folder.as_deref());
         self.view.save(&self.home);
         cx.notify();
     }
@@ -1234,29 +1313,62 @@ impl Finder {
             }
             Info => {
                 use std::os::unix::fs::MetadataExt;
-                let Some(item) = self.chosen().first().map(|i| (*i).clone()) else {
+                let chosen = self.chosen();
+                let Some(item) = chosen.first().map(|i| (*i).clone()) else {
                     return;
                 };
+                // Several items get one summary, as Control-Command-I does on a Mac.
+                let paths: Vec<PathBuf> = chosen.iter().map(|i| i.path.clone()).collect();
+                let count = paths.len();
                 let mode = item.path.metadata().map(|m| m.mode()).unwrap_or(0);
-                let bytes = (!item.folder).then_some(item.size);
                 let path = item.path.clone();
-                let folder = item.folder;
-                self.sheet = Some(Sheet::Info { item, bytes, mode });
-                if folder {
-                    cx.spawn(async move |view, cx| {
-                        let total = cx
-                            .background_executor()
-                            .spawn(async move { tree_size(&path) })
-                            .await;
-                        let _ = view.update(cx, |s, cx| {
-                            if let Some(Sheet::Info { bytes, .. }) = &mut s.sheet {
-                                *bytes = Some(total);
-                                cx.notify();
+                let bytes = (count == 1 && !item.folder).then_some(item.size);
+                let walk = bytes.is_none();
+                self.sheet = Some(if count > 1 {
+                    Sheet::Summary { count, bytes: None }
+                } else {
+                    Sheet::Info {
+                        item,
+                        bytes,
+                        mode,
+                        comment: Field::naming(String::new(), true),
+                        saved: String::new(),
+                    }
+                });
+                let revision = self.revision;
+                cx.spawn(async move |view, cx| {
+                    let (total, note) = cx
+                        .background_executor()
+                        .spawn(async move {
+                            let total = walk.then(|| paths.iter().map(|p| total_size(p)).sum());
+                            (total, extra::comment(&path))
+                        })
+                        .await;
+                    let _ = view.update(cx, |s, cx| {
+                        if revision != s.revision {
+                            return;
+                        }
+                        match &mut s.sheet {
+                            Some(Sheet::Info {
+                                bytes,
+                                comment,
+                                saved,
+                                ..
+                            }) => {
+                                *bytes = total.or(*bytes);
+                                // Never replace what the person already typed.
+                                if comment.text.is_empty() {
+                                    *comment = Field::naming(note.clone(), true);
+                                    *saved = note;
+                                }
                             }
-                        });
-                    })
-                    .detach();
-                }
+                            Some(Sheet::Summary { bytes, .. }) => *bytes = total,
+                            _ => return,
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
             }
             NewFolder => {
                 let dir = self.folder().unwrap().to_owned();
@@ -1346,6 +1458,9 @@ impl Finder {
             Documents => self.go_user_folder("Documents", "DOCUMENTS", cx),
             Downloads => self.go_user_folder("Downloads", "DOWNLOAD", cx),
             GoToFolder => self.sheet = Some(Sheet::GoTo(Field::default())),
+            ConnectServer => {
+                self.sheet = Some(Sheet::Connect(Field::naming("smb://".into(), true)));
+            }
             NewWindow => {
                 let place = start_place(&self.home);
                 cx.defer(move |cx| open_window(place, cx));
@@ -1418,9 +1533,10 @@ impl Finder {
                                 &paths,
                                 &target,
                                 true,
-                                Conflict::KeepBoth,
+                                |_| Conflict::KeepBoth,
                                 &tag,
                                 trash,
+                                &ops::Progress::default(),
                             );
                             out.undo.extend(moved.undo);
                             out.errors.extend(moved.errors);
@@ -1469,7 +1585,11 @@ impl Finder {
                         .await;
                     let _ = view.update(cx, |s, cx| {
                         if revision == s.revision {
-                            s.sheet = Some(Sheet::OpenWith { path, apps });
+                            s.sheet = Some(Sheet::OpenWith {
+                                path,
+                                apps,
+                                always: false,
+                            });
                             cx.notify();
                         }
                     });
@@ -1654,14 +1774,31 @@ impl Finder {
                 sources,
                 dir,
                 moving,
-                ..
+                mut pending,
+                mut chosen,
+                all,
             } => {
-                let conflict = if choice == 2 {
-                    Conflict::Replace
-                } else {
-                    Conflict::KeepBoth
+                let conflict = match choice {
+                    2 => Conflict::Replace,
+                    3 => Conflict::Skip,
+                    4 => Conflict::Merge,
+                    _ => Conflict::KeepBoth,
                 };
-                self.transfer_with(sources, dir, moving, conflict, cx);
+                let answered = if all { pending.len() } else { 1 };
+                chosen.extend(pending.drain(..answered).map(|p| (p, conflict)));
+                if pending.is_empty() {
+                    self.transfer_with(sources, dir, moving, chosen, cx);
+                } else {
+                    self.sheet = Some(Sheet::Conflict {
+                        sources,
+                        dir,
+                        moving,
+                        pending,
+                        chosen,
+                        all,
+                    });
+                    cx.notify();
+                }
             }
             Sheet::Delete(items) => {
                 self.perform(Record::Forget, move |trash| trash.delete(&items), cx)
@@ -1685,6 +1822,27 @@ impl Finder {
                 cx,
             ),
             Sheet::Empty => self.perform(Record::Forget, |trash| trash.empty(), cx),
+            Sheet::Connect(field) => {
+                let address = field.text.trim().to_owned();
+                if address.contains("://") {
+                    let revision = self.revision;
+                    cx.spawn(async move |view, cx| {
+                        let found = cx
+                            .background_executor()
+                            .spawn(async move { extra::connect(&address) })
+                            .await;
+                        let _ = view.update(cx, |s, cx| match found {
+                            Some(path) if revision == s.revision => s.go(Place::Folder(path), cx),
+                            Some(_) => {}
+                            None => {
+                                s.error = Some(ui().files.cannot_connect.clone());
+                                cx.notify();
+                            }
+                        });
+                    })
+                    .detach();
+                }
+            }
             Sheet::GoTo(field) => {
                 let text = field.text.trim();
                 let path = match text.strip_prefix('~') {
@@ -1720,11 +1878,15 @@ impl Finder {
             Sheet::Extension { path, name } => {
                 self.perform(Record::New, move |_| ops::rename(&path, &name), cx)
             }
-            Sheet::OpenWith { path, apps } => {
+            Sheet::OpenWith { path, apps, always } => {
                 if let Some(app) = apps.get(choice) {
                     let desktop = app.file.clone();
                     cx.background_executor()
                         .spawn(async move {
+                            if always && let Some(id) = desktop.file_name().and_then(|n| n.to_str())
+                            {
+                                extra::set_default(&path, id);
+                            }
                             let _ = std::process::Command::new("gio")
                                 .arg("launch")
                                 .arg(desktop)
@@ -1734,7 +1896,21 @@ impl Finder {
                         .detach();
                 }
             }
-            Sheet::Info { .. } | Sheet::Settings => {}
+            Sheet::Info {
+                item,
+                comment,
+                saved,
+                ..
+            } => {
+                if comment.text != saved {
+                    cx.background_executor()
+                        .spawn(async move {
+                            extra::set_comment(&item.path, &comment.text);
+                        })
+                        .detach();
+                }
+            }
+            Sheet::Summary { .. } | Sheet::Settings => {}
         }
         cx.notify();
     }
@@ -1780,6 +1956,14 @@ impl Finder {
         let k = &e.keystroke;
         let m = k.modifiers;
         let key = k.key.as_str();
+        // Command-period stops a running copy, as on a Mac.
+        if m.platform
+            && key == "."
+            && let Some(progress) = &self.progress
+        {
+            progress.stop.store(true, Relaxed);
+            return;
+        }
         // Editing surfaces take keys first.
         if self.sheet.is_some() {
             match key {
@@ -1790,7 +1974,9 @@ impl Finder {
                         self.sheet,
                         Some(
                             Sheet::GoTo(_)
+                                | Sheet::Connect(_)
                                 | Sheet::Info { .. }
+                                | Sheet::Summary { .. }
                                 | Sheet::Conflict { .. }
                                 | Sheet::Batch { .. }
                                 | Sheet::SaveSearch { .. }
@@ -1801,7 +1987,12 @@ impl Finder {
                     }
                 }
                 _ => match &mut self.sheet {
-                    Some(Sheet::GoTo(field) | Sheet::SaveSearch { name: field, .. }) => {
+                    Some(
+                        Sheet::GoTo(field)
+                        | Sheet::Connect(field)
+                        | Sheet::SaveSearch { name: field, .. }
+                        | Sheet::Info { comment: field, .. },
+                    ) => {
                         field.key(k, cx);
                     }
                     Some(Sheet::Batch { fields, focus, .. }) => {
@@ -1947,6 +2138,14 @@ fn tree_size(path: &Path) -> u64 {
         .sum()
 }
 
+fn total_size(path: &Path) -> u64 {
+    match path.symlink_metadata() {
+        Ok(m) if m.is_dir() => tree_size(path),
+        Ok(m) => m.len(),
+        Err(_) => 0,
+    }
+}
+
 fn preview(item: &Item) -> Preview {
     let details = || {
         let size = if item.folder {
@@ -1961,6 +2160,9 @@ fn preview(item: &Item) -> Preview {
     }
     if item.folder || item.app.is_some() {
         return details();
+    }
+    if let Some(pages) = extra::pictures(&item.path) {
+        return Preview::Pages(pages);
     }
     excerpt(&item.path).map_or_else(details, Preview::Text)
 }

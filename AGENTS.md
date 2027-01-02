@@ -39,3 +39,25 @@ Aim for better efficiency than GNOME on Magnolia while preserving visual quality
 ## Native applications
 
 Write Luma's own applications in Rust. Follow Apple's macOS Human Interface Guidelines for placement, behavior and keyboard navigation while keeping Luma's artwork original. Measure launch cost, idle and active CPU, proportional memory and graphics work on Magnolia. Prefer on-demand tools. Clearly identify external application launchers and distinguish prototypes from complete replacements.
+
+### Native icon and window checks
+
+For each new native application or change to its icon, window chrome or renderer, complete the applicable checks before publishing the change.
+
+- Keep a single approved SVG for the package and the shell. Map the exact desktop and Wayland ID through the native artwork cache in `experiments/gpui/src/dock.rs` and the application catalog. Include apps outside the default pins. Never add a default pin just to make the renderer find an icon. Use the physical size at the current scale, including magnification and drag. Keep the generic image path for external apps.
+- Extend `native_icons_render_in_color_and_reuse_their_source` to cover the new ID and all cached sizes. Verify transparency, antialiasing and cache reuse. Inspect original captures of the installed desktop entry in the grid and in the Dock at rest and magnified. Reject jagged contours, white rims, double backgrounds and clipped artwork.
+- Use luma-ui controls and a consistent radius for floating window surfaces. Apply matching radii to opaque title bars, sidebars, bottom panels and other children that touch the perimeter. GPUI rectangular overflow clipping alone leaves square corners. Check all four corners over a contrasting background in normal, resized and alternate content states. Respect fullscreen and tiled geometry.
+- Check 1× and a fractional or high-density scale in Luma. For a light window over a dark background, run `python3 tools/check_window_corners.py FRAME.rgba FRAME_WIDTH X Y WIDTH HEIGHT RADIUS` on the raw preview using physical pixels. Compare before and after at native resolution. Archive evidence and identify any untested modes explicitly.
+
+### Application process architecture
+
+Follow [application architecture](docs/application-architecture.md). Use GPUI, native Wayland and hardware acceleration with Smithay. Keep independent apps in independent failure domains. Normally use one primary graphical process per application per user graphical session. Modules and crates do not define process boundaries. Document security, stability, isolation or lifecycle exceptions.
+
+- Reuse the running instance and compatible graphics resources for additional windows, documents, tabs and views. Never relaunch the executable from inside the app for these. Route concurrent external and desktop-entry requests before graphics startup. Scope IPC to the user's session, respect compositor activation and focus, and avoid permanent brokers.
+- Keep document contents, history, selection, edits and recovery independent. Protect unsaved work, distinguish window close from application quit, release closed resources and stop after the final window unless justified work remains.
+- Keep one Settings identity, process, main window, sidebar and Dock entry. Load categories as internal sections on demand. Isolate privileged work.
+- Evaluate the shell's existing graphics runtime for lightweight surfaces. Preserve responsiveness and restartability. Keep blocking work off UI threads and unrelated apps out of the shell.
+- Check luma-ui first and reuse common controls, navigation, toolbars, interactions and tokens. Keep business logic in the app. Share nonvisual lifecycle code separately where justified.
+- Measure marginal process and window costs on real apps. Avoid redundant GPUI and device initialization. Initialize lazily, bound caches, release resources and avoid idle redraw. Preserve international fonts, accessibility and hardware support. Keep dependency patches reproducible and reversible.
+
+**Definition of done.** Verify applicable lifecycle, multiple windows and documents, activation, release, failure isolation, keyboard, localization, unsaved work, Dock and switcher integration, performance and regressions. Record virtual and physical coverage separately. See the [lifecycle probes](benchmarks/application-lifecycle/README.md).

@@ -296,6 +296,7 @@ impl App {
                     "close" => top(&w).send_close(),
                     "fullscreen" => self.toggle_fullscreen(w),
                     "hide" => self.execute(input::Shortcut::Hide),
+                    "quit" if id == "org.luma.Trazo" => self.type_command("q"),
                     "quit" => self.execute(input::Shortcut::Quit),
                     _ if op.starts_with("edit-") => self.type_command(&op[5..]),
                     _ => (),
@@ -320,7 +321,6 @@ impl App {
                             .send_to(b"network", self.runtime.join("luma-settings"));
                     }
                 } else {
-                    let _ = std::fs::remove_file(self.runtime.join("luma-settings"));
                     self.notify_panel(if verb == "settings" {
                         "launch-settings"
                     } else {

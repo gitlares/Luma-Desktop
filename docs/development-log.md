@@ -2,6 +2,10 @@
 
 **Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
 
+## January 2, 2027 · Notes autosave
+
+The standalone Notes client now saves locally. A [disposable Magnolia test](screenshots/trazo-0f05026a/README.md) verified write failure, retry and restoration after forced process termination. See [storage behavior and limitations](../experiments/gpui/notes.md). Physical logout and power loss remain unverified. The same preview verified Trazo’s native icon rendering in the application grid and Dock, and checked all four window corners at 1× and 1.5×.
+
 ## 0.1.0 · Magnolia, 31 December 2026
 
 Magnolia is the minimum test machine. Ubuntu 26.04.1 LTS, Ryzen 5 5500, 8 GB RAM, Radeon RX 6500 XT and one HDMI monitor at 1920 × 1080, 75 Hz.
@@ -483,3 +487,19 @@ Virtual measurements on Magnolia, 1920 × 1080, six small files in the home fold
 | After | 58604, 58849, 59120 | 0, 0, 1 | 53763592 |
 
 The runs overlap, so no memory difference is claimed. Graphics memory, latency and photo folders were not measured.
+
+## 2027-01-02 · Application ownership and Trazo
+
+Adopted the [native application policy](application-architecture.md). Trazo now handles find and replace, private snapshots, confirmation before restoring copies, shared external activation and multiple windows. Finder, Settings, Terminal, Calculator, Notes and the application browser use the same activation adapter. Packaging guards Linux GPUI keyboard state. No remote release or deployment of this migration.
+
+[Five alternating Magnolia runs](../benchmarks/application-lifecycle/README.md) in a private Luma preview reduced ten-document client PSS from 314.0 to 97.3 MiB. Confirmed one Vulkan device in a separate ten-window trace. A high simultaneous window count retained host memory after close. The resource experiment remains optional. See L70–L77 for physical acceptance. [Development frames](screenshots/2027-01-02-trazo-lifecycle/README.md) use only synthetic data. No screenshots were taken for individual timing runs or failed startup attempts.
+
+## 2027-01-02 · Files integration
+
+Merged 0295238 locally with application ownership at f5da0d4. Ported activation to finder/mod.rs and kept the new tab closure behavior, start-location preferences and file actions. Two role runs passed. Two folders in one launch shared a process. Closing an extra tab preserved both windows before progressive close. The [Files preview](screenshots/f5da0d4-files/README.md) passed 27 checks with a temporary home, including undo, Trash, batch rename, aliases, archives, tags and a saved Smart Folder. The probe reported a GDK disconnect when the private display shut down. This was a virtual session. The installed desktop and physical input remain unverified.
+
+## January 2, 2027 · Files: conflicts, Get Info and previews
+
+Copies and moves report progress and can be stopped. Taken names offer Skip, Merge, Replace and Keep Both. Folders can keep their own view. Get Info edits permissions and comments and summarizes several items. Quick Look shows PDF pages and video stills through the system's `pdftoppm` and `totem-video-thumbnailer`. Connect to Server mounts addresses that need no password through `gio`. No new Cargo dependency.
+
+On Magnolia, 65 GPUI tests and the 29 checks of `probe-finder.sh` passed in a virtual session. Connect to Server was not tried against a server. No new resource measurements.

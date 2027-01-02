@@ -55,9 +55,18 @@ printf 'Source: luma-desktop\n\nPackage: luma-desktop\nArchitecture: amd64\n' > 
 depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info "$@")
 depends=${depends#shlibs:Depends=}
 mkdir "$root/DEBIAN"
+install -m755 "$deb/postinst" "$root/DEBIAN/postinst"
+install -m755 packaging/os/files/usr/bin/luma-update "$lib/update"
+install -m644 packaging/os/files/usr/share/keyrings/luma-archive.asc "$lib/archive.asc"
+install -m644 "$deb/stable.sources" "$lib/stable.sources"
 echo /etc/pam.d/luma-lock > "$root/DEBIAN/conffiles"
 sed -e "s|@VERSION@|$LUMA_VERSION|" -e "s|@DEPENDS@|$depends|" \
     -e "s|@SIZE@|$(du -sk "$root/usr" | cut -f1)|" "$deb/control" > "$root/DEBIAN/control"
+for lang in en es; do
+    notes=$(cat "$deb/notes.$lang")
+    [ -n "$notes" ] && [ "$(printf '%s' "$notes" | wc -l)" = 0 ] || exit 1
+    printf 'X-Luma-Notes-%s: %s\n' "$lang" "$notes" >> "$root/DEBIAN/control"
+done
 cat "$root/DEBIAN/control"
 
 # Configuration-only packages.
@@ -71,6 +80,7 @@ for name in os installer; do
     install -Dm644 LICENSE "$root/usr/share/doc/luma-$name/copyright"
     mkdir "$root/DEBIAN"
     if [ "$name" = os ]; then
+        ln -sf /usr/lib/luma/update "$root/usr/bin/luma-update"
         mkdir -p "$root/usr/share/luma"
         sh packaging/os/boot/images.sh "$root/usr/share/plymouth/themes/luma" "$root/usr/share/luma"
         install -m755 packaging/os/boot/postinst packaging/os/boot/prerm "$root/DEBIAN"

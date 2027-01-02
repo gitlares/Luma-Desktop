@@ -25,7 +25,7 @@ impl From<std::io::Error> for Problem {
 }
 type Result<T> = std::result::Result<T, Problem>;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct File {
     pub path: Option<PathBuf>,
     original: Vec<u8>,
@@ -67,6 +67,7 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 
 impl File {
     pub fn open(path: PathBuf) -> Result<(Self, String)> {
+        let path = fs::canonicalize(path)?;
         let rtf = rich(&path)?;
         let original = read(&path)?;
         let text = std::str::from_utf8(&original).map_err(|_| Problem::Unsupported)?;
@@ -136,7 +137,12 @@ impl File {
         if same && self.imported {
             return Err(Problem::Conflict);
         }
-        let temp = path.with_file_name(format!(".luma-trazo-{}.tmp", std::process::id()));
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let temp = path.with_file_name(format!(
+            ".luma-trazo-{}-{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         let mut out = fs::OpenOptions::new()
             .create_new(true)
             .write(true)
@@ -463,7 +469,14 @@ mod tests {
             File::default().save(path.clone(), editor.document()),
             Err(Problem::Conflict)
         );
-        assert_eq!(fs::read_to_string(path).unwrap(), "out of band");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "out of band");
+        let alias = dir.join("alias.txt");
+        std::os::unix::fs::symlink(&path, &alias).unwrap();
+        assert_eq!(File::open(alias).unwrap().0.path, Some(path.clone()));
+        fs::remove_file(&path).unwrap();
+        assert!(file.save(path.clone(), editor.document()).is_err());
+        assert!(!path.exists());
+        assert!(File::open(path).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

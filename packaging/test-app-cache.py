@@ -14,18 +14,27 @@ def crate(root, name, source, extra=""):
     (root / "Cargo.toml").write_text(
         f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2024"\n{extra}'
     )
-    (root / "src" / ("lib.rs" if name == "luma-ui" else "main.rs")).write_text(source)
+    (root / "src" / ("lib.rs" if name in {"luma-ui", "luma-app"} else "main.rs")).write_text(source)
 
 
 def check(root):
     env = dict(os.environ, LUMA_BUILD_IMAGE="builder-a", CARGO_NET_OFFLINE="true")
     env.pop("CARGO_TARGET_DIR", None)
+    builder = root / "tools/build_gpui_lab.py"
+    builder.parent.mkdir()
+    builder.write_text("""import os, subprocess, sys
+subprocess.run(["cargo", "build", "--locked", "--offline", "--profile", os.environ["LUMA_PROFILE"],
+                "--manifest-path", sys.argv[1] + "/Cargo.toml"], check=True)
+""")
+    lifecycle = root / "crates/luma-app"
+    crate(lifecycle, "luma-app", "")
     ui = root / "crates/luma-ui"
     crate(ui, "luma-ui", 'pub const THEME: &str = "blue";')
     for name in APPS:
         app = root / "apps" / name
         crate(app, f"luma-{name}", 'fn main(){println!("{}", luma_ui::THEME);}', """
 [dependencies]
+luma-app = { path = "../../crates/luma-app" }
 luma-ui = { path = "../../crates/luma-ui" }
 [profile.compact]
 inherits = "release"
@@ -56,6 +65,11 @@ inherits = "release"
     (ui / "src/lib.rs").write_text('pub const THEME: &str = "green";')
     build(*APPS)
     assert subprocess.check_output([exe]) == b"calc green\n"
+    (lifecycle / "src/lib.rs").write_text("pub struct Session;")
+    build(*APPS)
+    builder.write_text(builder.read_text() + "# Updated keyboard patch")
+    build(*APPS)
+    build()
     exe.write_bytes(b"damaged")
     build("calculator")
     assert subprocess.check_output([exe]) == b"calc green\n"
@@ -72,7 +86,7 @@ inherits = "release"
     source.write_text("fn main() {}")
     build("calculator")
     build()
-    print("PASS app reuse, old timestamps, shared UI, damage, deletion, lockfile, image and failure")
+    print("PASS app reuse, old timestamps, shared crates, keyboard builder, damage, deletion, lockfile, image and failure")
 
 
 if __name__ == "__main__":
