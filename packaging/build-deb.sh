@@ -9,7 +9,7 @@ mkdir -p packaging/out
 docker run --rm --platform linux/amd64 -e LUMA_VERSION="$version" -e LUMA_SKIP_BUILD -e CARGO_HOME=/cargo \
     -v "$PWD:/src" -v luma-cargo:/cargo \
     -v luma-gpui:/src/experiments/gpui/target -v luma-comp:/src/experiments/compositor/target \
-    -v luma-stage:/stage -w /src luma-build sh packaging/deb/build.sh
+    -v luma-term:/src/apps/terminal/target -v luma-stage:/stage -w /src luma-build sh packaging/deb/build.sh
 # Pack on the host architecture. tar fails under amd64 emulation on Apple silicon.
 docker build -q --target image -t luma-image packaging >/dev/null
 exec docker run --rm -v "$PWD/packaging/out:/out" -v luma-stage:/stage luma-image sh -ec '

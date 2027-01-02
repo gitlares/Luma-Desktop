@@ -64,11 +64,15 @@ mkdir -p "$root/etc/netplan"
 printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > "$root/etc/netplan/01-network-manager.yaml"
 chmod 600 "$root/etc/netplan/01-network-manager.yaml"
 printf 'GRUB_DEFAULT=0\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2\nGRUB_DISTRIBUTOR=Luma\nGRUB_CMDLINE_LINUX_DEFAULT="quiet"\n' > "$root/etc/default/grub"
-# Remote help is off until someone runs: sudo ssh-keygen -A; sudo systemctl enable --now ssh
+# Remote help is off until someone runs: sudo systemctl enable --now ssh
 chr systemctl disable ssh.service ssh.socket
 rm -f "$root"/etc/ssh/ssh_host_*
 mkdir -p "$root/etc/ssh/sshd_config.d"
 echo 'PasswordAuthentication no' > "$root/etc/ssh/sshd_config.d/10-luma.conf"
+# Each computer makes its own host keys. sshd checks them before it starts.
+mkdir -p "$root/etc/systemd/system/ssh.service.d"
+printf '[Service]\nExecStartPre=\nExecStartPre=/usr/bin/ssh-keygen -A\nExecStartPre=/usr/sbin/sshd -t\n' \
+    > "$root/etc/systemd/system/ssh.service.d/luma.conf"
 chr systemctl enable greetd NetworkManager systemd-resolved
 chr systemctl set-default graphical.target
 chr update-initramfs -u -k all

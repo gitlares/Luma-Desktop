@@ -1,0 +1,5 @@
+#!/bin/sh
+# Live media only. casper's 25adduser clears the password at every start. Remember the one
+# a drive that keeps changes already has, so that 75luma-setup can put it back.
+case "${1:-}" in prereqs) exit 0 ;; esac
+[ -z "${USERNAME:-}" ] || grep "^$USERNAME:" /root/etc/shadow > /luma-shadow 2>/dev/null || :

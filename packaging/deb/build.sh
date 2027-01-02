@@ -12,6 +12,7 @@ if [ "${LUMA_SKIP_BUILD:-}" != 1 ]; then
         --manifest-path experiments/compositor/Cargo.toml
     # Same variant as the physical measurements.
     LUMA_LAZY_FONTS=1 LUMA_NOTIFICATIONS=1 python3 tools/build_gpui_lab.py
+    cargo build --locked --profile compact -j4 --manifest-path apps/terminal/Cargo.toml
 fi
 rm -rf /stage/*
 root=/stage/luma-desktop
@@ -19,6 +20,12 @@ lib=$root/usr/lib/luma
 # The session scripts use paths relative to the repository, so keep that layout.
 install -Dm755 experiments/compositor/target/release/luma-compositor -t "$lib/experiments/compositor/target/release"
 install -Dm755 experiments/gpui/target/luma-gpui-vulkan "$lib/experiments/gpui/target/release/luma-gpui"
+# The Dock looks for the terminal next to its own program.
+install -Dm755 apps/terminal/target/compact/luma-terminal -t "$lib/experiments/gpui/target/release"
+install -d "$root/usr/bin"
+ln -s ../lib/luma/experiments/gpui/target/release/luma-terminal "$root/usr/bin/luma-terminal"
+install -Dm644 apps/terminal/org.luma.Terminal.desktop -t "$root/usr/share/applications"
+install -Dm644 assets/brand/terminal.svg "$root/usr/share/icons/hicolor/scalable/apps/org.luma.Terminal.svg"
 strip "$lib/experiments/compositor/target/release/luma-compositor" "$lib/experiments/gpui/target/release/luma-gpui"
 install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh experiments/compositor/keyboard.sh \
     experiments/compositor/wallpaper.sh "$lib/experiments/compositor"
@@ -35,7 +42,8 @@ mkdir "$work/debian"
 printf 'Source: luma-desktop\n\nPackage: luma-desktop\nArchitecture: amd64\n' > "$work/debian/control"
 depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info \
     "$lib/experiments/compositor/target/release/luma-compositor" \
-    "$lib/experiments/gpui/target/release/luma-gpui" | sed 's/^shlibs:Depends=//')
+    "$lib/experiments/gpui/target/release/luma-gpui" \
+    "$lib/experiments/gpui/target/release/luma-terminal" | sed 's/^shlibs:Depends=//')
 mkdir "$root/DEBIAN"
 sed -e "s|@VERSION@|$LUMA_VERSION|" -e "s|@DEPENDS@|$depends|" \
     -e "s|@SIZE@|$(du -sk "$root/usr" | cut -f1)|" "$deb/control" > "$root/DEBIAN/control"
