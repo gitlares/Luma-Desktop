@@ -7,6 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 pub struct Viewer {
     path: PathBuf,
     source: Option<Arc<std::fs::File>>,
+    tile: bool,
     viewport: (f32, f32),
     spanish: bool,
     index: u32,
@@ -24,6 +25,7 @@ impl Viewer {
             Self {
                 path,
                 source: None,
+                tile: false,
                 viewport,
                 spanish: language == "es",
                 index: 0,
@@ -48,6 +50,28 @@ impl Viewer {
         let view = Self::open(path, viewport, language, cx);
         view.update(cx, |v, _| v.source = Some(file));
         view
+    }
+    /// The print sidebar uses the same worker and frame lifecycle as Files.
+    pub fn thumbnail(
+        file: Arc<std::fs::File>,
+        index: u32,
+        viewport: (f32, f32),
+        language: &str,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let view = Self::open_file(file, viewport, language, cx);
+        view.update(cx, |v, _| {
+            v.index = index;
+            v.tile = true;
+        });
+        view
+    }
+    pub fn page_count(&self) -> u32 {
+        self.pages
+    }
+    pub fn show_page(&mut self, index: u32, cx: &mut Context<Self>) {
+        self.index = index;
+        cx.notify()
     }
     /// Forward unhandled navigation shortcuts from a containing window.
     pub fn key(&mut self, k: &Keystroke, cx: &mut Context<Self>) -> bool {
@@ -131,6 +155,50 @@ impl Viewer {
 impl Render for Viewer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.refresh(w, cx);
+        if self.tile {
+            let mut tile = div().flex().items_center().justify_center().size_full();
+            if let Some((image, width, height)) = &self.frame {
+                let label = if self.spanish {
+                    format!("Página {} de {}", self.index + 1, self.pages)
+                } else {
+                    format!("Page {} of {}", self.index + 1, self.pages)
+                };
+                tile = tile.child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .w(px(*width))
+                        .h(px(*height))
+                        .shadow_md()
+                        .bg(white())
+                        .child(img(image.clone()).size_full())
+                        .child(
+                            row()
+                                .absolute()
+                                .bottom(px(8.))
+                                .w_full()
+                                .justify_center()
+                                .child(
+                                    div()
+                                        .rounded_full()
+                                        .px(px(10.))
+                                        .py(px(2.))
+                                        .bg(rgba(0xf2f2f4ee))
+                                        .text_color(rgb(0x24242a))
+                                        .text_size(px(11.))
+                                        .child(label),
+                                ),
+                        ),
+                );
+            } else if self.pending.is_none() {
+                tile = tile.child(if self.spanish {
+                    "Página no disponible"
+                } else {
+                    "Page unavailable"
+                });
+            }
+            return tile;
+        }
         let button = |label: &'static str, enabled: bool, change: fn(&mut Self)| {
             row()
                 .id(label)

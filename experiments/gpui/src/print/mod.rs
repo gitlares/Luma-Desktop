@@ -12,19 +12,23 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
+mod capabilities;
 mod dialog;
+mod options;
 mod portal;
+use options::Options;
 
 enum Preview {
     Unavailable,
-    Prepare,
+    Spool,
+    Prepare(usize),
     Ready(Arc<fs::File>, Option<PathBuf>),
 }
 enum Target {
     // A draft only. It never grants permission to write.
-    Review(PathBuf),
-    Pdf(Destination),
-    Printer(String),
+    Review(PathBuf, String, Options),
+    Pdf(Destination, Options),
+    Printer(String, Options),
 }
 struct Cancel {
     closed: AtomicBool,
@@ -46,6 +50,7 @@ impl Cancel {
     }
 }
 struct Prompt {
+    parent: String,
     preview: Preview,
     name: String,
     printers: Vec<String>,
@@ -60,12 +65,14 @@ async fn choose(
     printers: Vec<String>,
     cancel: Arc<Cancel>,
     preview: Preview,
+    parent: String,
 ) -> Option<Target> {
     let reply = Slot::new();
     inbox
         .send(Prompt {
             name,
             preview,
+            parent,
             printers,
             cancel,
             reply: Arc::new({
@@ -161,14 +168,71 @@ fn cups(mut stream: UnixStream, inbox: &Inbox) -> io::Result<()> {
     if !(6..=MAX_JOB).contains(&bytes) {
         return Err(io::ErrorKind::InvalidData.into());
     }
+    let preview = if name.last() == Some(&b' ') {
+        Preview::Spool
+    } else {
+        Preview::Unavailable
+    };
     let name = luma_pdf::delivery::title(&String::from_utf8_lossy(&name));
+    let target = cups_choose(&mut stream, inbox, name.clone(), preview)?;
+    match target {
+        Some(Target::Pdf(dest, _)) => {
+            stream.write_all(&[1])?;
+            dest.save(&mut stream, bytes, true, || false)?;
+        }
+        Some(Target::Review(draft, ..)) => {
+            stream.write_all(&[3])?;
+            let file = Arc::new(receive_preview(&mut stream, bytes)?);
+            let preview = Preview::Ready(file.clone(), Some(draft));
+            let Some(Target::Pdf(dest, _)) = cups_choose(&mut stream, inbox, name, preview)? else {
+                return stream.write_all(&[0]);
+            };
+            dest.save(&*file, bytes, true, || false)?;
+        }
+        _ => return stream.write_all(&[0]),
+    }
+    stream.write_all(&[2])
+}
+
+// The private runtime file is unlinked before writing any job data. Only
+// the read-only descriptor survives, shared by preview and final delivery.
+fn receive_preview(stream: &mut UnixStream, bytes: u64) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or(io::ErrorKind::NotFound)?);
+    let path = dir.join(format!(".print-{}", std::process::id()));
+    let mut out = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)?;
+    let input = fs::File::open(&path);
+    fs::remove_file(path)?;
+    let input = input?;
+    let mut header = [0; 5];
+    stream.read_exact(&mut header)?;
+    if &header != b"%PDF-" {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    out.write_all(&header)?;
+    if io::copy(&mut stream.take(bytes - 5), &mut out)? != bytes - 5 {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(input)
+}
+fn cups_choose(
+    stream: &mut UnixStream,
+    inbox: &Inbox,
+    name: String,
+    preview: Preview,
+) -> io::Result<Option<Target>> {
     let cancel = Cancel::new();
     let (tx, rx) = std::sync::mpsc::channel();
     inbox
         .send(Prompt {
             name,
             printers: vec![],
-            preview: Preview::Unavailable,
+            preview,
+            parent: String::new(),
             cancel: cancel.clone(),
             reply: Arc::new(move |value| {
                 let _ = tx.send(value);
@@ -203,10 +267,5 @@ fn cups(mut stream: UnixStream, inbox: &Inbox) -> io::Result<()> {
         }
     };
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let Some(Target::Pdf(dest)) = target else {
-        return stream.write_all(&[0]);
-    };
-    stream.write_all(&[1])?;
-    dest.save(&mut stream, bytes, true, || false)?;
-    stream.write_all(&[2])
+    Ok(target)
 }

@@ -97,6 +97,9 @@ fn options() -> WindowOptions {
 
 /// Show the icons and keep them current.
 pub fn watch(cx: &mut App) {
+    if let Some(home) = std::env::var_os("HOME") {
+        super::files::create_user_folders(home.as_ref());
+    }
     let folder = desktop_folder();
     // The system can run out of watchers. Then look every few seconds.
     let changes = luma_app::watch(&folder)

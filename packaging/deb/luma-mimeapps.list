@@ -1,0 +1,7 @@
+[Default Applications]
+inode/directory=org.luma.Finder.desktop
+text/plain=org.luma.Trazo.desktop
+text/markdown=org.luma.Trazo.desktop
+application/rtf=org.luma.Trazo.desktop
+text/rtf=org.luma.Trazo.desktop
+application/x-zerosize=org.luma.Trazo.desktop

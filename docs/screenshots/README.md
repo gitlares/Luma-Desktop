@@ -1,5 +1,13 @@
 # Luma screenshot history
 
+## Print sheet · working tree based on 3778cae
+
+[Printer capability and layout checks](print-3778cae/README.md), January 2, 2027.
+
+## Printing · working tree based on 9d12f03
+
+[Preview, options and Wayland parent windows](print-9d12f03/README.md), January 2, 2027.
+
 ## Luma PDF · working tree based on 188572e
 
 [Save dialog and portal tests](pdf-portal-188572e/README.md) on Magnolia at 1× and 1.5×, January 2, 2027.

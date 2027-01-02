@@ -83,6 +83,7 @@ mod cursor;
 mod delegates;
 mod devices;
 mod dialogs;
+mod portal_parent;
 mod gestures;
 mod input;
 mod lock;
@@ -157,6 +158,7 @@ struct App {
     dh: DisplayHandle,
     compositor_state: CompositorState,
     xdg: XdgShellState,
+    exports: std::collections::HashMap<String,WlSurface>,
     shm_state: ShmState,
     seat_state: SeatState<Self>,
     data_device_state: DataDeviceState,
@@ -473,7 +475,14 @@ impl XdgShellHandler for App {
     fn app_id_changed(&mut self, s: ToplevelSurface) {
         if let Some(w) = self.find(s.wl_surface()) {
             let size = self.extent();
-            let identity = app_id(&w);
+            let mut identity = app_id(&w);
+            if let Some(token) = identity.strip_prefix("org.luma.PDF.") {
+                self.link_portal(&s, token);
+                if self.find(s.wl_surface()).is_none() {
+                    return;
+                }
+                identity = app_id(&w);
+            }
             let pos = match identity.as_str() {
                 "org.luma.Notes" => (
                     ((size.w - 844) / 2).max(0),
@@ -519,7 +528,7 @@ impl XdgShellHandler for App {
                         .unwrap_or(origin)
                 }
                 "org.luma.PDF" => {
-                    let (width, height) = surfaces::PDF_DIALOG;
+                    let (width, height) = surfaces::print_size(size.w, size.h);
                     (((size.w - width) / 2).max(0), ((size.h - height) * 2 / 5).max(surfaces::BAR))
                 }
                 "org.luma.About" | "org.luma.Alert" => {
@@ -554,6 +563,7 @@ impl XdgShellHandler for App {
         self.adopt(&s);
     }
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.exports.retain(|_,window|window!=surface.wl_surface());
         self.forget_inactive(&surface);
         if self
             .resize
@@ -867,7 +877,9 @@ fn main() -> Result<()> {
     let mut trial = vulkan::Trial::new(&render_node, width, height, scale)?;
     let effects_lab = std::env::var("LUMA_EFFECTS_LAB").as_deref() == Ok("1");
     smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<App>(&dh);
+    portal_parent::register(&dh);
     let mut state = App {
+        exports: Default::default(),
         lock: None,
         idle: idle::Idle::new(direct),
         leave: None,

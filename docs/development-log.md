@@ -1,6 +1,14 @@
 # Development log
 
+## January 2, 2027 · Printer-aware print sheet
+
+[Side-by-side print dialog](screenshots/print-3778cae/README.md) tested with GTK 3, CUPS and two simulated printer profiles. Local IPP detection filters controls by queue. The panel passed 86 tests, Trazo 12 and the compositor 49. The privileged uinput test was skipped. No physical printer validation.
+
 **Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
+
+## January 2, 2027 · Print options and parent windows
+
+[Print checks](screenshots/print-9d12f03/README.md) covered CUPS preview, cancellation, GTK layout and modal placement, and IPP job attributes with a simulated queue. Passed 84 panel tests, 49 compositor tests, 12 Trazo tests, 6 PDF library tests including native roundtrip and 4 backend tests. Skipped the privileged uinput test. No physical printer or installed package verification.
 
 ## January 2, 2027 · XDG print preview
 
@@ -556,3 +564,7 @@ Early in the work one key was lost when typing immediately after returning to a 
 Not checked: physical hardware, two displays with these changes, laptop batteries, video playback inhibiting the timer, and an update from a published package. Memory in the virtual machine is not comparable with Magnolia, so no figures are recorded as a result.
 
 The Dock now ends with Downloads and the Trash, which open in Files. Their artwork is original. 81 GPUI tests passed on Magnolia and the Trash was seen opening from the Dock in a virtual session. The Trash icon does not yet show whether it is full.
+
+## January 2, 2027 · Standard folders and default applications
+
+The sidebar lists only folders that exist, and nothing created them for a new account, so the session now creates the missing ones where `user-dirs.dirs` places them. The package declared no default applications, so text files went to whatever editor the system had, if any: `luma-mimeapps.list` makes Trazo open text and rich text and Files open folders, and a personal choice still wins. Checked on Magnolia with 87 GPUI tests and `gio mime` over a temporary data directory. Not checked on an installed package or on the MacBook.

@@ -14,7 +14,7 @@ def crate(root, name, source, extra=""):
     (root / "Cargo.toml").write_text(
         f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2024"\n{extra}'
     )
-    (root / "src" / ("lib.rs" if name in {"luma-ui", "luma-app"} else "main.rs")).write_text(source)
+    (root / "src" / ("lib.rs" if name in {"luma-ui", "luma-app", "luma-pdf"} else "main.rs")).write_text(source)
 
 
 def check(root):
@@ -30,6 +30,8 @@ subprocess.run(["cargo", "build", "--locked", "--offline", "--profile", os.envir
     crate(lifecycle, "luma-app", "")
     ui = root / "crates/luma-ui"
     crate(ui, "luma-ui", 'pub const THEME: &str = "blue";')
+    pdf = root / "crates/luma-pdf"
+    crate(pdf, "luma-pdf", "")
     for name in APPS:
         app = root / "apps" / name
         crate(app, f"luma-{name}", 'fn main(){println!("{}", luma_ui::THEME);}', """
@@ -40,6 +42,9 @@ luma-ui = { path = "../../crates/luma-ui" }
 inherits = "release"
 [workspace]
 """)
+        if name == "trazo":
+            with (app / "Cargo.toml").open("a") as manifest:
+                manifest.write('\n[dependencies.luma-pdf]\npath = "../../crates/luma-pdf"\n')
         subprocess.run(["cargo", "generate-lockfile"], cwd=app, env=env, check=True)
 
     def build(*misses, fails=False):
@@ -52,6 +57,8 @@ inherits = "release"
                 assert reused == (name not in misses), (name, result.stdout, result.stderr)
 
     build(*APPS)
+    (pdf / "src/lib.rs").write_text("pub struct Document;")
+    build("trazo")
     calc = root / "apps/calculator"
     exe = calc / "target/compact/luma-calculator"
     source = calc / "src/main.rs"
