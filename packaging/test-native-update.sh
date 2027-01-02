@@ -16,6 +16,10 @@ for v in 1 2; do
   mkdir -p /tmp/p/DEBIAN
   printf 'Package: luma-desktop\nVersion: %s\nArchitecture: all\nMaintainer: Lab <a@example.org>\nDescription: test\nX-Luma-Notes-en: Changes %s\nX-Luma-Notes-es: Cambios %s\n' "$v" "$v" "$v" >/tmp/p/DEBIAN/control
   dpkg-deb -b /tmp/p "$dir" >/dev/null
+  if [ "${TEST_OS:-}" = 1 ]; then
+      sed -i 's/Package: luma-desktop/Package: luma-os/' /tmp/p/DEBIAN/control
+      dpkg-deb -b /tmp/p "$dir" >/dev/null
+  fi
 done
 cp "$dir"/*_1_all.deb /tmp/archive/apt-stable/
 dpkg -i "$dir"/*_1_all.deb >/dev/null
@@ -37,7 +41,9 @@ grep -q apt-testing "$source"
 if "$helper" --install 3; then exit 1; fi
 "$helper" --install 2 >/tmp/result
 test "$(dpkg-query -W -f='${Version}' luma-desktop)" = 2
-! dpkg-query -W luma-os 2>/dev/null
+if [ "${TEST_OS:-}" = 1 ]; then
+    test "$(dpkg-query -W -f='${Version}' luma-os)" = 2
+elif dpkg-query -W luma-os 2>/dev/null; then exit 1; fi
 "$helper" --stable >/tmp/result
 test "$(sed -n '2p' /tmp/result)" = 2
 cp "$source" /tmp/old
@@ -47,4 +53,7 @@ cmp /tmp/old "$source"
 kill "$server"
 "$helper" --restore 1 >/tmp/result
 test "$(sed -n '2p' /tmp/result)" = 1
-echo 'PASS signed channel switching, notes, version pin, desktop-only upgrade, failed signature and offline rollback'
+if [ "${TEST_OS:-}" = 1 ]; then
+    test "$(dpkg-query -W -f='${Version}' luma-os)" = 1
+fi
+echo "PASS signed channel switching, notes, version pin, upgrade (OS=${TEST_OS:-0}), failed signature and offline rollback"

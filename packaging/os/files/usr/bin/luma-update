@@ -34,7 +34,7 @@ es*)
     t_askback='Presiona Intro para volver a la versión anterior, o q para no hacerlo. '
     t_close='Presiona Intro para cerrar.' ;;
 *)
-    t_current='Luma is up to date.' t_new='New version:' t_size='Download:'
+    t_installing='Restoring the previous version…'
     t_failed='The installation failed. Luma is still at version:' t_done='Done. Installed version:'
     t_restart='Press Enter to restart Luma. Save your work first: open apps will close. q to do it later. '
     t_logout='Log out and log in again to use it.'
