@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Luma Desktop — Linux</title>
+<meta name="description" content="An independent Linux desktop inspired by macOS. Keep using an older Intel Mac or enjoy familiar workflows on your own Linux PC.">
+<link rel="icon" href="luma.png">
+<link rel="stylesheet" href="font.css">
+<link rel="stylesheet" href="style.css">
+<script defer src="site.js"></script>
+</head>
+<body id="home">
+<header>
+  <nav>
+    <a class="brand" aria-label="Luma Desktop" href="#home"><img width="34" height="34" src="luma.png" alt="">Luma Desktop</a>
+    <a class="wide" href="#tour" data-es="Recorrido">Tour</a>
+    <a class="wide" href="https://github.com/gitlares/Luma-Desktop/blob/main/docs/roadmap.md" data-es="Hoja de ruta">Roadmap</a>
+    <a href="https://github.com/gitlares/Luma-Desktop">GitHub <span aria-hidden="true">↗</span></a>
+    <a class="wide" href="#support" data-es="Apoyar">Support</a>
+    <a id="locale" href="?lang=es" lang="es">ES</a>
+    <a class="primary" href="#install" data-es="Probar Luma">Try Luma</a>
+  </nav>
+</header>
+<main>
+  <section class="hero">
+    <h1 class="ts-title">Luma Desktop</h1>
+    <p data-es="La sencillez de macOS con la libertad de Linux.">The simplicity of macOS with the freedom of Linux.</p>
+    <div class="notebook">
+      <a class="display" href="desktop.webp">
+        <img src="desktop.webp" width="2880" height="1800" fetchpriority="high" alt="Luma Desktop with Notes, Terminal and the Dock" data-alt="Luma Desktop con Notas, Terminal y el Dock">
+      </a>
+      <div class="base"></div>
+    </div>
+  </section>
+  <div class="audiences">
+    <section>
+      <h2 data-es="Otra vida para tu Mac.">A second life for your Mac.</h2>
+      <p data-es="Tu Mac con procesador Intel puede seguir siendo útil después de su última actualización. Con Luma puedes pasar a Linux y conservar los menús, el Dock y los atajos que ya conoces.">Your Intel Mac can keep going long after its last update. Luma lets you switch to Linux and keep the menus, Dock and shortcuts you know.</p>
+      <a href="https://github.com/gitlares/Luma-Desktop/blob/main/docs/roadmap.md#older-macs" data-es="Ver pruebas en MacBook Pro de 2015">See the 2015 MacBook Pro tests</a>
+    </section>
+    <section>
+      <h2 data-es="Tu PC. Tu Linux.">Your PC. Your Linux.</h2>
+      <p data-es="Disfruta de la sencillez de macOS sin tener que comprar una Mac. Tú eliges el hardware y conservas tu shell, tus herramientas y el control de tu sistema.">Enjoy the simplicity of macOS without having to buy a Mac. Choose your hardware and keep your shell, your tools and control over your system.</p>
+      <a href="#install" data-es="Probar junto a GNOME">Try it alongside GNOME</a>
+    </section>
+  </div>
+  <section id="tour">
+    <div class="tour-heading">
+      <h2 data-es="Un vistazo a Luma.">A closer look at Luma.</h2>
+      <button id="gallery" aria-haspopup="dialog" data-es="Galería">Gallery</button>
+    </div>
+    <div class="showcase">
+      <div class="details">
+        <div class="picker" role="group" aria-label="Luma">
+          <button data-shot="settings.webp" aria-pressed="true"><img src="settings.svg" alt=""><span data-es="Ajustes">Settings</span></button>
+          <button data-shot="desktop.webp" aria-pressed="false"><img src="notes.svg" alt=""><span data-es="Notas">Notes</span></button>
+          <button data-shot="trazo-en.png" data-shot-es="trazo-es.png" aria-pressed="false"><img src="trazo.svg" alt="">Trazo</button>
+          <button data-shot="terminal.webp" aria-pressed="false"><img src="terminal.svg" alt="">Terminal</button>
+        </div>
+        <div class="captions" aria-live="polite">
+          <p><strong data-es="A tu manera.">Make it yours.</strong> <span data-es="Elige el color de acento, ajusta la transparencia y coloca el Dock donde más te convenga.">Choose an accent color, adjust transparency and put the Dock where you like it.</span></p>
+          <p hidden><strong data-es="Notas al vuelo.">A place to jot things down.</strong> <span data-es="Ten tus apuntes a mano mientras trabajas. En esta versión se borran al cerrar sesión.">Keep a scratchpad beside your work. In this version, notes disappear when you sign out.</span></p>
+          <p hidden><strong data-es="Escribe en Trazo.">Write in Trazo.</strong> <span data-es="Abre, edita y guarda documentos de texto y archivos RTF con formato básico.">Open, edit and save plain text and RTF documents with basic formatting.</span></p>
+          <p hidden><strong data-es="Tu shell de siempre.">Your familiar shell.</strong> <span data-es="Trabaja en varias pestañas sin renunciar a los controles de la terminal de Unix.">Work across tabs while keeping your Unix terminal controls.</span></p>
+        </div>
+      </div>
+      <a class="screen" href="settings.webp"><img src="settings.webp" width="2880" height="1800" alt="Luma Desktop"><span class="expand" data-es="Ampliar" aria-label="Zoom">Enlarge</span></a>
+    </div>
+  </section>
+  <section id="install">
+    <div class="install-intro">
+    <h2 data-es="Prueba Luma.">Try Luma.</h2>
+    <p data-es="Instala Luma junto a GNOME en Ubuntu y elige tu escritorio al iniciar sesión. También puedes probarlo en una sesión virtual.">Install Luma alongside GNOME on Ubuntu and choose your desktop at sign-in. You can also try it in a virtual session.</p>
+    <div class="actions">
+      <a class="primary" href="https://github.com/gitlares/Luma-Desktop/releases/tag/apt-testing" data-es="Descargar versión de prueba">Download testing release</a>
+      <a href="https://github.com/gitlares/Luma-Desktop/blob/main/experiments/compositor/README.md#virtual-output" data-es="Guía de sesión virtual">Virtual session guide</a>
+    </div>
+    <p class="note" data-es="Versión experimental. Usa solo datos de prueba.">Experimental release. Use test data only.</p>
+    </div>
+    <div class="guide">
+    <h3>Ubuntu 26.04 LTS · amd64</h3>
+    <details open>
+      <summary data-es="Cómo instalar Luma">How to install Luma</summary>
+      <p data-es="Usa un equipo de pruebas. El bloqueo de pantalla y la recuperación de sesión aún tienen limitaciones. Los paquetes pueden ser anteriores a las capturas.">Use a test machine. Screen locking and session recovery still have limitations. Packages may predate the screenshots.</p>
+      <ol>
+        <li data-es="En la sección Assets de GitHub, descarga el archivo luma-desktop_…_amd64.deb más reciente.">Under Assets on GitHub, download the latest luma-desktop_…_amd64.deb file.</li>
+        <li><span data-es="Abre la terminal en la carpeta de descarga. Sustituye VERSION por la versión exacta del archivo y ejecuta el comando.">Open a terminal in the download folder. Replace VERSION with the exact version in the filename and run the command.</span>
+        <pre><code>sudo apt install ./luma-desktop_VERSION_amd64.deb</code></pre></li>
+        <li data-es="Cierra sesión y selecciona Luma en el menú de sesiones. Para volver, elige GNOME.">Sign out and choose Luma from the session menu. Choose GNOME to switch back.</li>
+      </ol>
+    </details>
+    <details>
+      <summary data-es="¿Funciona en mi Mac?">Will it work on my Mac?</summary>
+      <p data-es="Por ahora, la versión de prueba es solo para Mac con procesador Intel de 64 bits. No hay una versión para Apple Silicon. Probamos Luma en una MacBook Pro de 2015 con dos pantallas. Aún no hay modelos con soporte oficial.">For now, the test build is available only for 64-bit Intel Macs. There is no Apple silicon build. We tested Luma on a 2015 MacBook Pro with two displays. No model is officially supported yet.</p>
+    </details>
+    <details>
+      <summary data-es="¿Qué es Luma Desktop?">What is Luma Desktop?</summary>
+      <p data-es="Es un entorno de escritorio de código abierto para Linux, escrito en Rust sobre Wayland. Ubuntu sigue gestionando el sistema y sus actualizaciones.">It’s an open source desktop environment for Linux, built in Rust on Wayland. Ubuntu still manages your system and updates.</p>
+    </details>
+    </div>
+  </section>
+  <section id="support">
+    <svg width="46" height="42" viewBox="0 0 46 42" fill="none" aria-hidden="true">
+      <path d="M23 38C19 34 3 23 3 13.5A10.5 10.5 0 0 1 23 9a10.5 10.5 0 0 1 20 4.5C43 23 27 34 23 38Z" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>
+    </svg>
+    <h2 data-es="Apoya a Luma.">Support Luma.</h2>
+    <p data-es="Luma es gratuito y de código abierto. Tu aporte nos ayuda a dedicar más tiempo al desarrollo y a probar el escritorio en más equipos.">Luma is free and open source. Your support helps us spend more time on development and test the desktop on more hardware.</p>
+    <div class="actions">
+      <a class="primary" href="https://github.com/sponsors/gitlares?frequency=one-time" data-es="Donar una vez">Donate once</a>
+      <a class="primary" href="https://github.com/sponsors/gitlares?frequency=recurring" data-es="Apoyar cada mes">Support monthly</a>
+    </div>
+    <p class="note" data-es="Tú eliges el monto en USD. GitHub Sponsors procesa el aporte a @gitlares.">Choose your amount in USD. GitHub Sponsors processes your contribution to @gitlares.</p>
+  </section>
+</main>
+<footer>
+  <div class="links">
+    <a href="#home" class="brand"><img src="luma.png" width="28" height="28" alt="">Luma Desktop</a>
+    <a href="https://github.com/gitlares/Luma-Desktop">GitHub</a>
+    <a href="https://github.com/gitlares/Luma-Desktop/blob/main/CONTRIBUTING.md" data-es="Contribuir">Contribute</a>
+    <a href="#support" data-es="Apoyar a Luma">Support Luma</a>
+    <a href="https://github.com/gitlares/Luma-Desktop/issues" data-es="Reportar un problema">Report an issue</a>
+    <a href="https://github.com/gitlares/Luma-Desktop/blob/main/LICENSE" data-es="Licencia MIT">MIT license</a>
+  </div>
+  <small><span data-es="Luma Desktop es un proyecto independiente, sin afiliación ni respaldo de Apple Inc. Los flujos de trabajo de macOS y las ">Luma Desktop is an independent project, unaffiliated with and not endorsed by Apple Inc. We use macOS workflows and Apple’s </span><a lang="en" href="https://developer.apple.com/design/human-interface-guidelines/designing-for-macos/">Human Interface Guidelines</a><span data-es=" de Apple son referencias de diseño. Luma desarrolla sus propios controles e iconos y no incluye código, tipografías ni gráficos de macOS. Mac, MacBook Pro y macOS son marcas de Apple Inc."> as design references. Luma builds its own controls and icons and ships no macOS code, fonts or artwork. Mac, MacBook Pro and macOS are trademarks of Apple Inc.</span></small>
+</footer>
+<dialog aria-label="Luma Desktop">
+  <form method="dialog">
+    <strong aria-live="polite"></strong>
+    <button autofocus data-es="Cerrar">Close</button>
+  </form>
+  <img class="slide" alt="">
+  <div class="filmstrip"></div>
+</dialog>
+</body>
+</html>
