@@ -17,6 +17,8 @@
 
 Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
+> **Luma es un entorno de escritorio, no una distribución de Linux.** Nuestra imagen basada en Ubuntu existe solo para probar con comodidad y controlar la experiencia en nuestros experimentos. No pretendemos crear otra distribución ni sumar fragmentación a Linux.
+
 ![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
 
 *Sesión física de Magnolia en inglés, por HDMI a 1920 × 1080, 75 Hz y escala del 100 %.* [Historial visual](docs/screenshots/README.md)

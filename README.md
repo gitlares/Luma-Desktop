@@ -10,6 +10,8 @@ Linux has sophisticated, capable desktops. Some of their workflows feel unfamili
 
 Luma is also for Macs that Apple no longer supports. Many of them still work well. We want to give them a second life on Linux, with a desktop where their owners feel at home.
 
+> **Luma is a desktop environment, not a Linux distribution.** Our Ubuntu-based image exists only so we can test comfortably and control the experience in our experiments. We do not intend to create another distribution or add to Linux fragmentation.
+
 ![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
 
 *Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
@@ -49,7 +51,7 @@ See the [freedesktop.org compatibility audit](docs/freedesktop-audit.md) and [me
 - Open **[System Settings → Appearance](docs/screenshots/2027-01-01-appearance/zglass2-settings.png)** to change the native theme, adjust glass tint and choose an accent color. Back and forward arrows revisit previous pages. [Design notes](docs/native-appearance.md) describe which applications follow these choices.
 - In **System Settings → Desktop & Dock**, choose the left, bottom or right edge. Adjust the icon size and magnification, or have the Dock hide until the pointer reaches its edge.
 - Open **Notes** to try the revised Inter typography. The editor uses 17 px text with 25 px line spacing at 1×. The Dock uses a translucent material with highlights along the edges.
-- Press the **Luma mark** for About, System Settings, Sleep, Restart, Shut Down and Log Out. [About](experiments/compositor/README.md#interaction-and-settings) names the Mac model.
+- Press the **Luma mark** for About, System Settings, Restart, Shut Down and Log Out. [About](experiments/compositor/README.md#interaction-and-settings) names the Mac model.
 - Click the **date and time** for [Notification Center](docs/screenshots/2027-01-01-center/center-en.png). It shows the current month and local Luma alerts. The example uses simulated network results. The [optional D-Bus receiver](experiments/compositor/README.md#external-notifications) accepts plain text from Linux apps in the private Luma session. [Physical measurements](docs/physical-desktops.md#external-notifications) include both builds.
 
 The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The shell uses Calculator's installed icon and original Luma marks for Finder and the Terminal launcher. The Wi-Fi menu lists networks and joins them. Changing networks on hardware still needs validation.

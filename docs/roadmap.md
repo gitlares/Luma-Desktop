@@ -6,6 +6,8 @@ These are product requirements and proposed milestones. The current lab starts w
 
 Luma is an experiment in bringing macOS habits to Linux. It also has a practical purpose: give Macs that Apple no longer supports a second life on Linux, and let their owners feel at home. Both goals guide the workflows below. See [older Macs](#older-macs) for the current state.
 
+Luma is a desktop environment, not a Linux distribution. Our Ubuntu-based image exists only for testing and for controlling the experience in our experiments. We do not intend to create another distribution or add to Linux fragmentation.
+
 ## What the user should be able to do
 
 | Workflow | Entry point | Result to verify |
