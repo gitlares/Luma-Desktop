@@ -345,3 +345,11 @@ Magnolia drove HDMI at 1920 × 1080, 75 Hz and 100% scale with Notes open. The b
 | Waiting ball over a stopped Notes | n/a | 17.78 |
 
 These single samples do not separate the moving costs. Compositor PSS was 34.8 MiB before and 34.9 MiB after. The pointer enlarged during shaking, returned to its size and then used no CPU and had no wakeups. The ball appeared over the stopped app and left when it resumed. One capture taken during motion mixed several frames. Six captures with the compositor paused mid-shake showed a single clean pointer, so the fragments came from the capture tool. Graphics memory, presentation cadence and a hardware cursor plane were not measured. Shake sensitivity still needs a person with a real mouse.
+
+## January 1, 2027 · Restart, Shut Down and Log Out on the live image
+
+The three commands were run for real in QEMU from the live image built at 2ffe812, with a `dlares` user that has a password. Log Out ended the session, left no Luma process behind and returned to the text login, where the same user opened Luma again. Restart booted the system a second time. Shut Down powered the machine off about 31 seconds after the confirmation, on an emulated processor. No authorization was requested because the session is active on the seat.
+
+Sleep was removed from the menu until suspend and resume pass on real hardware. That change was checked with unit tests and virtual sessions on Magnolia, not in the image above, which still listed it. The virtual display showed incomplete 64-pixel tiles in the bar and the menu with llvmpipe. This has not been seen on a physical display and the cause was not investigated. The notifications probe failed once while the machine was busy and passed in four later runs.
+
+Captures: [Log Out](screenshots/2027-01-02-power/log-out.png), [login](screenshots/2027-01-02-power/login.png), [Restart](screenshots/2027-01-02-power/restart.png) and [Shut Down](screenshots/2027-01-02-power/shut-down.png).
