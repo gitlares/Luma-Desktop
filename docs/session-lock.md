@@ -2,9 +2,9 @@
 
 **Experimental on Ubuntu 26.04.** Sign in with a local account whose password you know. Save your work before trying this build. After updating, log out and back in to start the new compositor. Press **Control + Command + Q** (Control + Super + Q on PC keyboards). Wait for the clock, account and password field. Type your password and press Return. Backspace removes one character, Escape clears the field. A rejected attempt has a short cooldown.
 
-![Clock and password field over the Luma wallpaper](screenshots/28bd8c2/lock.png)
+![Clock, account and password field over the Luma wallpaper](screenshots/aa2b544/lock.png)
 
-[Spanish capture](screenshots/28bd8c2/lock-es.png) · Both images show a disposable virtual account on Magnolia.
+[Spanish capture](screenshots/aa2b544/lock-es.png) · Both images show a disposable account in a virtual machine.
 
 ## What survives
 
