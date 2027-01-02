@@ -554,3 +554,5 @@ Checked in QEMU with a virtual display at 1280 × 800, software rendering and di
 Early in the work one key was lost when typing immediately after returning to a session while other builds were using the processor. It did not happen again in two later attempts on an idle machine.
 
 Not checked: physical hardware, two displays with these changes, laptop batteries, video playback inhibiting the timer, and an update from a published package. Memory in the virtual machine is not comparable with Magnolia, so no figures are recorded as a result.
+
+The Dock now ends with Downloads and the Trash, which open in Files. Their artwork is original. 81 GPUI tests passed on Magnolia and the Trash was seen opening from the Dock in a virtual session. The Trash icon does not yet show whether it is full.
