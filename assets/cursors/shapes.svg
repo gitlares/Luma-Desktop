@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="320" height="320">
+  <!-- Original Luma pointer artwork, MIT. tools/build_cursors.py packs each group with data-hotspot. -->
+  <defs>
+    <g id="arrow-path"><path d="M8 5V20.3L11.75 17L14.15 22.6L16.55 21.55L14.2 16.1H19.1Z"/></g>
+    <g id="arrow" stroke-linejoin="round">
+      <use href="#arrow-path" fill="#fff" stroke="#fff" stroke-width="2.9"/>
+      <use href="#arrow-path" fill="#000" stroke="#000" stroke-width=".7"/>
+    </g>
+    <g id="beam-path"><path d="M13.3 8.5C15.3 8.5 16.5 9.3 16.5 10.8C16.5 9.3 17.7 8.5 19.7 8.5M16.5 10V23M13.3 24.5C15.3 24.5 16.5 23.7 16.5 22.2C16.5 23.7 17.7 24.5 19.7 24.5M14.7 17.5H18.3"/></g>
+    <g id="beam" fill="none" stroke-linecap="round">
+      <use href="#beam-path" stroke="#fff" stroke-width="2.9" stroke-opacity=".92"/>
+      <use href="#beam-path" stroke="#000" stroke-width="1.1"/>
+    </g>
+    <g id="double-path"><path d="M5.8 16L11 11.2V14.9H21V11.2L26.2 16L21 20.8V17.1H11V20.8Z"/></g>
+    <g id="double" stroke-linejoin="round">
+      <use href="#double-path" fill="#fff" stroke="#fff" stroke-width="2.6"/>
+      <use href="#double-path" fill="#000" stroke="#000" stroke-width=".4"/>
+    </g>
+    <g id="axis-path"><path d="M5.8 16L9.9 12.3V15.2H22.1V12.3L26.2 16L22.1 19.7V16.8H9.9V19.7Z"/></g>
+    <g id="split-path"><path d="M15.2 8.5H16.8V23.5H15.2ZM6 16L10.4 11.9V15.1H13.2V16.9H10.4V20.1ZM26 16L21.6 11.9V15.1H18.8V16.9H21.6V20.1Z"/></g>
+    <g id="split" stroke-linejoin="round">
+      <use href="#split-path" fill="#fff" stroke="#fff" stroke-width="2.6"/>
+      <use href="#split-path" fill="#000" stroke="#000" stroke-width=".3"/>
+    </g>
+    <g id="point-path" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 7.2V18M16.8 13.1V18M19.5 13.7V18M22 14.9V19"/>
+      <path d="M9.4 16.9L13 21" />
+      <path d="M13.6 17H22.1V20.4C22.1 22.6 20.9 23.3 20.7 25.2H14.3C14.1 23.4 12.8 22.4 11.6 20.3Z"/>
+    </g>
+    <g id="open-path" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12.3 9.9L13.6 17M15.5 8.2L15.8 17M18.8 8.9L18.2 17M21.9 11.7L20.7 18"/>
+      <path d="M8.9 16.1L12.6 20.4"/>
+      <path d="M13.4 16.4H20.9L20.8 19.8C20.6 22 19.8 22.8 19.6 24.6H13.9C13.6 22.8 12.5 21.9 11.4 20Z"/>
+    </g>
+    <g id="closed-path" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12.4 13.4V17M15.2 12.5V17M18 12.8V17M20.7 14V18"/>
+      <path d="M10.3 17.3L12.4 19.6"/>
+      <path d="M12.4 15.6H20.8V19.8C20.6 22 19.8 22.8 19.6 24.6H13.9C13.6 22.8 12.5 21.9 11.2 19.4Z"/>
+    </g>
+    <radialGradient id="sphere" cx=".5" cy=".42" r=".58">
+      <stop offset=".62" stop-color="#1b0f4a" stop-opacity="0"/><stop offset="1" stop-color="#1b0f4a" stop-opacity=".5"/>
+    </radialGradient>
+    <linearGradient id="gloss" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy="1" r=".62">
+      <stop stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="ball-clip"><circle cx="16" cy="16" r="8.5"/></clipPath>
+    <filter id="melt" x="0" y="0" width="32" height="32" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation=".55"/></filter>
+    <path id="arm" d="M16 16C13.8 12.6 15.6 8.4 21 5.2L28 13.5C22.8 11.6 18.6 12.6 16 16Z"/>
+    <g id="ball">
+      <g clip-path="url(#ball-clip)">
+        <circle cx="16" cy="16" r="9" fill="#4a3ad6"/>
+        <g id="swirl" transform="rotate(0 16 16)" filter="url(#melt)">
+          <use href="#arm" fill="#ff5f95"/>
+          <use href="#arm" fill="#ffc48a" transform="rotate(38 16 16) translate(5.6 5.6) scale(.65)"/>
+          <use href="#arm" fill="#9a5cf5" transform="rotate(120 16 16)"/>
+          <use href="#arm" fill="#d9a5ff" transform="rotate(158 16 16) translate(5.6 5.6) scale(.65)"/>
+          <use href="#arm" fill="#2f9bf0" transform="rotate(240 16 16)"/>
+          <use href="#arm" fill="#8fe6f2" transform="rotate(278 16 16) translate(5.6 5.6) scale(.65)"/>
+        </g>
+        <circle cx="16" cy="16" r="8.5" fill="url(#sphere)"/>
+        <circle cx="16" cy="16" r="8.5" fill="url(#glow)"/>
+        <ellipse cx="16" cy="11.3" rx="5.7" ry="3.2" fill="url(#gloss)"/>
+      </g>
+      <circle cx="16" cy="16" r="8.3" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".4"/>
+    </g>
+    <circle id="badge" cx="20.5" cy="22.5" r="4.4" stroke="#fff" stroke-width="1.1"/>
+  </defs>
+
+  <g id="default" data-hotspot="8 5"><use href="#arrow"/></g>
+  <g id="text" data-hotspot="16 16"><use href="#beam"/></g>
+  <g id="vertical-text" data-hotspot="16 16"><use href="#beam" transform="matrix(0 1 1 0 0 0)"/></g>
+  <g id="pointer" data-hotspot="14 6">
+    <use href="#point-path" fill="#000" stroke="#000" stroke-width="4.5"/>
+    <use href="#point-path" fill="#fff" stroke="#fff" stroke-width="2.5"/>
+    <path d="M15.4 13.6V17.6M18.15 14V17.6M20.8 15V17.8" stroke="#000" stroke-width=".75" stroke-linecap="round"/>
+  </g>
+  <g id="grab" data-hotspot="16 16">
+    <use href="#open-path" fill="#000" stroke="#000" stroke-width="4.5"/>
+    <use href="#open-path" fill="#fff" stroke="#fff" stroke-width="2.5"/>
+    <path d="M14 12.4L14.5 16.4M17.1 12V16.3M20 13L19.4 16.6" stroke="#000" stroke-width=".75" stroke-linecap="round"/>
+  </g>
+  <g id="grabbing" data-hotspot="16 16">
+    <use href="#closed-path" fill="#000" stroke="#000" stroke-width="4.5"/>
+    <use href="#closed-path" fill="#fff" stroke="#fff" stroke-width="2.5"/>
+    <path d="M13.8 13.6V16M16.6 13.4V16M19.35 13.8V16.2" stroke="#000" stroke-width=".75" stroke-linecap="round"/>
+  </g>
+  <g id="ew-resize" data-hotspot="16 16"><use href="#double"/></g>
+  <g id="ns-resize" data-hotspot="16 16"><use href="#double" transform="rotate(90 16 16)"/></g>
+  <g id="nwse-resize" data-hotspot="16 16"><use href="#double" transform="rotate(45 16 16)"/></g>
+  <g id="nesw-resize" data-hotspot="16 16"><use href="#double" transform="rotate(-45 16 16)"/></g>
+  <g id="col-resize" data-hotspot="16 16"><use href="#split"/></g>
+  <g id="row-resize" data-hotspot="16 16"><use href="#split" transform="rotate(90 16 16)"/></g>
+  <g id="all-scroll" data-hotspot="16 16" stroke-linejoin="round">
+    <g fill="#fff" stroke="#fff" stroke-width="2.6"><use href="#axis-path"/><use href="#axis-path" transform="rotate(90 16 16)"/></g>
+    <g fill="#000" stroke="#000" stroke-width=".4"><use href="#axis-path"/><use href="#axis-path" transform="rotate(90 16 16)"/></g>
+  </g>
+  <g id="crosshair" data-hotspot="16 16" stroke-linecap="round">
+    <path d="M16.5 7.5V25.5M7.5 16.5H25.5" stroke="#fff" stroke-width="2.8" stroke-opacity=".92"/>
+    <path d="M16.5 7.5V25.5M7.5 16.5H25.5" stroke="#000"/>
+  </g>
+  <g id="cell" data-hotspot="16 16" stroke-linejoin="round">
+    <path d="M14 9H18V14H23V18H18V23H14V18H9V14H14Z" fill="#fff" stroke="#000" stroke-width="1.1"/>
+  </g>
+  <g id="not-allowed" data-hotspot="8 5"><use href="#arrow"/>
+    <use href="#badge" fill="#e5484d"/><path d="M18.3 22.5H22.7" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+  <g id="copy" data-hotspot="8 5"><use href="#arrow"/>
+    <use href="#badge" fill="#2fb457"/><path d="M18.2 22.5H22.8M20.5 20.2V24.8" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+  <g id="alias" data-hotspot="8 5"><use href="#arrow"/>
+    <use href="#badge" fill="#4b63f2"/><path d="M18.6 24.6C18.5 22.6 19.6 21.6 22.2 21.6M20.9 20L22.5 21.6L20.9 23.2" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g id="help" data-hotspot="8 5"><use href="#arrow"/>
+    <use href="#badge" fill="#4b63f2"/><path d="M19.1 21.4C19.2 19.6 21.9 19.7 21.9 21.3C21.9 22.3 20.5 22.3 20.5 23.5M20.5 25V25.05" fill="none" stroke="#fff" stroke-width="1.15" stroke-linecap="round"/>
+  </g>
+  <g id="context-menu" data-hotspot="8 5"><use href="#arrow"/>
+    <rect x="17" y="18" width="8" height="9.4" rx="1.8" fill="#fff" stroke="#000" stroke-width=".9"/><path d="M19 20.7H23M19 22.7H23M19 24.7H23" stroke="#000" stroke-width=".9" stroke-linecap="round"/>
+  </g>
+  <g id="zoom-in" data-hotspot="14 14" fill="none" stroke-linecap="round">
+    <path d="M18.6 18.6L23.6 23.6" stroke="#fff" stroke-width="4.8"/><circle cx="14" cy="14" r="6" fill="#fff" fill-opacity=".85" stroke="#fff" stroke-width="3.6"/>
+    <path d="M18.6 18.6L23.6 23.6" stroke="#000" stroke-width="2.6"/><circle cx="14" cy="14" r="6" stroke="#000" stroke-width="1.5"/>
+    <path d="M11.2 14H16.8M14 11.2V16.8" stroke="#000" stroke-width="1.3"/>
+  </g>
+  <g id="zoom-out" data-hotspot="14 14" fill="none" stroke-linecap="round">
+    <path d="M18.6 18.6L23.6 23.6" stroke="#fff" stroke-width="4.8"/><circle cx="14" cy="14" r="6" fill="#fff" fill-opacity=".85" stroke="#fff" stroke-width="3.6"/>
+    <path d="M18.6 18.6L23.6 23.6" stroke="#000" stroke-width="2.6"/><circle cx="14" cy="14" r="6" stroke="#000" stroke-width="1.5"/>
+    <path d="M11.2 14H16.8" stroke="#000" stroke-width="1.3"/>
+  </g>
+  <g id="wait" data-hotspot="16 16" data-frames="30"><use href="#ball"/></g>
+  <g id="progress" data-hotspot="8 5" data-frames="30"><use href="#arrow"/><use href="#ball" transform="translate(12.5 14.5) scale(.5)"/></g>
+</svg>

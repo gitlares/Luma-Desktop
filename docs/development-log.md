@@ -318,6 +318,44 @@ Captures: [before](screenshots/2027-01-01-menubar/base1-desktop.png), [after](sc
 
 Joining a network, turning Wi-Fi off, sleep, restart and shutdown have not been exercised on hardware. Neither has the battery item, since Magnolia has no battery.
 
+An app that starts slowly still takes focus when it appears, which differs from macOS if the user has moved on. Dialogs are not yet kept above their parent. Both remain open, as does the reason Firefox showed no window.
+
+## January 1, 2027 · Pointers and the waiting ball
+
+The compositor drew one hardcoded 24 × 28 arrow and discarded every pointer an app requested. Text fields, links and window edges therefore looked the same, and the bitmap was enlarged at fractional scales. It now honors named shapes and client surfaces, and draws an original set of 24 pointers rendered separately for 1×, 1.25×, 1.5×, 1.75× and 2×. No package was added. The Xcursor reader is a small bounded parser, and Smithay already provided cursor-shape-v1 and ping tracking.
+
+macOS shows its wait cursor when an app stops handling events. Apple does not publish a threshold, so two seconds is our choice. The artwork is a three-arm swirl in Luma colors, not a copy of Apple's pinwheel.
+
+Virtual 1920 × 1080 results on Magnolia, release build, four-second samples. Another agent was measuring at the same time, so treat CPU as indicative.
+
+| State | CPU, ms per second | Wakeups per second |
+|---|---:|---:|
+| Idle over Notes | 0.00 | 0.0 |
+| Ball visible, no viewer | 8.16 | 66.0 |
+| Same silent app, pointer elsewhere, no viewer | 0.00 | 0.0 |
+
+The ball appeared 2.01 s after input at 1× and 2.04 s at 1.5×, and left as soon as Notes resumed. Compositor PSS at startup was 31.5 and 31.3 MiB on 1b6232b and 31.3 and 31.5 MiB with this change. Those runs had no viewer. A GTK 4.22.4 window showed the text beam over its text view and its own texture pointer centered on the requested hotspot. The monitor, menu-lab and vulkan-lab features pass a compile check. The Vulkan trial keeps its fixed arrow. Physical HDMI, a hardware cursor plane and motion cost remain untested.
+
+### Pointer size and shake to enlarge
+
+The theme gained two larger renderings of the same vectors, 128 and 256 pixels. It grew from 3.9 to 15 MB on disk. The compositor reads only the size it needs, keeps one animation frame in memory and releases enlarged images when the pointer returns to rest. Reading frames on demand raised the cost of the visible ball to 12.20 and 14.12 ms of CPU per second and about 93 wakeups, in two labs running at once. The earlier version kept every frame and used 8.16 ms.
+
+Shaking used 7.81 and 9.16 ms of CPU per second at 1× and 1.5×. After it ended both labs returned to no CPU use and no wakeups. Captures before and after were identical. Sizes, disabled shaking and the return to rest are covered by the [probe](../experiments/compositor/probe-cursor.py). Apple does not publish its shake thresholds, so ours need tuning by hand on the physical mouse.
+
+### Pointers on the physical display
+
+Magnolia drove HDMI at 1920 × 1080, 75 Hz and 100% scale with Notes open. The build was a local test merge of this branch with 273732c. The baseline was the compositor already built on Magnolia from that branch, without the pointer work, and both used the same app binary. A virtual USB mouse sent 500 events per second through libinput. Each row is one three-second sample of the compositor process.
+
+| Scene | Before, ms CPU/s | After, ms CPU/s |
+| --- | ---: | ---: |
+| Still | 0.36 | 0.00 |
+| Moving over Notes | 26.57 | 25.30 |
+| Moving over the desktop | 20.55 | 22.52 |
+| Shaking, enlarged | n/a | 21.85 |
+| Waiting ball over a stopped Notes | n/a | 17.78 |
+
+These single samples do not separate the moving costs. Compositor PSS was 34.8 MiB before and 34.9 MiB after. The pointer enlarged during shaking, returned to its size and then used no CPU and had no wakeups. The ball appeared over the stopped app and left when it resumed. One capture taken during motion mixed several frames. Six captures with the compositor paused mid-shake showed a single clean pointer, so the fragments came from the capture tool. Graphics memory, presentation cadence and a hardware cursor plane were not measured. Shake sensitivity still needs a person with a real mouse.
+
 ## January 1, 2027 · Luma Terminal by default
 
 The Terminal icon now opens [Luma Terminal](../apps/terminal/experiment.md) when its executable is beside the panel or on PATH. The panel opens Ptyxis when the executable is missing, cannot start or fails within five seconds. `LUMA_NATIVE_TERMINAL=0` selects Ptyxis. A crash after that time does not open a second terminal.
