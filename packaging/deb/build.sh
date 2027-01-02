@@ -13,7 +13,8 @@ if [ "${LUMA_SKIP_BUILD:-}" != 1 ]; then
     # Same variant as the physical measurements.
     LUMA_LAZY_FONTS=1 LUMA_NOTIFICATIONS=1 python3 tools/build_gpui_lab.py
     for app in terminal calculator trazo; do
-        cargo build --locked --profile compact -j4 --manifest-path "apps/$app/Cargo.toml"
+        cargo fetch --locked --manifest-path "apps/$app/Cargo.toml"
+        python3 tools/build_gpui_lab.py "apps/$app"
     done
 fi
 rm -rf /stage/*
