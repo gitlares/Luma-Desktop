@@ -1,9 +1,9 @@
 use super::*;
 use smithay::{
-    backend::input::{Axis, AxisSource, ButtonState, KeyState},
+    backend::input::{AxisSource, ButtonState, KeyState},
     input::{
         keyboard::{ModifiersState, keysyms::*},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+        pointer::{ButtonEvent, MotionEvent},
     },
 };
 
@@ -319,6 +319,7 @@ impl App {
     /// Focus leaves first so clients see neither a stray release nor a completed click.
     pub(super) fn suspend_input(&mut self, time: u32) {
         self.media = Default::default();
+        self.cancel_gestures(time);
         self.cancel_cycle();
         self.dismiss_popups();
         self.drag = None;
@@ -355,7 +356,7 @@ impl App {
         self.focus(self.front());
         self.refresh_pointer();
     }
-    fn hit(&self) -> (Option<(WlSurface, Point<f64, Logical>)>, Option<Window>) {
+    pub(super) fn hit(&self) -> (Option<(WlSurface, Point<f64, Logical>)>, Option<Window>) {
         let p = self.pointer;
         if let Some(w) = self.full_in(self.under_pointer()) {
             let space = &self.current.space;
@@ -577,19 +578,20 @@ impl App {
                 );
             }
         }
-        for (bit, value) in [(8, -1), (16, 1)] {
-            if mask & bit != 0 && self.buttons & bit == 0 {
-                ptr.axis(
-                    self,
-                    AxisFrame::new(time)
-                        .source(AxisSource::Wheel)
-                        .value(Axis::Vertical, value as f64 * 15.)
-                        .v120(Axis::Vertical, value * 120),
-                );
+        let before = std::mem::replace(&mut self.buttons, mask);
+        ptr.frame(self);
+        // Wheel notches from a viewer or a test, sent as they are.
+        for (bit, notch) in [(8, -1), (16, 1)] {
+            if mask & bit != 0 && before & bit == 0 {
+                let scroll = gestures::Scroll {
+                    source: AxisSource::Wheel,
+                    amount: (0., f64::from(notch) * 15.),
+                    v120: Some((0, notch * 120)),
+                    stop: (false, false),
+                };
+                self.send_scroll(scroll, false, time);
             }
         }
-        self.buttons = mask;
-        ptr.frame(self);
     }
     pub(super) fn message(&mut self, s: &str, time: u32) {
         let mut it = s.split_whitespace();
@@ -619,7 +621,11 @@ impl App {
                     self.mouse_at(x, y, m, time)
                 }
             }
-            _ => self.control(s),
+            _ => {
+                if !self.pretend(s, time) {
+                    self.control(s)
+                }
+            }
         }
     }
 }

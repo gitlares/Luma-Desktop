@@ -80,3 +80,4 @@ delegate_shm!(App);
 delegate_seat!(App);
 smithay::delegate_cursor_shape!(App);
 delegate_data_device!(App);
+smithay::delegate_pointer_gestures!(App);

@@ -78,7 +78,9 @@ use std::{
 mod canvas;
 mod cursor;
 mod delegates;
+mod devices;
 mod dialogs;
+mod gestures;
 mod input;
 mod media;
 #[cfg(feature = "menu-lab")]
@@ -169,6 +171,14 @@ struct App {
     down: Vec<u32>,
     media: media::Keys,
     cycle: Option<input::Cycle<Window>>,
+    pointing: devices::Pointing,
+    slide: gestures::Slide,
+    /// Gestures that an application is receiving.
+    swiping: bool,
+    pinching: bool,
+    holding: bool,
+    /// Fractions of wheel steps left over by the scrolling speed.
+    wheel_rest: (f64, f64),
 }
 fn top(w: &Window) -> &ToplevelSurface {
     w.toplevel().expect("native Wayland windows only")
@@ -375,6 +385,10 @@ impl App {
         self.focus(Some(last));
     }
     fn control(&mut self, verb: &str) {
+        if let Some(text) = verb.strip_prefix("input ") {
+            self.pointing.command(text);
+            return;
+        }
         if self.cursor_command(verb) || self.desktop_command(verb) {
             return;
         }
@@ -688,6 +702,7 @@ fn main() -> Result<()> {
     let _viewport = ViewporterState::new::<App>(&dh);
     let _shapes = smithay::wayland::cursor_shape::CursorShapeManagerState::new::<App>(&dh);
     let _dialogs = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<App>(&dh);
+    let _gestures = smithay::wayland::pointer_gestures::PointerGesturesState::new::<App>(&dh);
     #[cfg(not(feature = "monitor"))]
     if direct {
         return Err("Rebuild with --features monitor".into());
@@ -796,6 +811,12 @@ fn main() -> Result<()> {
         down: vec![],
         media: media::Keys::default(),
         cycle: None,
+        pointing: devices::Pointing::load(),
+        slide: Default::default(),
+        swiping: false,
+        pinching: false,
+        holding: false,
+        wheel_rest: (0., 0.),
     };
     eprintln!(
         "Luma: {width}x{height} @ {} mHz, scale={scale}, {}",
@@ -1042,6 +1063,19 @@ fn main() -> Result<()> {
                 papers.prepare(&state, &used);
             }
         }
+        state.dirty |= state.animate();
+        if std::mem::take(&mut state.pointing.changed) {
+            #[cfg(feature = "monitor")]
+            if let Some(m) = monitor.as_mut() {
+                m.configure_input(&mut state.pointing);
+            }
+            if let Err(e) = state.pointing.publish(&state.runtime) {
+                eprintln!("Input list not written: {e}");
+            }
+            let _ = state
+                .sender
+                .send_to(b"input", state.runtime.join("luma-settings"));
+        }
         if std::mem::take(&mut state.dirty) {
             canvases.iter_mut().for_each(|c| c.stale = true);
         }
@@ -1139,5 +1173,7 @@ fn main() -> Result<()> {
             }
         }
         display.flush_clients()?;
+        // Keep drawing at the pace of the displays while a desktop settles.
+        state.dirty |= state.slide.moving();
     }
 }

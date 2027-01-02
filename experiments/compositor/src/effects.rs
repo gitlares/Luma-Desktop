@@ -55,12 +55,20 @@ impl Effects {
         scene: &mut Vec<Draw<'a>>,
     ) -> Result<()> {
         let scale = view.scale.into();
+        // A sliding desktop brings the windows of its neighbor with it.
+        let windows: Vec<Window> = app
+            .current
+            .space
+            .elements()
+            .chain(app.incoming().into_iter().flat_map(|ws| ws.space.elements()))
+            .cloned()
+            .collect();
         if app.effects.shadows {
             let program = self.shadow.as_ref().unwrap();
             self.windows
                 .retain(|id, _| scene.iter().any(|e| e.id() == id));
             let front = app.front();
-            for w in app.current.space.elements() {
+            for w in &windows {
                 let id = Id::from_wayland_resource(top(w).wl_surface());
                 let Some(i) = scene.iter().position(|e| e.id() == &id) else {
                     continue;
@@ -118,7 +126,7 @@ impl Effects {
         // Composite back to front so a nearer lens samples the finished window
         // beneath it. Only native sidebar strips need an intermediate texture.
         let mut strips = [None; 4];
-        for w in app.current.space.elements() {
+        for w in &windows {
             let (slot, width) = match app_id(w).as_str() {
                 "org.luma.Notes" => (0, surfaces::NOTES),
                 "org.luma.Finder" => (1, surfaces::FINDER),

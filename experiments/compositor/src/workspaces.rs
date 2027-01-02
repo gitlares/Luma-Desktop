@@ -54,6 +54,10 @@ impl Default for Desktops {
     }
 }
 impl Desktops {
+    /// The desktop next to the current one, to its right when `delta` is 1.
+    pub fn beside(&self, delta: isize) -> Option<&Workspace> {
+        neighbor(self.index, self.slots.len(), delta).map(|i| &self.slots[i])
+    }
     /// Goes through the desktops out of view.
     pub fn each(&mut self, change: impl FnMut(&mut Workspace)) {
         self.slots.iter_mut().for_each(change);
@@ -148,7 +152,7 @@ impl App {
                 .unset_grab(self, SERIAL_COUNTER.next_serial(), 0);
         }
     }
-    fn can_switch(&self) -> bool {
+    pub(super) fn can_switch(&self) -> bool {
         self.buttons == 0 && self.drag.is_none()
     }
     pub(super) fn switch_to(&mut self, index: usize) {
@@ -157,6 +161,7 @@ impl App {
             return;
         }
         self.dismiss_popups();
+        self.stop_slide();
         self.desktops.last_press = None;
         if let Some(w) = self.front() {
             w.set_activated(false);

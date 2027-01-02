@@ -5,11 +5,17 @@ use ::input::event::keyboard::KeyboardEventTrait;
 use ::input::{
     Event, Libinput, LibinputInterface,
     event::{
+        DeviceEvent, EventTrait,
+        gesture::{
+            GestureEndEvent, GestureEvent, GestureEventCoordinates, GestureEventTrait,
+            GestureHoldEvent, GesturePinchEvent, GesturePinchEventTrait, GestureSwipeEvent,
+        },
         keyboard::{KeyState, KeyboardEvent},
         pointer::{Axis, ButtonState, PointerEvent, PointerScrollEvent},
     },
 };
 use smithay::{
+    backend::input::AxisSource,
     backend::allocator::{
         dmabuf::AsDmabuf,
         gbm::{GbmBuffer, GbmDevice},
@@ -124,6 +130,8 @@ pub struct Monitor {
     link: Rc<Cell<Link>>,
     paused: bool,
     input: Libinput,
+    /// Pointers, to configure again when a preference changes.
+    devices: Vec<::input::Device>,
     card: Card,
     gbm: GbmDevice<OwnedFd>,
     /// Empty while no display is connected.
@@ -416,14 +424,16 @@ impl Monitor {
             .map_err(|_| "libinput seat0")?;
         input.dispatch()?;
         let (mut keyboard, mut mouse) = (false, false);
+        let mut devices = vec![];
         for e in &mut input {
-            use ::input::{
-                DeviceCapability,
-                event::{DeviceEvent, EventTrait},
-            };
-            if let Event::Device(DeviceEvent::Added(dev)) = e {
-                keyboard |= dev.device().has_capability(DeviceCapability::Keyboard);
-                mouse |= dev.device().has_capability(DeviceCapability::Pointer);
+            use ::input::DeviceCapability;
+            if let Event::Device(DeviceEvent::Added(added)) = &e {
+                let dev = added.device();
+                keyboard |= dev.has_capability(DeviceCapability::Keyboard);
+                mouse |= dev.has_capability(DeviceCapability::Pointer);
+            }
+            if let Event::Device(e) = e {
+                follow_device(&mut devices, e);
             }
         }
         eprintln!("Input keyboard={keyboard} pointer={mouse}");
@@ -435,6 +445,7 @@ impl Monitor {
             link,
             paused: false,
             input,
+            devices,
             card,
             gbm,
             pipes: vec![],
@@ -495,6 +506,7 @@ impl Monitor {
             // Closes every input device. Discard the releases it synthesizes.
             self.input.suspend();
             self.input.by_ref().for_each(drop);
+            self.devices.clear();
             if let Some(r) = self.remote.as_mut() {
                 r.suspend();
             }
@@ -508,7 +520,13 @@ impl Monitor {
     fn resume(&mut self, app: &mut App) -> Result<()> {
         self.input.resume().map_err(|_| "libinput resume")?;
         self.input.dispatch()?;
-        self.input.by_ref().for_each(drop);
+        // Only the devices matter. Whatever was typed or moved while away is not ours.
+        for e in &mut self.input {
+            if let Event::Device(e) = e {
+                follow_device(&mut self.devices, e);
+            }
+        }
+        app.pointing.changed = true;
         self.paused = false;
         // Another session owned the output. Start over with a mode set and a full redraw.
         self.pipes.iter_mut().for_each(Pipe::restart);
@@ -517,6 +535,16 @@ impl Monitor {
         app.dirty = true;
         eprintln!("Seat resumed");
         Ok(())
+    }
+    /// Give every pointer the chosen preferences and say which kinds are there.
+    pub fn configure_input(&mut self, pointing: &mut devices::Pointing) {
+        pointing.trackpad = false;
+        pointing.mouse = false;
+        for device in &mut self.devices {
+            pointing.trackpad |= devices::is_trackpad(device);
+            pointing.mouse |= devices::is_mouse(device);
+            devices::apply(&pointing.config, device);
+        }
     }
     /// Look at what is connected and use the layout saved for it.
     /// Returns whether the picture must be drawn again.
@@ -734,8 +762,16 @@ impl Monitor {
             self.input.dispatch()?;
             for event in &mut self.input {
                 match event {
-                    Event::Device(::input::event::DeviceEvent::Removed(_)) => {
-                        app.media = Default::default();
+                    Event::Device(e) => {
+                        if matches!(e, ::input::event::DeviceEvent::Removed(_)) {
+                            app.media = Default::default();
+                        }
+                        app.pointing.changed |= follow_device(&mut self.devices, e);
+                    }
+                    Event::Gesture(g) => {
+                        if let Some(g) = gesture(g) {
+                            app.gesture(g, time);
+                        }
                     }
                     Event::Keyboard(KeyboardEvent::Key(k)) => {
                         let pressed = k.key_state() == KeyState::Pressed;
@@ -762,20 +798,32 @@ impl Monitor {
                                     mask &= !bit
                                 }
                             }
-                            PointerEvent::ScrollWheel(a) if a.has_axis(Axis::Vertical) => {
-                                mask |= if a.scroll_value_v120(Axis::Vertical) < 0. {
-                                    8
-                                } else {
-                                    16
+                            PointerEvent::ScrollWheel(a) => {
+                                let mut s = scroll(&a, AxisSource::Wheel);
+                                let steps = |axis| {
+                                    if a.has_axis(axis) {
+                                        a.scroll_value_v120(axis).round() as i32
+                                    } else {
+                                        0
+                                    }
                                 };
+                                s.v120 = Some((steps(Axis::Horizontal), steps(Axis::Vertical)));
+                                s.stop = (false, false);
+                                app.scroll(s, time);
+                                continue;
+                            }
+                            PointerEvent::ScrollFinger(a) => {
+                                app.scroll(scroll(&a, AxisSource::Finger), time);
+                                continue;
+                            }
+                            PointerEvent::ScrollContinuous(a) => {
+                                app.scroll(scroll(&a, AxisSource::Continuous), time);
+                                continue;
                             }
                             _ => continue,
                         }
                         let at = app.pointer;
                         app.mouse(at, mask, time);
-                        if mask & 24 != 0 {
-                            app.mouse(at, mask & 7, time)
-                        }
                         app.dirty = true;
                     }
                     _ => {}
@@ -918,6 +966,76 @@ impl outputs::Screen for Monitor {
     }
 }
 
+/// Keeps the list of pointers. Returns whether it changed.
+fn follow_device(devices: &mut Vec<::input::Device>, event: DeviceEvent) -> bool {
+    let pointer = |d: &::input::Device| {
+        devices::is_trackpad(d) || devices::is_mouse(d)
+    };
+    match event {
+        DeviceEvent::Added(e) => {
+            let device = e.device();
+            let found = pointer(&device);
+            if found {
+                devices.push(device);
+            }
+            found
+        }
+        DeviceEvent::Removed(e) => {
+            let device = e.device();
+            let before = devices.len();
+            devices.retain(|d| *d != device);
+            devices.len() != before
+        }
+        _ => false,
+    }
+}
+/// An axis that is there with no movement means the fingers left it.
+fn scroll(event: &impl PointerScrollEvent, source: AxisSource) -> gestures::Scroll {
+    let read = |axis| {
+        if event.has_axis(axis) {
+            let value = event.scroll_value(axis);
+            (value, value == 0.)
+        } else {
+            (0., false)
+        }
+    };
+    let (x, stop_x) = read(Axis::Horizontal);
+    let (y, stop_y) = read(Axis::Vertical);
+    gestures::Scroll {
+        source,
+        amount: (x, y),
+        v120: None,
+        stop: (stop_x, stop_y),
+    }
+}
+fn gesture(event: GestureEvent) -> Option<gestures::Gesture> {
+    use gestures::Gesture;
+    let fingers = |n: i32| n.max(0) as u32;
+    Some(match event {
+        GestureEvent::Swipe(GestureSwipeEvent::Begin(e)) => {
+            Gesture::SwipeBegin(fingers(e.finger_count()))
+        }
+        GestureEvent::Swipe(GestureSwipeEvent::Update(e)) => Gesture::SwipeUpdate(e.dx(), e.dy()),
+        GestureEvent::Swipe(GestureSwipeEvent::End(e)) => Gesture::SwipeEnd(e.cancelled()),
+        GestureEvent::Pinch(GesturePinchEvent::Begin(e)) => {
+            Gesture::PinchBegin(fingers(e.finger_count()))
+        }
+        GestureEvent::Pinch(GesturePinchEvent::Update(e)) => Gesture::PinchUpdate {
+            delta: (e.dx(), e.dy()),
+            scale: e.scale(),
+            rotation: e.angle_delta(),
+        },
+        GestureEvent::Pinch(GesturePinchEvent::End(e)) => Gesture::PinchEnd(e.cancelled()),
+        GestureEvent::Hold(GestureHoldEvent::Begin(e)) => {
+            Gesture::HoldBegin(fingers(e.finger_count()))
+        }
+        GestureEvent::Hold(GestureHoldEvent::End(e)) => Gesture::HoldEnd(e.cancelled()),
+        _ => return None,
+    })
+}
+#[cfg(test)]
+#[path = "uinput_test.rs"]
+mod uinput_test;
 #[test]
 fn a_brief_seat_loss_is_never_missed() {
     let active = Link::default().enable();

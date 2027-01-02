@@ -97,7 +97,8 @@ impl Canvas {
         let (width, height) = self.size();
         let mut extra: Vec<Draw> = Vec::new();
         app.draw_cursor(view, &mut extra)?;
-        if let Some(win) = app.full_in(view.rect).cloned() {
+        let sliding = app.slide.offset != 0.;
+        if !sliding && let Some(win) = app.full_in(view.rect).cloned() {
             use smithay::backend::renderer::element::AsRenderElements;
             let windows: Vec<_> = app.current.space.elements().rev().cloned().collect();
             for w in windows {
@@ -116,13 +117,17 @@ impl Canvas {
                 extra.extend(elements.into_iter().map(Draw::from));
             }
         } else {
-            let scene = space_render_elements(
-                &mut app.renderer,
-                [&app.current.space],
-                &view.output,
-                1.,
-            )?;
-            extra.extend(scene.into_iter().map(Draw::from));
+            if sliding {
+                app.slide_scene(view, &mut extra);
+            } else {
+                let scene = space_render_elements(
+                    &mut app.renderer,
+                    [&app.current.space],
+                    &view.output,
+                    1.,
+                )?;
+                extra.extend(scene.into_iter().map(Draw::from));
+            }
             if let Some(bg) = papers.best((width, height)) {
                 let [x, y, w, h] = wallpaper::cover(bg.size, (width, height));
                 let src = Rectangle::new((x, y).into(), (w, h).into());

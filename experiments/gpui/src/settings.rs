@@ -4,6 +4,10 @@ use super::*;
 mod appearance;
 #[path = "displays.rs"]
 mod displays;
+#[path = "mouse.rs"]
+mod mouse;
+#[path = "trackpad.rs"]
+mod trackpad;
 pub use appearance::{Colors, Theme};
 
 use serde::{Deserialize, Serialize};
@@ -102,6 +106,7 @@ impl Preferences {
 pub(super) struct Settings {
     pub(super) picker: wallpaper::Picker,
     displays: displays::Page,
+    pointing: trackpad::Page,
     focus: FocusHandle,
     page: usize,
     history: Vec<usize>,
@@ -152,6 +157,7 @@ pub fn run(network: bool) {
                     let mut view = Settings {
                         picker: wallpaper::Picker::default(),
                         displays: Default::default(),
+                        pointing: Default::default(),
                         focus,
                         page,
                         history: vec![page],
@@ -183,11 +189,13 @@ pub fn run(network: bool) {
                             match msg {
                                 "displays" => s.load_displays(cx),
                                 "display-failed" => s.display_failed(cx),
+                                "input" => s.load_input(cx),
                                 _ => (),
                             }
                         });
                     }
                     view.load_displays(cx);
+                    view.load_input(cx);
                     if network {
                         view.refresh(false, cx);
                     }
@@ -462,7 +470,7 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 6] {
+    fn categories() -> [&'static str; 8] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
@@ -470,7 +478,17 @@ impl Settings {
             &ui().wallpaper,
             &ui().appearance,
             &ui().displays,
+            &ui().trackpad,
+            &ui().mouse,
         ]
+    }
+    /// Pages about a device are only listed while there is one.
+    fn present(&self, i: usize) -> bool {
+        match i {
+            trackpad::PAGE => self.pointing.trackpad,
+            mouse::PAGE => self.pointing.mouse,
+            _ => true,
+        }
     }
     fn matches(&self, i: usize) -> bool {
         let q = self.query.to_lowercase();
@@ -479,9 +497,18 @@ impl Settings {
             1 => [&ui().clock, &ui().date, &ui().day],
             appearance::PAGE => [&ui().theme, &ui().glass_label, &ui().color],
             displays::PAGE => [&ui().resolution, &ui().refresh_rate, &ui().arrange_displays],
+            trackpad::PAGE => [&ui().tap_to_click, &ui().natural_scrolling, &ui().swipe_desktops],
+            mouse::PAGE => [
+                &ui().tracking_speed,
+                &ui().natural_scrolling,
+                &ui().secondary_click,
+            ],
             wallpaper::PAGE => [&ui().magnolia, &ui().eclipse, &ui().indigo],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
+        if !q.is_empty() && !self.present(i) {
+            return false;
+        }
         Self::categories()[i].to_lowercase().contains(&q)
             || terms.iter().any(|s| s.to_lowercase().contains(&q))
     }
@@ -749,8 +776,10 @@ impl Render for Settings {
             (displays::PAGE, displays::SYMBOL, 0x1e8bfa),
             (1, BAR, 0x929298),
             (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
+            (mouse::PAGE, mouse::SYMBOL, 0x8e8e93),
+            (trackpad::PAGE, trackpad::SYMBOL, 0x6e6e73),
         ] {
-            if !self.matches(i) {
+            if !self.present(i) || !self.matches(i) {
                 continue;
             }
             side = side.child(
@@ -902,6 +931,8 @@ impl Render for Settings {
                 appearance::PAGE => content = content.child(self.appearance(cx)),
                 wallpaper::PAGE => content = content.child(self.gallery_view(cx)),
                 displays::PAGE => content = content.child(self.displays_view(cx)),
+                trackpad::PAGE => content = content.child(self.trackpad_view(cx)),
+                mouse::PAGE => content = content.child(self.mouse_view(cx)),
                 _ => content = content.child(self.network_view(cx)),
             }
         }

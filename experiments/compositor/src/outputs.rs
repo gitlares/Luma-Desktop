@@ -347,7 +347,7 @@ impl Saved {
         Ok(())
     }
 }
-fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
+pub(super) fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, text)?;
     fs::rename(tmp, path)
