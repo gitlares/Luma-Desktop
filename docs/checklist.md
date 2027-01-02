@@ -100,3 +100,11 @@ The Spanish Trackpad page was exercised with virtual devices on Magnolia at 1920
 
 - [ ] L52 · Evaluate a native graphical luma-ui greeter with greetd. Preserve authentication, keyboard layout selection, accessibility and a recovery path. Today the login prompt uses tuigreet.
 - [ ] L53 · Let the user select an IANA time zone during setup and in Date & Time. Apply it immediately to the panel and apps. Verify persistence across logout, reboot and software updates on installed and persistent live media. Keep clock synchronization separate.
+
+## Everyday desktop features
+
+- [ ] L55 · Provide a shared clipboard across native and external apps for text, images and files. Test copy, cut and paste, source exit, large transfers and sensitive content. Include L54 as a regression case.
+- [ ] L56 · Add Trash to the Dock and Finder. Follow the freedesktop Trash specification, support removable volumes, restore original locations and confirm permanent deletion.
+- [ ] L57 · Complete Finder with macOS interaction parity. Check sidebar locations, mounted drives, search, view modes, tabs, Quick Look, drag and drop, keyboard navigation, file operations, conflict handling and undo.
+- [ ] L58 · Add Bluetooth management in Settings and the menu bar. Test discovery, pairing confirmation, connect, disconnect, forget, reconnect and unavailable adapters.
+- [ ] L59 · Handle stale repository metadata during updates. Reproduce an old InRelease paired with a new Packages index. Retry safely with fresh metadata, retain the last verified index on failure and preserve signature and digest verification.
