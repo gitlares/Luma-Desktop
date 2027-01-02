@@ -28,9 +28,28 @@ UEFI only. Choose `EFI Boot` on a Mac. The menu waits five seconds and offers:
 | Automatic check | Identifies the hardware, samples the internal disks without writing to them, saves a report in `luma-reports` on the drive and turns the machine off. |
 | Console and disk tools | Text console with large type. |
 
-The default entry copies 1.4 GB to memory, so a slow drive only affects the start. It needs 4 GB of memory. On the first start casper turns the free space that `write-usb-macos.sh` leaves into an ext4 partition named `writable`, which holds files, settings and added packages. Writing the drive again erases them.
+The default entry copies 1.7 GB to memory, so a slow drive only affects the start. It needs 4 GB of memory. On the first start casper turns the free space that `write-usb-macos.sh` leaves into an ext4 partition named `writable`, which holds files, settings and added packages. Writing the drive again erases them.
+
+If the card is locked, Luma starts without saving and says so. macOS may still be able to write a card whose reader reports it as locked on the MacBook.
 
 SSH is installed but off, and accepts only keys. To allow remote help, run `sudo systemctl enable --now ssh` and `ssh-import-id gh:USER`.
+
+### Personal setup for one drive
+
+The image holds no account details. To prepare a drive for one person, put these files in a private folder and pass it as `LUMA_SETUP` to `write-usb-macos.sh`:
+
+| File | Use |
+|---|---|
+| `user` | Account name |
+| `password-hash` | SHA-512 crypt hash for that account |
+| `authorized_keys` | Public keys for SSH. Turns SSH on |
+| `ssh-password` | Empty marker. Also accepts the password over SSH, from private network addresses only |
+
+The first start applies them once. Later password changes are kept. Anyone with the drive can read the folder, so choose a temporary password.
+
+### Browser
+
+`LUMA_BROWSER=brave-origin ./packaging/build-image.sh` installs Brave Origin from Brave's repository, makes it the default browser and adds it to the Dock. It is off by default, because the terms for redistributing Brave in a public image have not been reviewed.
 
 The report leaves out serial numbers and MAC addresses. `luma-rescue-disk` erases one failing disk and looks for a healthy part. It runs only from a boot entry that names the computer model, the disk model and the exact size, so the image does not include one.
 

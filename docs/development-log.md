@@ -273,6 +273,8 @@ Three problems appeared only outside the lab machine:
 - `gio launch` can quit before a slow computer starts a D-Bus service, which then opens no window. The image removes `DBusActivatable` from Ptyxis. A general fix in the launcher is open.
 - The MacBook firmware hides `EFI Boot` while an HDMI monitor is connected. Connect it after choosing the entry.
 
+The image written to an SD card for that MacBook was then tried in the emulated machine through its own boot menu. The personal account, SSH with a key and with a password, Luma Terminal, Brave Origin, logging out and back in, restarting, shutting down and keeping files and the password across a restart all worked. Software graphics left some stale areas on screen while menus and dialogs changed, as in the earlier captures. That card has not started on the MacBook yet.
+
 The internal SSD of that MacBook refuses every write. `luma-rescue-disk` tries the known recovery steps and maps the healthy part. In the emulated machine it found the three places made to fail, and wrote nothing to a disk of a different size. Sleep and ATA secure erase are not available there, so they remain untested. Performance was not measured. The package repository for updates is a proposal and nothing has been published.
 
 ## January 1, 2027 · Terminal icon, and findings from a MacBook
