@@ -2,6 +2,14 @@
 
 Decision, 2027-01-02. Keep the Rust monorepo, GPUI, luma-ui, Smithay, accelerated native Wayland and on-demand launch. Section boundaries follow product responsibilities. A crate is a compilation unit and a module organizes source. An executable is a launchable artifact. A process owns an address space and failure domain. One application is a user-facing identity that may use the same executable as another role.
 
+## Shared capabilities
+
+Implement each cross-cutting capability once behind a reusable API. Any application that needs the capability can use that API independently. Keep shared visual controls and theme primitives in `luma-ui` and shared application lifecycle behavior in `luma-app`. Use the smallest suitable existing module for other capabilities. Applications keep their own state and process boundaries. A shared library does not require a shared process.
+
+Keep optional desktop integration behind an adapter. An application must be able to start outside Luma and tolerate the integration being unavailable. Test the shared behavior at its source and verify that restarting one consumer preserves the other consumers' work.
+
+## Process ownership
+
 A GPUI instance owns event dispatch and platform state. A graphics device submits work to a driver. A window owns presentation state and may involve several Wayland surfaces. A document owns editable data and history. A tab selects an in-window view or terminal session. A section selects part of an application. A dialog mediates a decision. A worker runs bounded work off the event loop. A helper service has a separate privilege or lifetime requirement.
 
 ## Process audit
