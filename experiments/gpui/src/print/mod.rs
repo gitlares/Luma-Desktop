@@ -12,6 +12,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
+mod capabilities;
 mod dialog;
 mod options;
 mod portal;
@@ -20,7 +21,7 @@ use options::Options;
 enum Preview {
     Unavailable,
     Spool,
-    Prepare,
+    Prepare(usize),
     Ready(Arc<fs::File>, Option<PathBuf>),
 }
 enum Target {

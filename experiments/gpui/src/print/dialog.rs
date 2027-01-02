@@ -1,6 +1,8 @@
 //! One save surface for CUPS and XDG. Never expose the chosen path to the caller.
+use super::capabilities::Caps;
 use super::*;
-use luma_ui::{WindowAction, lights, name_field::Field};
+use luma_ui::name_field::Field;
+mod sheet;
 use std::path::Path;
 
 type Entry = (String, bool);
@@ -44,7 +46,18 @@ fn leaf(text: &str, pdf: bool) -> Option<String> {
 
 struct Dialog {
     options: Options,
-    editing: Option<(Options, Field)>,
+    choice: Option<sheet::Choice>,
+    saving: bool,
+    range: Field,
+    custom: bool,
+    probing: bool,
+    caps: Option<Caps>,
+    generation: u64,
+    thumbnails: std::collections::HashMap<usize, Entity<luma_pdf::Viewer>>,
+    pages: usize,
+    strip: UniformListScrollHandle,
+    advanced: bool,
+
     viewer: Option<Entity<luma_pdf::Viewer>>,
     prefs: settings::Preferences,
     focus: FocusHandle,
@@ -78,6 +91,13 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return false;
     };
+    let (width, height) = cx
+        .primary_display()
+        .map(|d| {
+            let size = d.bounds().size;
+            surfaces::print_size(f32::from(size.width) as i32, f32::from(size.height) as i32)
+        })
+        .unwrap_or((748, 576));
     let opts = WindowOptions {
         app_id: Some(
             prompt
@@ -94,17 +114,14 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
         window_background: WindowBackgroundAppearance::Transparent,
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
-            size(
-                px(surfaces::PDF_DIALOG.0 as f32),
-                px(surfaces::PDF_DIALOG.1 as f32),
-            ),
+            size(px(width as f32), px(height as f32)),
             cx,
         ))),
         ..Default::default()
     };
     let reply = prompt.reply.clone();
     let job = cx.open_window(opts, move |w, cx| {
-        w.set_window_title(&ui().pdf.title);
+        w.set_window_title(&ui().pdf.print);
         cx.new(move |cx: &mut Context<Dialog>| {
             let focus = cx.focus_handle();
             w.focus(&focus, cx);
@@ -120,12 +137,11 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
             };
             let mut folder = home.clone();
             let mut filename = format!("{name}.pdf");
-            let mut review = false;
+
             if let Preview::Ready(_, Some(path)) = &prompt.preview {
                 if let (Some(dir), Some(leaf)) = (path.parent(), path.file_name()) {
                     folder = dir.to_owned();
                     filename = leaf.to_string_lossy().into_owned();
-                    review = true;
                 }
             }
             let mut view = Dialog {
@@ -134,7 +150,17 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
                     copies: 1,
                     ..Default::default()
                 },
-                editing: None,
+                choice: None,
+                saving: false,
+                range: Field::default(),
+                custom: false,
+                probing: false,
+                caps: None,
+                generation: 0,
+                thumbnails: Default::default(),
+                pages: 1,
+                strip: Default::default(),
+                advanced: true,
                 prefs: settings::Preferences::load(),
                 focus,
                 name: Field::naming(filename, false),
@@ -179,10 +205,14 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
                 });
             })
             .detach();
-            view.browse(folder, false, cx);
-            if review {
-                view.review(w, cx)
+            view.folder = folder;
+            if let Preview::Prepare(orientation) = view.prompt.preview {
+                view.options.orientation = orientation;
             }
+            if matches!(view.prompt.preview, Preview::Ready(..)) {
+                view.save_sheet(cx)
+            }
+
             view
         })
     });
@@ -248,7 +278,7 @@ impl Dialog {
     fn review(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         match &self.prompt.preview {
             Preview::Unavailable => (),
-            Preview::Prepare | Preview::Spool => {
+            Preview::Prepare(_) | Preview::Spool => {
                 if let Some(name) = leaf(&self.name.text, true) {
                     self.finish(
                         Some(Target::Review(
@@ -266,7 +296,7 @@ impl Dialog {
             Preview::Ready(file, _) => {
                 self.viewer = Some(luma_pdf::Viewer::open_file(
                     file.clone(),
-                    (548., 284.),
+                    (692., 454.),
                     crate::locale::language(),
                     cx,
                 ));
@@ -278,34 +308,28 @@ impl Dialog {
         if self.loading || self.prompt.cancel.stopped() {
             return;
         }
-        if let Some((o, pages)) = &mut self.editing {
-            o.pages = pages.text.clone();
-            if o.ranges(false).is_some() {
-                self.options = o.clone();
-                self.editing = None;
-                self.error = false;
-            } else {
-                self.error = true;
-            }
+        if self.choice.take().is_some() {
             cx.notify();
             return;
         }
         if let Some(i) = self.menu.take() {
-            if self.printer != i {
-                self.options = Options {
-                    copies: 1,
-                    ..Default::default()
-                };
-            }
-            self.printer = i;
-            cx.notify();
+            self.select(i, cx);
             return;
+        }
+        if !self.saving {
+            if self.probing || !self.validate(cx) {
+                return;
+            }
+            if self.printer == 0 {
+                self.save_sheet(cx);
+                return;
+            }
         }
         if let Some(dest) = self.confirm.take() {
             self.finish(Some(Target::Pdf(dest, self.options.clone())), w);
             return;
         }
-        if self.printer > 0 {
+        if self.printer > 0 && !self.saving {
             self.finish(
                 Some(Target::Printer(
                     self.prompt.printers[self.printer - 1].clone(),
@@ -354,13 +378,17 @@ impl Dialog {
         .detach()
     }
     fn back(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.editing.take().is_none()
-            && self.viewer.take().is_none()
+        if self.choice.take().is_none()
             && self.menu.take().is_none()
+            && self.viewer.take().is_none()
             && self.confirm.take().is_none()
             && self.creating.take().is_none()
         {
-            self.finish(None, w)
+            if self.saving && !matches!(self.prompt.preview, Preview::Ready(..)) {
+                self.saving = false;
+            } else {
+                self.finish(None, w)
+            }
         }
         self.error = false;
         cx.notify()
@@ -369,19 +397,6 @@ impl Dialog {
         let k = &e.keystroke;
         cx.stop_propagation();
         w.prevent_default();
-        if let Some((_, pages)) = &mut self.editing {
-            match k.key.as_str() {
-                "escape" => self.back(w, cx),
-                "enter" if !e.is_held => self.accept(w, cx),
-                "w" if k.modifiers.platform => self.finish(None, w),
-                _ => {
-                    pages.key(k, cx);
-                    self.error = false;
-                    cx.notify()
-                }
-            }
-            return;
-        }
         if let Some(viewer) = &self.viewer {
             match k.key.as_str() {
                 "escape" | "enter" => self.back(w, cx),
@@ -405,14 +420,22 @@ impl Dialog {
                 });
             }
             _ if self.menu.is_some() => return,
-            "p" if k.modifiers.platform
+            "p" if (!self.saving || matches!(self.prompt.preview, Preview::Ready(..)))
+                && k.modifiers.platform
                 && !self.prompt.printers.is_empty()
                 && self.confirm.is_none()
                 && self.creating.is_none() =>
             {
                 self.menu = Some(self.printer)
             }
-            _ if self.confirm.is_some() || self.loading || self.printer != 0 => return,
+            _ if self.choice.is_some() => return,
+            _ if !self.saving => {
+                if self.custom {
+                    self.range.key(k, cx);
+                    self.error = false;
+                }
+            }
+            _ if self.confirm.is_some() || self.loading => return,
             "n" if k.modifiers.platform && k.modifiers.shift => {
                 self.creating = Some(Field::default())
             }
@@ -442,9 +465,14 @@ impl Dialog {
 }
 impl Render for Dialog {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sheet(w, cx)
+    }
+}
+impl Dialog {
+    fn browser(&self, w: &Window, cx: &mut Context<Self>) -> Div {
         let c = self.prefs.colors(w);
         let t = &ui().pdf;
-        let weak = cx.weak_entity();
+
         let button = |id: &'static str, label: &str, primary: bool| {
             row()
                 .id(id)
@@ -452,7 +480,7 @@ impl Render for Dialog {
                 .h(px(29.))
                 .min_w(px(74.))
                 .px(px(13.))
-                .rounded(px(8.))
+                .rounded_full()
                 .cursor_pointer()
                 .bg(if primary { c.accent } else { c.selection })
                 .text_color(if primary { rgb(0xffffff) } else { c.ink })
@@ -460,12 +488,7 @@ impl Render for Dialog {
                 .active(|s| s.opacity(0.7))
                 .child(label.to_owned())
         };
-        let field = self
-            .editing
-            .as_ref()
-            .map(|e| &e.1)
-            .or(self.creating.as_ref())
-            .unwrap_or(&self.name);
+        let field = self.creating.as_ref().unwrap_or(&self.name);
         let (left, selected, right) = field.parts();
         let input = row()
             .id("filename")
@@ -485,21 +508,15 @@ impl Render for Dialog {
             })
             .child(right.to_string())
             .on_click(cx.listener(|s, _, _, cx| {
-                let f = s
-                    .editing
-                    .as_mut()
-                    .map(|e| &mut e.1)
-                    .or(s.creating.as_mut())
-                    .unwrap_or(&mut s.name);
+                let f = s.creating.as_mut().unwrap_or(&mut s.name);
                 f.anchor = f.text.len();
                 f.caret = f.anchor;
                 s.cursor = None;
                 cx.notify()
             }));
-        let locked =
-            self.creating.is_some() || self.confirm.is_some() || self.printer > 0 || self.loading;
+        let locked = self.creating.is_some() || self.confirm.is_some() || self.loading;
         let mut side = div()
-            .w(px(144.))
+            .w(px(128.))
             .flex_none()
             .h_full()
             .bg(c.side)
@@ -535,7 +552,7 @@ impl Render for Dialog {
         }
         let count = self.items.len();
         let body = row()
-            .mx(px(18.))
+            .mx(px(0.))
             .flex_1()
             .min_h(px(0.))
             .overflow_hidden()
@@ -602,273 +619,23 @@ impl Render for Dialog {
                     .flex_1(),
                 )
             });
-        let printer = if self.printer == 0 {
-            "Luma PDF".to_owned()
-        } else {
-            self.prompt.printers[self.printer - 1].clone()
-        };
-        let heading = if self.prompt.printers.is_empty() {
-            t.title.clone()
-        } else {
-            t.print.clone()
-        };
         let titlebar = row()
-            .h(px(49.))
-            .flex_none()
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
-            .child(lights(
-                w,
-                [&ui().close, &ui().minimize, &ui().zoom],
-                move |a, w, cx| match a {
-                    WindowAction::Close => {
-                        let _ = weak.update(cx, |s, _| s.finish(None, w));
-                    }
-                    WindowAction::Hide => w.minimize_window(),
-                    WindowAction::Full => (),
-                },
-            ))
-            .child(strong().flex_1().text_center().child(heading))
-            .child(div().w(px(85.)));
+            .h(px(52.))
+            .justify_center()
+            .child(strong().text_size(px(14.)).child(t.title.clone()));
         let label = |text: &str| {
             div()
-                .w(px(110.))
+                .w(px(98.))
                 .text_right()
                 .text_color(c.muted)
                 .child(text.to_owned())
         };
-        let mut frame = base()
-            .bg(c.paper)
-            .rounded(px(14.))
-            .overflow_hidden()
-            .border_1()
-            .border_color(c.line)
+        let mut frame = div()
+            .flex_1()
+            .min_h(px(0.))
             .flex()
             .flex_col()
-            .text_size(px(13.))
-            .text_color(c.ink)
-            .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::key))
             .child(titlebar);
-        if let Some((o, pages)) = &self.editing {
-            let line = |text: &str| row().gap(px(12.)).h(px(36.)).child(label(text));
-            let mut form = div()
-                .mx(px(22.))
-                .flex_1()
-                .flex()
-                .flex_col()
-                .justify_center()
-                .gap(px(5.))
-                .child(line(&t.pages).child(input.when(pages.text.is_empty(), |d| {
-                    d.child(div().text_color(c.muted).child(t.all.clone()))
-                })));
-            let group = |key: &'static str,
-                         title: &str,
-                         selected: usize,
-                         labels: &[&str],
-                         set: fn(&mut Options, usize)| {
-                let mut bar = row().flex_1().rounded(px(8.)).p(px(3.)).bg(c.side);
-                for (i, value) in labels.iter().enumerate() {
-                    bar = bar.child(
-                        row()
-                            .id((key, i))
-                            .flex_1()
-                            .h(px(26.))
-                            .rounded(px(6.))
-                            .justify_center()
-                            .cursor_pointer()
-                            .when(i == selected, |d| d.bg(c.accent).text_color(rgb(0xffffff)))
-                            .when(i != selected, |d| d.hover(|h| h.bg(c.selection)))
-                            .child(value.to_string())
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                if let Some((o, _)) = &mut s.editing {
-                                    set(o, i);
-                                    cx.notify()
-                                }
-                            })),
-                    );
-                }
-                line(title).child(bar)
-            };
-            form = form
-                .child(group(
-                    "paper",
-                    &t.paper,
-                    o.paper,
-                    &[&t.auto, "A4", &t.letter, &t.legal],
-                    |o, i| o.paper = i,
-                ))
-                .child(group(
-                    "orientation",
-                    &t.orientation,
-                    o.orientation,
-                    &[&t.auto, &t.portrait, &t.landscape],
-                    |o, i| o.orientation = i,
-                ));
-            if self.printer == 0 {
-                form = form.child(group(
-                    "scale",
-                    &t.scale,
-                    o.scale,
-                    &[&t.auto, "75%", "90%", "100%", "125%"],
-                    |o, i| o.scale = i,
-                ));
-            } else {
-                form = form
-                    .child(group(
-                        "sides",
-                        &t.sides,
-                        o.sides,
-                        &[&t.auto, &t.off, &t.long, &t.short],
-                        |o, i| o.sides = i,
-                    ))
-                    .child(group(
-                        "color",
-                        &t.color,
-                        o.color,
-                        &[&t.auto, &t.color, &t.mono],
-                        |o, i| o.color = i,
-                    ))
-                    .child(group(
-                        "layout",
-                        &t.layout,
-                        o.per_sheet,
-                        &[&t.auto, "1", "2", "4", "6"],
-                        |o, i| o.per_sheet = i,
-                    ))
-                    .child(
-                        line(&t.copies)
-                            .child(button("minus", "−", false).on_click(cx.listener(
-                                |s, _, _, cx| {
-                                    if let Some((o, _)) = &mut s.editing {
-                                        o.copies = o.copies.saturating_sub(1).max(1);
-                                        cx.notify()
-                                    }
-                                },
-                            )))
-                            .child(o.copies.to_string())
-                            .child(button("plus", "+", false).on_click(cx.listener(
-                                |s, _, _, cx| {
-                                    if let Some((o, _)) = &mut s.editing {
-                                        o.copies = (o.copies + 1).min(99);
-                                        cx.notify()
-                                    }
-                                },
-                            ))),
-                    );
-            }
-            return frame.child(form).child(
-                row()
-                    .mx(px(18.))
-                    .h(px(61.))
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_color(rgb(0xcf423e))
-                            .when(self.error, |d| d.child(t.bad_range.clone())),
-                    )
-                    .child(
-                        button("cancel", &t.cancel, false)
-                            .on_click(cx.listener(|s, _, w, cx| s.back(w, cx))),
-                    )
-                    .child(
-                        button("done", &t.done, true)
-                            .on_click(cx.listener(|s, _, w, cx| s.accept(w, cx))),
-                    ),
-            );
-        }
-        if let Some(viewer) = &self.viewer {
-            return frame
-                .child(
-                    div()
-                        .mx(px(18.))
-                        .flex_1()
-                        .min_h(px(0.))
-                        .bg(c.side)
-                        .rounded(px(8.))
-                        .overflow_hidden()
-                        .child(viewer.clone()),
-                )
-                .child(
-                    row()
-                        .px(px(18.))
-                        .h(px(61.))
-                        .flex_none()
-                        .gap(px(12.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .child(self.name.text.clone()),
-                        )
-                        .child(
-                            button("return", &t.back, true)
-                                .on_click(cx.listener(|s, _, w, cx| s.back(w, cx))),
-                        ),
-                );
-        }
-        if !self.prompt.printers.is_empty() && self.confirm.is_none() && self.creating.is_none() {
-            frame = frame.child(
-                row()
-                    .mx(px(18.))
-                    .mb(px(9.))
-                    .gap(px(10.))
-                    .child(label(&t.printer))
-                    .child(
-                        button("printer", &format!("{printer}   ▾"), false).on_click(cx.listener(
-                            |s, _, _, cx| {
-                                s.menu = if s.menu.is_none() {
-                                    Some(s.printer)
-                                } else {
-                                    None
-                                };
-                                cx.notify()
-                            },
-                        )),
-                    ),
-            );
-        }
-        if let Some(chosen) = self.menu {
-            let mut menu = div()
-                .id("printer-list")
-                .mx(px(18.))
-                .flex_1()
-                .min_h(px(0.))
-                .overflow_y_scroll()
-                .rounded(px(8.))
-                .bg(c.card)
-                .p(px(6.));
-            for (i, name) in std::iter::once("Luma PDF")
-                .chain(self.prompt.printers.iter().map(String::as_str))
-                .enumerate()
-            {
-                menu = menu.child(
-                    row()
-                        .id(("printer-option", i))
-                        .h(px(30.))
-                        .rounded(px(5.))
-                        .px(px(10.))
-                        .cursor_pointer()
-                        .when(i == chosen, |d| d.bg(c.selection))
-                        .hover(|d| d.bg(c.selection))
-                        .child(name.to_owned())
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.printer = i;
-                            s.menu = None;
-                            cx.notify()
-                        })),
-                );
-            }
-            return frame
-                .child(menu)
-                .child(
-                    row().justify_end().px(px(18.)).h(px(61.)).child(
-                        button("back", &t.cancel, false)
-                            .on_click(cx.listener(|s, _, w, cx| s.back(w, cx))),
-                    ),
-                );
-        }
         if let Some(dest) = &self.confirm {
             frame = frame.child(
                 div()
@@ -885,11 +652,11 @@ impl Render for Dialog {
                         &dest.path().file_name().unwrap().to_string_lossy(),
                     ))),
             );
-        } else if self.printer == 0 {
+        } else {
             frame = frame
                 .child(
                     row()
-                        .mx(px(18.))
+                        .mx(px(0.))
                         .gap(px(10.))
                         .child(label(if self.creating.is_some() {
                             &t.folder_name
@@ -900,16 +667,18 @@ impl Render for Dialog {
                 )
                 .child(
                     row()
-                        .mx(px(18.))
+                        .mx(px(0.))
                         .my(px(10.))
                         .gap(px(10.))
                         .child(label(&t.where_label))
                         .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .child(self.folder.display().to_string()),
+                            div().flex_1().min_w_0().truncate().child(
+                                self.folder
+                                    .file_name()
+                                    .unwrap_or(self.folder.as_os_str())
+                                    .to_string_lossy()
+                                    .into_owned(),
+                            ),
                         )
                         .child(button("parent", &t.parent, false).when(!locked, |d| {
                             d.on_click(cx.listener(|s, _, _, cx| {
@@ -920,101 +689,19 @@ impl Render for Dialog {
                         })),
                 )
                 .child(body);
-        } else {
-            let o = &self.options;
-            let mut summary = vec![format!("{} × {}", o.copies, self.prompt.name)];
-            if !o.pages.is_empty() {
-                summary.push(format!("{} · {}", t.pages, o.pages));
-            }
-            if o.paper != 0 {
-                summary.push([&t.auto, "A4", &t.letter, &t.legal][o.paper].to_string());
-            }
-            if o.orientation != 0 {
-                summary.push([&t.auto, &t.portrait, &t.landscape][o.orientation].clone());
-            }
-            if o.sides != 0 {
-                summary.push(format!(
-                    "{} · {}",
-                    t.sides,
-                    [&t.auto, &t.off, &t.long, &t.short][o.sides]
-                ));
-            }
-            if o.color != 0 {
-                summary.push([&t.auto, &t.color, &t.mono][o.color].clone());
-            }
-            if o.per_sheet != 0 {
-                summary.push(format!("{} · {}", t.layout, options::LAYOUT[o.per_sheet]));
-            }
-            frame = frame.child(
-                div()
-                    .mx(px(18.))
-                    .rounded(px(9.))
-                    .bg(c.card)
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .items_center()
-                    .justify_center()
-                    .children(summary.into_iter().enumerate().map(|(i, text)| {
-                        div()
-                            .max_w(px(510.))
-                            .truncate()
-                            .when(i == 0, |d| {
-                                d.font_weight(FontWeight::SEMIBOLD).text_size(px(15.))
-                            })
-                            .when(i > 0, |d| d.text_color(c.muted))
-                            .child(text)
-                    })),
-            );
         }
         let verb = if self.confirm.is_some() {
             &t.confirm
         } else if self.creating.is_some() {
             &t.create
-        } else if self.printer != 0 {
-            &t.print
         } else {
             &t.save
         };
         frame.child(
             row()
                 .flex_none()
-                .px(px(18.))
-                .h(px(61.))
+                .h(px(54.))
                 .gap(px(8.))
-                .when(
-                    (!locked
-                        || (self.printer > 0
-                            && !self.loading
-                            && matches!(self.prompt.preview, Preview::Ready(..))))
-                        && !self.error
-                        && !matches!(self.prompt.preview, Preview::Unavailable),
-                    |d| {
-                        d.child(
-                            button("preview", &t.preview, false)
-                                .on_click(cx.listener(|s, _, w, cx| s.review(w, cx))),
-                        )
-                    },
-                )
-                .when(
-                    (self.printer > 0 || matches!(self.prompt.preview, Preview::Prepare))
-                        && self.creating.is_none()
-                        && self.confirm.is_none()
-                        && !self.loading,
-                    |d| {
-                        d.child(button("options", &t.options, false).on_click(cx.listener(
-                            |s, _, _, cx| {
-                                s.editing = Some((
-                                    s.options.clone(),
-                                    Field::naming(s.options.pages.clone(), true),
-                                ));
-                                s.error = false;
-                                cx.notify()
-                            },
-                        )))
-                    },
-                )
                 .when(!locked && !self.error, |d| {
                     d.child(
                         button("new", &t.folder, false).on_click(cx.listener(|s, _, _, cx| {
@@ -1032,8 +719,19 @@ impl Render for Dialog {
                         .when(self.error, |d| d.child(t.error.clone())),
                 )
                 .child(
-                    button("cancel", &t.cancel, false)
-                        .on_click(cx.listener(|s, _, w, cx| s.back(w, cx))),
+                    button(
+                        "cancel",
+                        if self.creating.is_none()
+                            && self.confirm.is_none()
+                            && !matches!(self.prompt.preview, Preview::Ready(..))
+                        {
+                            &t.back
+                        } else {
+                            &t.cancel
+                        },
+                        false,
+                    )
+                    .on_click(cx.listener(|s, _, w, cx| s.back(w, cx))),
                 )
                 .child(
                     button("accept", verb, true)

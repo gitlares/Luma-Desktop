@@ -1,5 +1,9 @@
 # Development log
 
+## January 2, 2027 · Printer-aware print sheet
+
+[Side-by-side print dialog](screenshots/print-3778cae/README.md) tested with GTK 3, CUPS and two simulated printer profiles. Local IPP detection filters controls by queue. The panel passed 86 tests, Trazo 12 and the compositor 49. The privileged uinput test was skipped. No physical printer validation.
+
 **Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
 
 ## January 2, 2027 · Print options and parent windows

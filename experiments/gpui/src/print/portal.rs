@@ -269,8 +269,21 @@ impl Server {
                 .and_then(|s| <&str>::try_from(s).ok())
                 .map(String::from)
                 .unwrap_or(title);
+            let orientation = match page_setup
+                .get("Orientation")
+                .and_then(|v| <&str>::try_from(v).ok())
+            {
+                Some("portrait") => 1,
+                Some("landscape") => 2,
+                _ => 0,
+            };
             match self
-                .ask(name, cancel.clone(), Preview::Prepare, parent_window)
+                .ask(
+                    name,
+                    cancel.clone(),
+                    Preview::Prepare(orientation),
+                    parent_window,
+                )
                 .await
             {
                 Some(target) if !cancel.stopped() => self

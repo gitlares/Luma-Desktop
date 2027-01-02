@@ -529,7 +529,7 @@ impl XdgShellHandler for App {
                         .unwrap_or(origin)
                 }
                 "org.luma.PDF" => {
-                    let (width, height) = surfaces::PDF_DIALOG;
+                    let (width, height) = surfaces::print_size(size.w, size.h);
                     (((size.w - width) / 2).max(0), ((size.h - height) * 2 / 5).max(surfaces::BAR))
                 }
                 "org.luma.About" | "org.luma.Alert" => {

@@ -1,5 +1,9 @@
 # Luma screenshot history
 
+## Print sheet · working tree based on 3778cae
+
+[Printer capability and layout checks](print-3778cae/README.md), January 2, 2027.
+
 ## Printing · working tree based on 9d12f03
 
 [Preview, options and Wayland parent windows](print-9d12f03/README.md), January 2, 2027.

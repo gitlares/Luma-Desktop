@@ -91,7 +91,10 @@ impl Workspace {
         ) else {
             return;
         };
-        let room = rooms[heads::holding(rooms, outputs::Rect::new(at, size))];
+        let mut room = rooms[heads::holding(rooms, outputs::Rect::new(at, size))];
+        if app_id(w) == "org.luma.PDF" {
+            room.size.h -= surfaces::PRINT_BOTTOM;
+        }
         self.space
             .map_element(w.clone(), centered(at, size, own, room), false);
         self.active = Some(w.clone());

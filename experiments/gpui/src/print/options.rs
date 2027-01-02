@@ -38,7 +38,8 @@ impl Options {
         };
         let mut prev = 0;
         let mut out = Vec::new();
-        for item in self.pages.split(',') {
+        let pages = self.pages.replace('–', "-");
+        for item in pages.split(',') {
             let (a, b) = item.split_once('-').unwrap_or((item, item));
             let (a, b) = (number(a)?, number(b)?);
             if a <= prev || b < a {

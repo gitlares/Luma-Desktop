@@ -1,0 +1,10 @@
+# Printer-aware print sheet
+
+January 2, 2027. Working tree based on 3778cae. Magnolia Linux x86-64, AMD RX 6500 XT, 1920 × 1080, Luma virtual Wayland with a private bus and demo data. Original compositor captures. Compared with [Apple's print dialog](https://support.apple.com/guide/mac-help/print-documents-mh35838/mac). The reference is external. No Apple artwork was integrated.
+
+- b198c6ed4640 at 1×. The first panel build dropped the second thumbnail during list measurement. See [color queue](color9.png) and [monochrome queue](mono9.png). Initial panel startup stalled during heavy I/O. Retried once the panel was ready.
+- 9d5762c8cbbb at 1×. [Two pages](ready10.png) remain visible during [queue selection](color10.png). Switching to [Mono](mono10.png) reset copies and duplex. Switching back to PDF saved the original bytes in Documents.
+- 8be28c448068 at 1.5×. The [color switch](lab11.png) controlled a simulated local queue. Its IPP Create-Job contained copies=2, page-ranges=2-2, media=A4, orientation-requested=4, sides=two-sided-long-edge and print-color-mode=monochrome. Send-Document contained the unchanged synthetic PDF. The [GTK test](gtk11.png) exposed an overlap with the Dock.
+- 5b571e2f84a0 with compositor 214e1e2dbdd5 at 1.5×. [Final color](luma-print.png), [monochrome](luma-mono.png), [GTK parent](gtk12.png), [GTK page two](preview12.png), [CUPS](cups12.png). The Dock no longer obscures the footer. GTK 3 generated only the requested page. Text extraction confirmed page 2. The CUPS backend in a disposable container relayed the job through a private socket. No destination existed before approval. The saved PDF compared equal and the backend exited successfully.
+
+Raw corner checks passed at 1× (586, 201, 748 × 576, radius 22) and 1.5× (399, 86 and 141, 87, 1122 × 864, radius 33). Spanish UI. The private bus only provided Print and GTK logged a Settings warning. The panel reported its desktop watcher polling fallback. No physical printer, packaged session, English visual pass or performance comparison in this run.

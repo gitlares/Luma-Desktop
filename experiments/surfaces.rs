@@ -1,7 +1,11 @@
 //! Logical dimensions shared by the native clients and the compositor.
 /// Menu bar height. macOS reserves 33 points on the reference notched display.
 pub const BAR: i32 = 32;
-pub const PDF_DIALOG: (i32, i32) = (594, 438);
+/// Keep print actions above the resting Dock, including at fractional scale.
+pub const PRINT_BOTTOM: i32 = 86;
+pub fn print_size(width: i32, height: i32) -> (i32, i32) {
+    ((width - 16).clamp(680, 748), (height - BAR - PRINT_BOTTOM - 8).clamp(390, 576))
+}
 pub const ABOUT: (i32, i32) = (300, 440);
 pub const ALERT: (i32, i32) = (272, 236);
 pub const FINDER: i32 = 186;
