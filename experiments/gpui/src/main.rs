@@ -115,10 +115,29 @@ fn main() {
         Some("--notes") => Role::Notes,
         _ => Role::Combined,
     };
+    let notes_owner = if role == Role::Notes {
+        match luma_app::activate("org.luma.Notes", &vec![]) {
+            Ok(Some(owner)) => Some(owner),
+            Ok(None) => return,
+            Err(e) => {
+                eprintln!("Notes: {e}");
+                return;
+            }
+        }
+    } else {
+        None
+    };
     gpui_platform::application().run(move |cx: &mut App| {
         finish_startup(cx);
         let desk = cx.new(|cx| Desk::new(role, cx));
-        if role == Role::Notes {
+        if let Some(owner) = notes_owner {
+            let notes = desk.clone();
+            owner.listen(cx, move |_, cx| {
+                notes.update(cx, |desk, cx| desk.action(Action::Show, cx));
+                if let Some(w) = cx.windows().first() {
+                    let _ = w.update(cx, |_, w, _| w.activate_window());
+                }
+            });
             // Closing a document window must not discard the session's notes.
             cx.set_quit_mode(QuitMode::Explicit);
             open_notes(desk, cx);

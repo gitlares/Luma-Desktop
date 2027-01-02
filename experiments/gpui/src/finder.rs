@@ -65,59 +65,81 @@ struct Finder {
     scroll: UniformListScrollHandle,
 }
 pub fn run() {
-    gpui_platform::application().run(|cx: &mut App| {
+    let Ok(args) = luma_app::paths(std::env::args_os().skip(2)) else {
+        return;
+    };
+    let owner = match luma_app::activate("org.luma.Finder", &args) {
+        Ok(Some(owner)) => owner,
+        Ok(None) => return,
+        Err(e) => {
+            eprintln!("Finder: {e}");
+            return;
+        }
+    };
+    gpui_platform::application().run(move |cx: &mut App| {
         finish_startup(cx);
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
-        cx.open_window(
-            WindowOptions {
-                app_id: Some("org.luma.Finder".into()),
-                titlebar: None,
-                window_background: WindowBackgroundAppearance::Transparent,
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(842.), px(528.)),
-                    cx,
-                ))),
-                ..Default::default()
-            },
-            |w, cx| {
-                w.set_window_title(&ui().finder);
-                cx.new(|cx| {
-                    let focus = cx.focus_handle();
-                    w.focus(&focus, cx);
-                    let home = std::env::var_os("HOME")
-                        .map(PathBuf::from)
-                        .unwrap_or_default();
-                    let prefs = settings::Preferences::load();
-                    cx.observe_window_activation(w, |s: &mut Finder, w, cx| {
-                        if w.is_window_active() {
-                            s.prefs = settings::Preferences::load();
-                        }
-                        cx.notify();
-                    })
-                    .detach();
-                    let mut view = Finder {
-                        colors: prefs.colors(w),
-                        prefs,
-                        focus,
-                        home: home.clone(),
-                        dir: home.clone(),
-                        items: vec![],
-                        apps: None,
-                        failed: false,
-                        selected: 0,
-                        preview: None,
-                        message: None,
-                        revision: 0,
-                        scroll: Default::default(),
-                    };
-                    view.open(home, cx);
-                    view
-                })
-            },
-        )
-        .detach_and_log_err(cx);
+        owner.listen(cx, dispatch);
+        dispatch(args, cx);
     })
+}
+fn dispatch(args: luma_app::Request, cx: &mut App) {
+    if args.is_empty() {
+        open_window(None, cx)
+    }
+    for path in args {
+        open_window((path != "--new").then(|| path.into()), cx)
+    }
+}
+fn open_window(path: Option<PathBuf>, cx: &mut App) {
+    cx.open_window(
+        WindowOptions {
+            app_id: Some("org.luma.Finder".into()),
+            titlebar: None,
+            window_background: WindowBackgroundAppearance::Transparent,
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(842.), px(528.)),
+                cx,
+            ))),
+            ..Default::default()
+        },
+        move |w, cx| {
+            w.set_window_title(&ui().finder);
+            cx.new(|cx| {
+                let focus = cx.focus_handle();
+                w.focus(&focus, cx);
+                let home = std::env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or_default();
+                let prefs = settings::Preferences::load();
+                cx.observe_window_activation(w, |s: &mut Finder, w, cx| {
+                    if w.is_window_active() {
+                        s.prefs = settings::Preferences::load();
+                    }
+                    cx.notify();
+                })
+                .detach();
+                let mut view = Finder {
+                    colors: prefs.colors(w),
+                    prefs,
+                    focus,
+                    home: home.clone(),
+                    dir: home.clone(),
+                    items: vec![],
+                    apps: None,
+                    failed: false,
+                    selected: 0,
+                    preview: None,
+                    message: None,
+                    revision: 0,
+                    scroll: Default::default(),
+                };
+                view.open(path.unwrap_or(home), cx);
+                view
+            })
+        },
+    )
+    .detach_and_log_err(cx);
 }
 impl Finder {
     fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {

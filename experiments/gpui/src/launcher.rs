@@ -27,8 +27,31 @@ struct Browser {
 }
 
 pub fn run(expanded: bool) {
+    let request = if expanded {
+        vec!["grid".into()]
+    } else {
+        vec![]
+    };
+    let owner = match luma_app::activate("org.luma.Applications", &request) {
+        Ok(Some(owner)) => owner,
+        Ok(None) => return,
+        Err(e) => {
+            eprintln!("Applications: {e}");
+            return;
+        }
+    };
     gpui_platform::application().run(move |cx: &mut App| {
         finish_startup(cx);
+        owner.listen(cx, |args, cx| {
+            if let Some(h) = cx.windows().first().and_then(|h| h.downcast::<Browser>()) {
+                let _ = h.update(cx, |s, w, cx| {
+                    s.expanded = !args.is_empty();
+                    s.filter();
+                    w.activate_window();
+                    cx.notify();
+                });
+            }
+        });
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let display = cx
             .primary_display()

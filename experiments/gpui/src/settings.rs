@@ -125,8 +125,33 @@ pub(super) struct Settings {
     net_message: Option<&'static str>,
 }
 pub fn run(network: bool) {
+    let args = if network {
+        vec!["network".into()]
+    } else {
+        vec![]
+    };
+    let owner = match luma_app::activate("org.luma.Settings", &args) {
+        Ok(Some(owner)) => owner,
+        Ok(None) => return,
+        Err(e) => {
+            eprintln!("Settings: {e}");
+            return;
+        }
+    };
     gpui_platform::application().run(move |cx: &mut App| {
         finish_startup(cx);
+        owner.listen(cx, |args, cx| {
+            if let Some(h) = cx.windows().first().and_then(|h| h.downcast::<Settings>()) {
+                let _ = h.update(cx, |s, w, cx| {
+                    if args.first().is_some_and(|arg| arg == "network") && s.pending.is_none() {
+                        s.query.clear();
+                        s.searching = false;
+                        s.select(2, cx);
+                    }
+                    w.activate_window();
+                });
+            }
+        });
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             WindowOptions {
@@ -175,6 +200,12 @@ pub fn run(network: bool) {
                         password: String::new(),
                         net_message: None,
                     };
+                    // Only the elected owner may replace a stale section endpoint.
+                    if let Some(control) = std::env::var_os("LUMA_CONTROL")
+                        && let Some(dir) = std::path::Path::new(&control).parent()
+                    {
+                        let _ = std::fs::remove_file(dir.join("luma-settings"));
+                    }
                     if let Some(control) = std::env::var_os("LUMA_CONTROL")
                         && let Some(dir) = std::path::Path::new(&control).parent()
                         && let Ok(socket) =
@@ -497,7 +528,11 @@ impl Settings {
             1 => [&ui().clock, &ui().date, &ui().day],
             appearance::PAGE => [&ui().theme, &ui().glass_label, &ui().color],
             displays::PAGE => [&ui().resolution, &ui().refresh_rate, &ui().arrange_displays],
-            trackpad::PAGE => [&ui().tap_to_click, &ui().natural_scrolling, &ui().swipe_desktops],
+            trackpad::PAGE => [
+                &ui().tap_to_click,
+                &ui().natural_scrolling,
+                &ui().swipe_desktops,
+            ],
             mouse::PAGE => [
                 &ui().tracking_speed,
                 &ui().natural_scrolling,
