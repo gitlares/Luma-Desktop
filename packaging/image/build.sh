@@ -85,7 +85,7 @@ echo luma > "$root/etc/hostname"
 mkdir -p "$root/etc/netplan"
 printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > "$root/etc/netplan/01-network-manager.yaml"
 chmod 600 "$root/etc/netplan/01-network-manager.yaml"
-printf 'GRUB_DEFAULT=0\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2\nGRUB_DISTRIBUTOR=Luma\nGRUB_CMDLINE_LINUX_DEFAULT="quiet"\n' > "$root/etc/default/grub"
+printf 'GRUB_DEFAULT=0\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2\nGRUB_DISTRIBUTOR=Luma\nGRUB_CMDLINE_LINUX_DEFAULT="quiet splash vt.global_cursor_default=0"\n' > "$root/etc/default/grub"
 # Remote help is off until someone runs: sudo systemctl enable --now ssh
 chr systemctl disable ssh.service ssh.socket
 rm -f "$root"/etc/ssh/ssh_host_*
@@ -95,6 +95,9 @@ echo 'PasswordAuthentication no' > "$root/etc/ssh/sshd_config.d/10-luma.conf"
 mkdir -p "$root/etc/systemd/system/ssh.service.d"
 printf '[Service]\nExecStartPre=\nExecStartPre=/usr/bin/ssh-keygen -A\nExecStartPre=/usr/sbin/sshd -t\n' \
     > "$root/etc/systemd/system/ssh.service.d/luma.conf"
+# The start screen picks its own image size. Plymouth doubling it would make the mark jump
+# when the graphics driver reports a retina display.
+printf '[Daemon]\nDeviceScale=1\n' > "$root/etc/plymouth/plymouthd.conf"
 chr systemctl enable greetd NetworkManager systemd-resolved
 chr systemctl set-default graphical.target
 chr update-initramfs -u -k all
@@ -113,16 +116,27 @@ mksquashfs "$root" "$iso/casper/filesystem.squashfs" -noappend -quiet -no-progre
 du -sx --block-size=1 "$root" | cut -f1 > "$iso/casper/filesystem.size"
 echo "Luma $version amd64" > "$iso/.disk/info"
 cat > "$iso/boot/grub/grub.cfg" <<EOF
-set timeout=5
+# The mark covers the wait. Escape opens this menu.
+set timeout_style=hidden
+set timeout=3
 set default=0
-insmod all_video
+set gfxmode=auto
+set gfxpayload=keep
+if loadfont /boot/grub/luma.pf2; then
+    terminal_output gfxterm
+    background_image /boot/grub/luma.png
+    clear
+fi
 menuentry "Luma" {
-    echo "                                        Loading Luma into memory. This can take two minutes."
-    linux /casper/vmlinuz boot=casper ignore_uuid toram persistent noprompt quiet fsck.mode=skip ${LUMA_CMDLINE:-} ---
+    linux /casper/vmlinuz boot=casper ignore_uuid toram persistent noprompt quiet splash vt.global_cursor_default=0 fsck.mode=skip ${LUMA_CMDLINE:-} ---
+    initrd /casper/initrd
+}
+menuentry "Luma, showing startup messages" {
+    linux /casper/vmlinuz boot=casper ignore_uuid toram persistent noprompt fsck.mode=skip ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
 menuentry "Luma from the drive, without saving" {
-    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt quiet fsck.mode=skip ${LUMA_CMDLINE:-} ---
+    linux /casper/vmlinuz boot=casper ignore_uuid nopersistent noprompt quiet splash vt.global_cursor_default=0 fsck.mode=skip ${LUMA_CMDLINE:-} ---
     initrd /casper/initrd
 }
 menuentry "Automatic check" {
@@ -134,6 +148,10 @@ menuentry "Console and disk tools" {
     initrd /casper/initrd
 }
 EOF
+cp "$root/usr/share/luma/boot.png" "$iso/boot/grub/luma.png"
+# Large enough for a retina display.
+chroot "$root" grub-mkfont -s 28 -o /tmp/luma.pf2 /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
+mv "$root/tmp/luma.pf2" "$iso/boot/grub/luma.pf2"
 efi=$root/usr/lib
 cp -L "$efi/shim/shimx64.efi.signed" "$iso/EFI/BOOT/BOOTX64.EFI" 2>/dev/null ||
     cp -L "$efi/shim/shimx64.efi.signed.latest" "$iso/EFI/BOOT/BOOTX64.EFI"

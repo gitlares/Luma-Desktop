@@ -27,3 +27,4 @@ saves 2>/dev/null && exit 0
 printf 'PERSISTENT=""\nNOPERSISTENT="Yes"\n' >> /conf/param.conf
 margin='                                        '
 printf '\n%sThis drive is locked. Luma will start, but changes will not be saved.\n' "$margin" > /dev/console
+plymouth message --text="This drive is locked. Changes will not be saved." 2>/dev/null || :

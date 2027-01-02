@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Luma
+Description=Luma mark with a thin progress bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/luma
+ScriptFile=/usr/share/plymouth/themes/luma/luma.script
