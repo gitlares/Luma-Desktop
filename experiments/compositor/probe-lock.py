@@ -29,6 +29,7 @@ def probe(recovery):
         root = Path(tmp)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LUMA_", "XKB_"))}
         env.update(XDG_RUNTIME_DIR=tmp, HOME=tmp, WAYLAND_DISPLAY="wayland-luma",
+                   LUMA_LANGUAGE=os.environ.get("LUMA_LANGUAGE", "en"),
                    LUMA_PREVIEW="1", LUMA_VIRTUAL_DISPLAYS="2", XKB_DEFAULT_LAYOUT="us")
         subprocess.run(["rsvg-convert", "-w", "1920", "-h", "1080", "../extensions/wallpaper.svg",
                         "-o", root / "wall.png"], check=True)
