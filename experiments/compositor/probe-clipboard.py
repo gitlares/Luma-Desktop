@@ -5,6 +5,7 @@ import os
 import struct
 from pathlib import Path
 import socket
+import signal
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,8 @@ def editor(root):
             (root / "ready").touch()
         if not text:
             (root / "empty").touch()
+        if text == "Luma-ñ-42-okz":
+            (root / "native").touch()
         if text == "Luma-ñ-42-ok":
             (root / "returned").touch()
         return True
@@ -153,10 +156,22 @@ def main(root, stack):
     </script>""")
     log = root / "browser.log"
     out = stack.enter_context(log.open("wb"))
-    stack.enter_context(child(["brave-browser", "--ozone-platform=wayland",
+    # Chromium helpers can finish flushing their disposable profile after the parent exits.
+    def finish_browser():
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(browser.pid, signal.SIGTERM)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                browser.wait(timeout=2)
+            for _ in range(60):
+                time.sleep(.05)
+                os.killpg(browser.pid, 0)
+            os.killpg(browser.pid, signal.SIGKILL)
+
+    browser = stack.enter_context(child(["brave-browser", "--ozone-platform=wayland",
         "--user-data-dir=" + str(root / "profile"), "--no-first-run", "--no-default-browser-check",
         "--disable-background-networking", "--disable-sync", "--password-store=basic",
-        page.as_uri()], env | {"WAYLAND_DEBUG": "client"}, stderr=out))
+        page.as_uri()], env | {"WAYLAND_DEBUG": "client"}, stderr=out, start_new_session=True))
+    stack.callback(finish_browser)
 
     def titled(name):
         return any("set_title(" in line and name in line for line in log.read_text(errors="replace").splitlines())
@@ -182,7 +197,6 @@ def main(root, stack):
     chord(cmd, 15)
     chord(cmd, v)
     wait(lambda: (root / "returned").exists(), "Brave address bar to GTK")
-    capture("gtk-paste")
     chord(ctrl, a)
     chord(cmd, c)
     time.sleep(.25)
@@ -198,6 +212,19 @@ def main(root, stack):
     chord(cmd, v)
     wait(lambda: (root / "returned").exists(), "paste after source exit")
     capture("after-exit")
+    if panel:
+        stack.enter_context(child([panel, "--notes"], env))
+        time.sleep(1.2)
+        chord(cmd, a)
+        chord(cmd, v)
+        chord(44)  # Append z so stale clipboard contents cannot pass this test.
+        chord(cmd, a)
+        chord(cmd, c)
+        capture("notes")
+        chord(cmd, 15)
+        chord(ctrl, a)
+        chord(cmd, v)
+        wait(lambda: (root / "native").exists(), "native Notes round trip")
 
 
 if __name__ == "__main__":

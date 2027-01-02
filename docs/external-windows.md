@@ -27,4 +27,21 @@ The external application name opens a fallback menu for Minimize, Full Screen an
 
 ## Session stability
 
-The existing panel supervisor can restart the panel without replacing Notes, the compositor or independent clients. Losing the seat still ends the session. Keep secure lock, output hotplug, input removal, suspend/resume, multiple monitors and crash recovery as release blockers. Test a trustworthy lock before any real suspend experiment. Do not treat an overlay, screen blanking or an unlocked automatic restart as authentication.
+The existing panel supervisor can restart the panel without replacing Notes, the compositor or independent clients. Losing the seat still ends the session. Keep secure lock, output hotplug, input removal, suspend/resume, mixed-display recovery after sleep and crash recovery as release blockers. Test a trustworthy lock before any real suspend experiment. Do not treat an overlay, screen blanking or an unlocked automatic restart as authentication.
+
+## Clipboard
+
+Build 5ca361f, January 1, 2027. [Reproduce the test](../experiments/compositor/probe-clipboard.py) with a release compositor, GTK 4, Python GI and Brave installed. Run `python3 -B probe-clipboard.py` in `experiments/compositor`. It opens a private Wayland display and a temporary browser profile. The demo includes ñ and uses the Latin American layout. Never point this test at a personal profile.
+
+| Focus | Command+C / X / V | Evidence |
+| --- | --- | --- |
+| Luma | Original events | Native identity fixture |
+| Desktop entry with ordinary editing conventions | Control+C / X / V | GTK 4 and Brave 1.101.68 on Wayland |
+| TerminalEmulator category | Control+Shift+C / original X / Control+Shift+V | Protocol fixture, including unmodified physical Control+C |
+| Game, RemoteAccess, Virtualization, Emulator, conflicting entries, absent metadata or keyboard grab | Original events | Role tests and protocol fixtures for game, remote and unknown IDs |
+
+The panel and compositor share XDG entry discovery. The compositor indexes role metadata once outside the input loop. The role comes from the desktop ID or StartupWMClass. New installations may need a session restart. Set `X-Luma-Clipboard=native` in the main Desktop Entry section for clients with their own bindings. A desktop category cannot identify every context inside an application, such as a remote session in a browser tab.
+
+Wayland transfers live content directly between clients. On explicit Command+C or Command+X, Luma can keep one format up to 1 MiB in session memory for use after the source disconnects. PNG, URI lists and plain text are eligible, in that order. Unknown or sensitive format hints suppress retention. Unmarked sensitive text is indistinguishable from ordinary text. The copy is discarded on replacement, explicit clearing or session exit. There is no disk history. Transfers have a three-second time limit for this fallback. The [format probe](../experiments/compositor/probe-formats.py) checks PNG and URI list bytes after exit, a live 1,200,000-byte text transfer and exclusion of an offer with a password manager hint. It checks URI transfer, not a file operation in Finder. Both the large text and the marked offer were available live and absent after exit.
+
+With `LUMA_TEST_PANEL` set to the absolute path of the panel binary, the integration test also opens Notes. Notes pastes the recovered sample, appends a character and copies the modified text back to GTK. The editor verifies the complete result.

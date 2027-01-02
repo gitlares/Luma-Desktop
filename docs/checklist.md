@@ -1,6 +1,6 @@
 # Luma Desktop checklist
 
-Reference build `921e766`. Check each item when its stated outcome is verified. Hardware checks have separate boxes. Use the ID in issues and test reports. See the [roadmap](roadmap.md) and [packaging guide](../packaging/README.md).
+Reference build `5ca361f`. Check each item when its stated outcome is verified. Hardware checks have separate boxes. Use the ID in issues and test reports. See the [roadmap](roadmap.md) and [packaging guide](../packaging/README.md).
 
 ## First · daily-use blockers
 
@@ -8,7 +8,13 @@ Reference build `921e766`. Check each item when its stated outcome is verified. 
 - [ ] L02 · Resize windows by dragging edges and corners. Verify the pointer shape, minimum sizes, release and cancellation in native and external apps at fractional scale.
 - [ ] L03 · Recheck the reported stuck window-control marks on a physical MacBook after updating. Leave upward slowly and in one motion, including through the top window edge.
 
-- [ ] L54 · Reproduce and fix Command–V in Brave. Test the address bar, web inputs and cross-app clipboard transfers on Wayland. Check Control–V separately, key release and terminal shortcuts.
+- [x] L54 · Reproduce and fix Command–V in Brave. Test the address bar, web inputs and cross-app clipboard transfers on Wayland. Check Control–V separately, key release and terminal shortcuts.
+
+## Critical application compatibility
+
+- [ ] L31 · Integrate global menus from GTK and KDE with the focused application. Reuse native actions, keep local menus accessible, expose window actions for clients without exports and include L48 and L49.
+- [ ] L62 · Support legacy X11 clients through on-demand XWayland. Verify lifecycle, focus, keyboard, clipboard, drag and drop, scaling and window integration.
+- [ ] L63 · Review Brave frame integration separately on native Wayland. Compare browser decorations, shadows, corners, hit regions and scaling with native windows and check for double borders.
 
 ## Session safety · required before daily use
 
@@ -38,7 +44,11 @@ Reference build `921e766`. Check each item when its stated outcome is verified. 
 - [ ] L17 · Route previous, play/pause and next to the active media player.
 - [ ] L18 · Validate trackpad gestures on hardware, including interrupted swipes, pinch, scrolling and reconnect.
 - [ ] L19 · Animate desktop switches consistently for the keyboard and trackpad. Respect reduced motion.
-- [ ] L20 · Verify HDMI reconnect, sleep and wake on the MacBook and monitor.
+- [x] L20a · Use the BenQ GW2780 as the main HDMI display at 1920 × 1080 and 60 Hz while extending to the MacBook Pro panel at 2560 × 1600 and 1.75×.
+- [ ] L20 · Verify repeated HDMI reconnect, sleep and wake on the MacBook and monitor.
+- [ ] L64 · Compare trackpad pointer acceleration and fine control at low and high speeds on the same hardware.
+- [ ] L65 · Compare two-finger scrolling momentum and deceleration after release. Avoid adding a second inertia curve to clients that already implement it.
+- [ ] L66 · Tune boundary resistance, spring return, swipe thresholds and interruption with reduced motion on and off.
 
 ## Settings and session safety
 
@@ -53,7 +63,6 @@ Reference build `921e766`. Check each item when its stated outcome is verified. 
 - [ ] L28 · Measure GPUI optimizations individually, including fonts, atlas, buffers and worker count. Preserve fallback support.
 - [ ] L29 · Track PSS, VRAM, CPU, wakeups and frame times at rest and under load on the same physical display.
 - [ ] L30 · Consolidate common controls in luma-ui and verify visual consistency at fractional scales.
-- [ ] L31 · Validate exported GTK and KDE menus and retain local menus for unsupported apps.
 - [ ] L32 · Implement interruptible minimize and restore effects with correct Dock targets across displays.
 - [ ] L33 · Add a standalone Rust text editor in this monorepo using luma-ui.
 - [ ] L34 · Build a fresh live ISO, verify its checksum and test boot, installation and updates in an isolated system.
@@ -78,6 +87,9 @@ Reference build `921e766`. Check each item when its stated outcome is verified. 
 - [ ] L47 · Check worker and thread counts under parallel loads and after returning to idle.
 
 ## Verification record
+
+Build 5ca361f verified L54 on Magnolia in a private Wayland session. The [clipboard test](../experiments/compositor/probe-clipboard.py) checks a GTK editor, a Brave page, the address bar, a second process after source exit and modifier release with the Latin American layout. See the [compatibility notes](external-windows.md#clipboard) and [screenshots](screenshots/README.md). L55 passed the [MIME tests](../experiments/compositor/probe-formats.py) and a native Notes round trip.
+
 
 Build 921e766 passed 42 compositor tests and 48 panel tests on Magnolia. The privileged uinput test was skipped. The private virtual session passed 31 input checks in `probe-input.py`, including both scroll axes, wheel fallback, gesture cancellation and preference persistence. `probe-resize.py` checked a separate Wayland client, stale serial rejection, size limits and button release. Focus, drag, launcher and window control probes also passed.
 
@@ -108,7 +120,9 @@ The Spanish Trackpad page was exercised with virtual devices on Magnolia at 1920
 
 ## Everyday desktop features
 
-- [ ] L55 · Provide a shared clipboard across native and external apps for text, images and files. Test copy, cut and paste, source exit, large transfers and sensitive content. Include L54 as a regression case.
+- [ ] L67 · Expand clipboard checks to Qt, Electron, sandboxed apps, file operations in Finder and unclassified desktop entries.
+
+- [x] L55 · Provide a shared clipboard across native and external apps for text, PNG images and file URI lists. Test copy, cut and paste, source exit, large transfers and sensitive content. Include L54 as a regression case.
 - [ ] L56 · Add Trash to the Dock and Finder. Follow the freedesktop Trash specification, support removable volumes, restore original locations and confirm permanent deletion.
 - [ ] L57 · Complete Finder with macOS interaction parity. Check sidebar locations, mounted drives, search, view modes, tabs, Quick Look, drag and drop, keyboard navigation, file operations, conflict handling and undo.
 - [ ] L58 · Add Bluetooth management in Settings and the menu bar. Test discovery, pairing confirmation, connect, disconnect, forget, reconnect and unavailable adapters.
