@@ -6,6 +6,8 @@ The first three Alpha numbers retrospectively identify the three builds retained
 
 ## Unreleased
 
+- Wallpaper and Fluir now include Magnolia at Dusk, Pastel Eclipse and Indigo Glass alongside the original Luma design.
+
 - System Settings → Screen Saver adds Fluir. Choose Gentle or Abstract motion, adjust the speed, intensity and idle delay, and preview the current wallpaper full screen. Changing the wallpaper here also updates the desktop.
 
 - Software Update asks before adding Ubuntu packages on a system without the Ubuntu index, shows why an update failed beside the button and keeps the details in a log. The Luma menu keeps working between an update and the next login.

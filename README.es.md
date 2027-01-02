@@ -101,7 +101,7 @@ Luma dibuja sus propios punteros, incluida una bolita de espera para las aplicac
 
 ## Vidrio y rendimiento
 
-En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todos los escritorios. La sesión física recuerda tu elección. La [guía de configuración](experiments/compositor/README.md) explica cómo añadir las imágenes locales opcionales.
+En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todos los escritorios. Puedes elegir Luma, Magnolia crepuscular, Eclipse pastel o Cristal índigo. La sesión física recuerda tu elección. En **Ajustes del Sistema → Salvapantallas** puedes probar Fluir con ese fondo en modo Suave o Abstracto. La [guía de configuración](experiments/compositor/README.md) explica cómo añadir las imágenes locales opcionales.
 
 Las ventanas propias comparten botones con relieve. El compositor reutiliza el fondo de la barra superior, el Dock y las barras laterales. El texto del editor conserva la resolución de la pantalla. Los iconos ampliados se pueden pulsar por encima de la bandeja. [Consulta las mediciones físicas](docs/physical-desktops.md#native-appearance).
 

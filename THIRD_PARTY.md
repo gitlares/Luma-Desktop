@@ -25,7 +25,7 @@ This is a metadata check. It cannot verify authorship, inspect bundled files, id
 | Native stack | Check the exact packages for Wayland, Mesa, DRM, GBM, libseat, libinput, udev, libxkbcommon and font libraries. Rust binding licenses do not cover native libraries. |
 | Older GTK example | Review system GTK and PyGObject under their own LGPL terms. Review the pinned Python Wasmtime distribution separately, including its Apache license with LLVM exception. |
 | Inter | Installed separately. Include the SIL Open Font License and copyright if bundling [Inter](https://rsms.me/inter/). |
-| Visual assets | Keep provenance with each asset. Check redistribution and modification rights before adding artwork to a package. The three private wallpaper samples are excluded. |
+| Visual assets | Keep provenance with each asset. Check redistribution and modification rights before adding artwork to a package. See the wallpaper provenance below. Personal overrides and Hello Grey are excluded. |
 
 ## Before distribution
 
@@ -44,6 +44,10 @@ Finder resolves icons from the local system on demand. Keep captures of the full
 ### Optional notification receiver · 2027-01-01
 
 The panel directly enables the existing MIT-licensed zbus 6.12.0 with service and default-rt features. No new package versions or daemons. Keep the locked notices. Linux release trees with and without notifications contain both zbus majors. GPUI's [AccessKit Unix](https://docs.rs/crate/accesskit_unix/0.22.1) and [ashpd 0.13](https://docs.rs/crate/ashpd/0.13.13) still require 5.x. The newer portal, notify-rust and oo7 paths already use 6.x. Recheck with `cargo tree --locked --edges normal --features notifications -i zbus@5.19.3` and the same command for 6.12.0 in experiments/gpui. Revisit when the accessibility and portal consumers migrate. Forcing a different major would require porting those consumers.
+
+### Bundled wallpapers · 2027-01-02
+
+Luma ships its original vector sky and three project PNGs under `assets/wallpapers/`. The owner requested inclusion of `magnolia.png`, `eclipse.png` and `indigo.png`. Their embedded C2PA metadata identifies ChatGPT (gpt-image) as the creation tool and trained algorithmic media as the source type. The package preserves the original files and metadata. See [OpenAI Terms of Use, Content](https://openai.com/policies/terms-of-use/#content) for output ownership and similarity limits. Metadata identifies the generation method and does not establish exclusive rights or clear third-party inputs. The Fluir shader animates the selected image at runtime. User-supplied replacements remain local.
 
 ### Native appearance · 2027-01-01
 
