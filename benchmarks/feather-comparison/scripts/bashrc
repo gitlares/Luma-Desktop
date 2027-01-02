@@ -1,0 +1,24 @@
+PS1='lab $ '
+unset HISTFILE
+stty size >"$HOME/geometry"
+runlab(){
+    python3 - "$1" <<'PY'
+import sys,time
+n=int(sys.argv[1])
+for start in range(0,n,250):
+    sys.stdout.write("".join(f"{i:06d} ASCII café mañana Ελληνικά \033[32mgreen\033[0m\n" for i in range(start,start+250)))
+sys.stdout.flush()
+PY
+    printf 'complete %s\n' "$1"
+    printf '%s\n' "$1" >>"$HOME/done"
+}
+if [[ -p $HOME/trigger && ! -e $HOME/connected ]];then
+    touch "$HOME/connected"
+    exec 9<>"$HOME/trigger"
+    while read -r -t 45 n <&9;do
+        [[ $n =~ ^(1000|10000|20000|100000)$ ]] || break
+        stty size >"$HOME/geometry"
+        runlab "$n"
+    done
+    exec 9>&-
+fi

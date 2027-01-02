@@ -1,0 +1,333 @@
+run,desktop,scene,pid,first_draw_us,draws,ticks,size
+fc1,f,tiny-live,1471955,3983,1,1,800x600
+fc1,f,gpui-live,1472313,150041,4,1,Size { 800px × 600px }
+fm1,f,tiny-empty-0-1-400-300,1482906,1226,1,1,400x300
+fm1,f,gpui-empty-0-1-400-300,1483118,150294,4,1,Size { 400px × 300px }
+fm1,f,gpui-empty-0-1-800-600,1483298,83286,4,1,Size { 800px × 600px }
+fm1,f,tiny-empty-0-1-800-600,1483456,2127,1,1,800x600
+fm1,f,tiny-empty-0-1-1280-720,1483690,2320,1,1,1280x720
+fm1,f,gpui-empty-0-1-1280-720,1483816,83560,4,1,Size { 1280px × 720px }
+fm1,f,gpui-empty-0-1-1920-1080,1483995,83734,4,1,Size { 1920px × 1080px }
+fm1,f,tiny-empty-0-1-1920-1080,1484106,4000,1,1,1920x1080
+fm1,f,tiny-ui-0-1,1484282,5784,1,1,800x600
+fm1,f,gpui-ui-0-1,1484424,85180,4,1,Size { 800px × 600px }
+fm1,f,gpui-ui-30-1,1484545,84190,185,182,Size { 800px × 600px }
+fm1,f,tiny-ui-30-1,1484667,4007,174,174,800x600
+fm1,f,tiny-text-0-1,1484700,13688,1,1,800x600
+fm1,f,gpui-text-0-1,1484789,84809,4,1,Size { 800px × 600px }
+fm1,f,gpui-text-30-1,1484941,84704,216,213,Size { 800px × 600px }
+fm1,f,tiny-text-30-1,1485204,13059,215,215,800x600
+fm1,f,tiny-images-0-1,1485330,4809,1,1,800x600
+fm1,f,gpui-images-0-1,1485466,82897,4,1,Size { 800px × 600px }
+fm1,f,gpui-images-30-48,1485524,84122,215,212,Size { 800px × 600px }
+fm1,f,tiny-images-30-48,1485743,15507,216,216,800x600
+fm1,f,tiny-list-60-100,1485829,15283,431,431,800x600
+fm1,f,gpui-list-60-100,1486023,84134,403,401,Size { 800px × 600px }
+fm1,f,gpui-list-60-1000,1486296,83517,429,426,Size { 800px × 600px }
+fm1,f,tiny-list-60-1000,1486408,15598,376,376,800x600
+fm1,f,tiny-list-60-10000,1486557,15361,420,420,800x600
+fm1,f,gpui-list-60-10000,1486727,83569,441,438,Size { 800px × 600px }
+fm1,f,gpui-damage-60-1,1486908,83824,351,348,Size { 800px × 600px }
+fm1,f,tiny-damage-60-1,1487015,3595,378,378,800x600
+fm1,f,tiny-damage-60-10,1487146,1927,374,374,800x600
+fm1,f,gpui-damage-60-10,1487242,82824,377,375,Size { 800px × 600px }
+fm1,f,gpui-damage-60-25,1487346,83367,380,377,Size { 800px × 600px }
+fm1,f,tiny-damage-60-25,1487593,1891,378,378,800x600
+fm1,f,tiny-damage-60-50,1487620,2145,373,373,800x600
+fm1,f,gpui-damage-60-50,1487720,84501,376,373,Size { 800px × 600px }
+fm1,f,gpui-damage-60-100,1487820,82564,373,371,Size { 800px × 600px }
+fm1,f,tiny-damage-60-100,1487945,1938,378,378,800x600
+fm1,f,tiny-anim-0-1,1487975,2308,1,1,800x600
+fm1,f,gpui-anim-0-1,1488069,84394,4,1,Size { 800px × 600px }
+fm1,f,gpui-anim-1-1,1488124,84513,10,7,Size { 800px × 600px }
+fm1,f,tiny-anim-1-1,1488252,2400,7,7,800x600
+fm1,f,tiny-anim-10-1,1488282,2412,63,63,800x600
+fm1,f,gpui-anim-10-1,1488376,83429,66,63,Size { 800px × 600px }
+fm1,f,gpui-anim-30-1,1488438,83433,189,186,Size { 800px × 600px }
+fm1,f,tiny-anim-30-1,1488563,2508,189,189,800x600
+fm1,f,tiny-anim-60-1,1488590,2398,375,375,800x600
+fm1,f,gpui-anim-60-1,1488689,83669,345,342,Size { 800px × 600px }
+fm1,f,gpui-anim-75-1,1488753,83288,495,492,Size { 800px × 600px }
+fm1,f,tiny-anim-75-1,1488926,2381,507,507,800x600
+fs1,f,tiny-process-1,1496004,3851,1,1,800x600
+fs1,f,tiny-process-2,1496026,4119,1,1,800x600
+fs1,f,tiny-process-5,1496097,4075,1,1,800x600
+fs1,f,tiny-process-5,1496098,3125,1,1,800x600
+fs1,f,tiny-process-5,1496099,3035,1,1,800x600
+fs1,f,tiny-process-10,1496184,4501,1,1,800x600
+fs1,f,tiny-process-10,1496185,3021,1,1,800x600
+fs1,f,tiny-process-10,1496186,3026,1,1,800x600
+fs1,f,tiny-process-10,1496187,3157,1,1,800x600
+fs1,f,tiny-process-10,1496188,5960,1,1,800x600
+fs1,f,tiny-process-20,1496303,5101,1,1,800x600
+fs1,f,tiny-process-20,1496304,3182,1,1,800x600
+fs1,f,tiny-process-20,1496305,3496,1,1,800x600
+fs1,f,tiny-process-20,1496306,3057,1,1,800x600
+fs1,f,tiny-process-20,1496307,3400,1,1,800x600
+fs1,f,tiny-process-20,1496308,3037,1,1,800x600
+fs1,f,tiny-process-20,1496309,3182,1,1,800x600
+fs1,f,tiny-process-20,1496313,3093,1,1,800x600
+fs1,f,tiny-process-20,1496314,3137,1,1,800x600
+fs1,f,tiny-process-20,1496315,3274,1,1,800x600
+fs1,f,gpui-process-1,1496756,150968,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-2,1496859,84541,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-5,1497231,96066,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-5,1497262,85636,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-5,1497293,83388,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-10,1497340,84394,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-10,1497371,85310,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-10,1497402,84323,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-10,1497432,87470,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-10,1497463,99143,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497638,85615,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497669,84629,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497700,86788,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497730,84866,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497761,86573,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497792,85211,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497822,87019,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497853,86128,7,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497884,87049,5,1,Size { 800px × 600px }
+fs1,f,gpui-process-20,1497915,84495,4,1,Size { 800px × 600px }
+fs1,f,tiny-window-1,1498114,3991,1,1,800x600
+fs1,f,tiny-window-2,1498134,3784,2,1,800x600
+fs1,f,tiny-window-5,1498215,4035,5,1,800x600
+fs1,f,tiny-window-10,1498300,4079,10,1,800x600
+fs1,f,tiny-window-20,1498383,4378,20,1,800x600
+fs1,f,gpui-window-1,1498576,85655,4,1,Size { 800px × 600px }
+fs1,f,gpui-window-2,1498634,83210,9,1,Size { 800px × 600px }
+fs1,f,gpui-window-5,1498797,83995,21,1,Size { 800px × 600px }
+fs1,f,gpui-window-10,1498853,83464,41,1,Size { 800px × 600px }
+fs1,f,gpui-window-20,1499048,83690,81,1,Size { 800px × 600px }
+fs1,f,tiny-binary-1,1499239,3982,1,1,800x600
+fs1,f,tiny-binary-2,1499318,4051,1,1,800x600
+fs1,f,tiny-binary-5,1499389,3958,1,1,800x600
+fs1,f,tiny-binary-5,1499390,3475,1,1,800x600
+fs1,f,tiny-binary-5,1499394,3013,1,1,800x600
+fs1,f,tiny-binary-10,1499470,4350,1,1,800x600
+fs1,f,tiny-binary-10,1499478,3214,1,1,800x600
+fs1,f,tiny-binary-10,1499479,3523,1,1,800x600
+fs1,f,tiny-binary-10,1499480,3080,1,1,800x600
+fs1,f,tiny-binary-10,1499481,3034,1,1,800x600
+fs1,f,tiny-binary-20,1499558,4524,1,1,800x600
+fs1,f,tiny-binary-20,1499559,3119,1,1,800x600
+fs1,f,tiny-binary-20,1499560,3188,1,1,800x600
+fs1,f,tiny-binary-20,1499561,3493,1,1,800x600
+fs1,f,tiny-binary-20,1499562,3175,1,1,800x600
+fs1,f,tiny-binary-20,1499563,3047,1,1,800x600
+fs1,f,tiny-binary-20,1499564,3166,1,1,800x600
+fs1,f,tiny-binary-20,1499565,3148,1,1,800x600
+fs1,f,tiny-binary-20,1499566,3177,1,1,800x600
+fs1,f,tiny-binary-20,1499567,3541,1,1,800x600
+fs1,f,gpui-binary-1,1499737,85583,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-2,1499793,85564,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-5,1499955,84821,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-5,1499986,85252,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-5,1500017,84623,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-10,1500065,86223,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-10,1500096,84728,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-10,1500127,83867,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-10,1500157,86645,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-10,1500188,86194,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500360,84990,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500391,88232,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500422,84949,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500453,84146,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500483,84962,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500514,87564,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500545,90927,5,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500576,85493,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500607,84508,7,1,Size { 800px × 600px }
+fs1,f,gpui-binary-20,1500638,85912,4,1,Size { 800px × 600px }
+lalloc,l,arenas-0,1510188,113884,405,404,Size { 800px × 600px }
+lalloc,l,stock-0,1510459,70504,400,398,Size { 800px × 600px }
+lalloc,l,stock-1,1510666,69332,377,375,Size { 800px × 600px }
+lalloc,l,arenas-1,1510828,69017,378,376,Size { 800px × 600px }
+lalloc,l,arenas-2,1510999,68269,377,375,Size { 800px × 600px }
+lalloc,l,stock-2,1511055,68244,379,377,Size { 800px × 600px }
+lalloc,l,stock-3,1511180,67671,377,375,Size { 800px × 600px }
+lalloc,l,arenas-3,1511238,67836,370,368,Size { 800px × 600px }
+lalloc,l,arenas-4,1511361,69000,376,374,Size { 800px × 600px }
+lalloc,l,stock-4,1511417,68209,372,370,Size { 800px × 600px }
+lc1,l,gpui-live,1469700,70043,4,1,Size { 800px × 600px }
+lc1,l,tiny-live,1470145,7540,1,1,800x600
+lm1,l,gpui-empty-0-1-400-300,1474966,69339,4,1,Size { 400px × 300px }
+lm1,l,tiny-empty-0-1-400-300,1475077,1069,1,1,400x300
+lm1,l,tiny-empty-0-1-800-600,1475207,1530,1,1,800x600
+lm1,l,gpui-empty-0-1-800-600,1475479,69823,4,1,Size { 800px × 600px }
+lm1,l,gpui-empty-0-1-1280-720,1475916,68559,4,1,Size { 1280px × 720px }
+lm1,l,tiny-empty-0-1-1280-720,1476088,2093,1,1,1280x720
+lm1,l,tiny-empty-0-1-1920-1080,1476210,3532,1,1,1920x1080
+lm1,l,gpui-empty-0-1-1920-1080,1476358,69745,4,1,Size { 1920px × 1080px }
+lm1,l,gpui-ui-0-1,1476518,69799,4,1,Size { 800px × 600px }
+lm1,l,tiny-ui-0-1,1476910,3961,1,1,800x600
+lm1,l,tiny-ui-30-1,1476990,3623,166,166,800x600
+lm1,l,gpui-ui-30-1,1477025,68357,190,187,Size { 800px × 600px }
+lm1,l,gpui-text-0-1,1477143,70736,4,1,Size { 800px × 600px }
+lm1,l,tiny-text-0-1,1477205,14832,1,1,800x600
+lm1,l,tiny-text-30-1,1477292,12710,215,215,800x600
+lm1,l,gpui-text-30-1,1477372,68493,219,216,Size { 800px × 600px }
+lm1,l,gpui-images-0-1,1477554,68206,4,1,Size { 800px × 600px }
+lm1,l,tiny-images-0-1,1477697,4431,1,1,800x600
+lm1,l,tiny-images-30-48,1477825,15201,216,216,800x600
+lm1,l,gpui-images-30-48,1478128,69279,220,217,Size { 800px × 600px }
+lm1,l,gpui-list-60-100,1478481,68734,403,401,Size { 800px × 600px }
+lm1,l,tiny-list-60-100,1478657,15155,430,430,800x600
+lm1,l,tiny-list-60-1000,1478740,14903,388,388,800x600
+lm1,l,gpui-list-60-1000,1479059,68052,429,427,Size { 800px × 600px }
+lm1,l,gpui-list-60-10000,1479169,68517,439,437,Size { 800px × 600px }
+lm1,l,tiny-list-60-10000,1479390,15001,404,404,800x600
+lm1,l,tiny-damage-60-1,1479581,1666,378,378,800x600
+lm1,l,gpui-damage-60-1,1479614,69692,389,387,Size { 800px × 600px }
+lm1,l,gpui-damage-60-10,1479826,68445,377,374,Size { 800px × 600px }
+lm1,l,tiny-damage-60-10,1479926,1876,374,374,800x600
+lm1,l,tiny-damage-60-25,1480105,1564,378,378,800x600
+lm1,l,gpui-damage-60-25,1480131,68748,374,371,Size { 800px × 600px }
+lm1,l,gpui-damage-60-50,1480342,68011,378,375,Size { 800px × 600px }
+lm1,l,tiny-damage-60-50,1480402,1707,374,374,800x600
+lm1,l,tiny-damage-60-100,1480537,1764,346,346,800x600
+lm1,l,gpui-damage-60-100,1480611,67777,346,343,Size { 800px × 600px }
+lm1,l,gpui-anim-0-1,1480732,68840,4,1,Size { 800px × 600px }
+lm1,l,tiny-anim-0-1,1480827,2007,1,1,800x600
+lm1,l,tiny-anim-1-1,1480921,2060,7,7,800x600
+lm1,l,gpui-anim-1-1,1480951,67507,10,7,Size { 800px × 600px }
+lm1,l,gpui-anim-10-1,1481159,69414,66,63,Size { 800px × 600px }
+lm1,l,tiny-anim-10-1,1481297,1952,63,63,800x600
+lm1,l,tiny-anim-30-1,1481396,1989,189,189,800x600
+lm1,l,gpui-anim-30-1,1481463,73522,189,186,Size { 800px × 600px }
+lm1,l,gpui-anim-60-1,1481636,68914,347,344,Size { 800px × 600px }
+lm1,l,tiny-anim-60-1,1481743,2157,345,345,800x600
+lm1,l,tiny-anim-75-1,1481831,2179,500,500,800x600
+lm1,l,gpui-anim-75-1,1481917,70506,536,534,Size { 800px × 600px }
+ls1,l,gpui-process-1,1489947,69639,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-2,1490216,68691,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-5,1490434,67955,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-5,1490465,68832,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-5,1490496,70257,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-10,1490586,68228,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-10,1490617,69618,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-10,1490684,69505,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-10,1490725,70129,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-10,1490756,69477,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491053,69418,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491084,71685,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491114,71527,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491145,71377,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491176,69327,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491207,71210,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491238,81088,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491269,69885,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491299,72240,7,1,Size { 800px × 600px }
+ls1,l,gpui-process-20,1491332,71384,4,1,Size { 800px × 600px }
+ls1,l,tiny-process-1,1491714,3669,1,1,800x600
+ls1,l,tiny-process-2,1491730,3441,1,1,800x600
+ls1,l,tiny-process-5,1491842,3393,1,1,800x600
+ls1,l,tiny-process-5,1491843,3513,1,1,800x600
+ls1,l,tiny-process-5,1491844,3421,1,1,800x600
+ls1,l,tiny-process-10,1491927,3665,1,1,800x600
+ls1,l,tiny-process-10,1491928,3482,1,1,800x600
+ls1,l,tiny-process-10,1491929,3469,1,1,800x600
+ls1,l,tiny-process-10,1491930,3380,1,1,800x600
+ls1,l,tiny-process-10,1491933,5673,1,1,800x600
+ls1,l,tiny-process-20,1492096,3426,1,1,800x600
+ls1,l,tiny-process-20,1492097,3754,1,1,800x600
+ls1,l,tiny-process-20,1492098,3520,1,1,800x600
+ls1,l,tiny-process-20,1492099,3554,1,1,800x600
+ls1,l,tiny-process-20,1492100,3459,1,1,800x600
+ls1,l,tiny-process-20,1492101,3437,1,1,800x600
+ls1,l,tiny-process-20,1492102,3600,1,1,800x600
+ls1,l,tiny-process-20,1492103,3528,1,1,800x600
+ls1,l,tiny-process-20,1492104,3506,1,1,800x600
+ls1,l,tiny-process-20,1492105,3757,1,1,800x600
+ls1,l,gpui-window-1,1492359,68453,4,1,Size { 800px × 600px }
+ls1,l,gpui-window-2,1492476,68668,8,1,Size { 800px × 600px }
+ls1,l,gpui-window-5,1492618,70853,21,1,Size { 800px × 600px }
+ls1,l,gpui-window-10,1492664,69217,41,1,Size { 800px × 600px }
+ls1,l,gpui-window-20,1492836,69544,81,1,Size { 800px × 600px }
+ls1,l,tiny-window-1,1493123,3417,1,1,800x600
+ls1,l,tiny-window-2,1493232,3485,2,1,800x600
+ls1,l,tiny-window-5,1493302,3508,5,1,800x600
+ls1,l,tiny-window-10,1493383,4836,10,1,800x600
+ls1,l,tiny-window-20,1493459,3822,20,1,800x600
+ls1,l,gpui-binary-1,1493716,68544,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-2,1493761,69172,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-5,1493929,67536,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-5,1493960,73175,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-5,1493991,70066,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-10,1494037,69749,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-10,1494068,69136,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-10,1494098,70183,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-10,1494128,69239,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-10,1494159,76444,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494272,69916,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494324,73444,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494396,69696,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494427,70433,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494458,69467,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494489,69890,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494520,69541,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494551,69763,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494581,70627,7,1,Size { 800px × 600px }
+ls1,l,gpui-binary-20,1494612,69940,4,1,Size { 800px × 600px }
+ls1,l,tiny-binary-1,1494895,3601,1,1,800x600
+ls1,l,tiny-binary-2,1494962,3425,1,1,800x600
+ls1,l,tiny-binary-5,1495032,3350,1,1,800x600
+ls1,l,tiny-binary-5,1495033,3611,1,1,800x600
+ls1,l,tiny-binary-5,1495034,3460,1,1,800x600
+ls1,l,tiny-binary-10,1495159,3581,1,1,800x600
+ls1,l,tiny-binary-10,1495160,3591,1,1,800x600
+ls1,l,tiny-binary-10,1495161,3432,1,1,800x600
+ls1,l,tiny-binary-10,1495162,3589,1,1,800x600
+ls1,l,tiny-binary-10,1495163,3746,1,1,800x600
+ls1,l,tiny-binary-20,1495236,3361,1,1,800x600
+ls1,l,tiny-binary-20,1495237,3674,1,1,800x600
+ls1,l,tiny-binary-20,1495238,3491,1,1,800x600
+ls1,l,tiny-binary-20,1495239,3418,1,1,800x600
+ls1,l,tiny-binary-20,1495240,3603,1,1,800x600
+ls1,l,tiny-binary-20,1495241,3529,1,1,800x600
+ls1,l,tiny-binary-20,1495242,3500,1,1,800x600
+ls1,l,tiny-binary-20,1495243,3481,1,1,800x600
+ls1,l,tiny-binary-20,1495244,3592,1,1,800x600
+ls1,l,tiny-binary-20,1495245,3440,1,1,800x600
+ltune2,l,tuned-static-0,1512410,54124,4,1,Size { 800px × 600px }
+ltune2,l,tuned-load-0,1512687,53983,381,379,Size { 800px × 600px }
+ltune2,l,gpui-static-0,1512797,69352,4,1,Size { 800px × 600px }
+ltune2,l,gpui-load-0,1512907,69792,373,371,Size { 800px × 600px }
+ltune2,l,gpui-static-1,1513077,68645,4,1,Size { 800px × 600px }
+ltune2,l,gpui-load-1,1513130,68298,365,363,Size { 800px × 600px }
+ltune2,l,tuned-static-1,1513301,52741,4,1,Size { 800px × 600px }
+ltune2,l,tuned-load-1,1513347,53084,360,358,Size { 800px × 600px }
+ltune2,l,tuned-static-2,1513466,53231,4,1,Size { 800px × 600px }
+ltune2,l,tuned-load-2,1513512,53773,367,365,Size { 800px × 600px }
+ltune2,l,gpui-static-2,1513656,68490,4,1,Size { 800px × 600px }
+ltune2,l,gpui-load-2,1513771,68427,377,375,Size { 800px × 600px }
+ltune2,l,gpui-static-3,1513917,70132,4,1,Size { 800px × 600px }
+ltune2,l,gpui-load-3,1514120,70374,377,375,Size { 800px × 600px }
+ltune2,l,tuned-static-3,1514177,53333,4,1,Size { 800px × 600px }
+ltune2,l,tuned-load-3,1514232,53582,378,376,Size { 800px × 600px }
+ltune2,l,tuned-static-4,1514385,53639,4,1,Size { 800px × 600px }
+ltune2,l,tuned-load-4,1514483,53371,334,332,Size { 800px × 600px }
+ltune2,l,gpui-static-4,1514600,68711,4,1,Size { 800px × 600px }
+ltune2,l,gpui-load-4,1514656,70791,366,364,Size { 800px × 600px }
+lvariants,l,cached-rows-0,1503445,5839,428,428,800x600
+lvariants,l,speed-rows-0,1503533,5091,399,399,800x600
+lvariants,l,tiny-rows-0,1503771,14910,406,406,800x600
+lvariants,l,gpui-rows-0,1503859,70337,426,424,Size { 800px × 600px }
+lvariants,l,gpui-rows-1,1504078,68115,328,326,Size { 800px × 600px }
+lvariants,l,tiny-rows-1,1504201,14859,374,374,800x600
+lvariants,l,speed-rows-1,1504227,5088,385,385,800x600
+lvariants,l,cached-rows-1,1504409,8188,375,375,800x600
+lvariants,l,cached-rows-2,1504478,6225,378,378,800x600
+lvariants,l,speed-rows-2,1504612,5332,376,376,800x600
+lvariants,l,tiny-rows-2,1504641,15124,377,377,800x600
+lvariants,l,gpui-rows-2,1504824,68093,374,372,Size { 800px × 600px }
+lvariants,l,gpui-rows-3,1504923,69785,374,372,Size { 800px × 600px }
+lvariants,l,tiny-rows-3,1505091,14868,345,345,800x600
+lvariants,l,speed-rows-3,1505208,5316,345,345,800x600
+lvariants,l,cached-rows-3,1505295,5757,347,347,800x600
+lvariants,l,cached-rows-4,1505369,5903,347,347,800x600
+lvariants,l,speed-rows-4,1505460,5237,347,347,800x600
+lvariants,l,tiny-rows-4,1505535,15326,345,345,800x600
+lvariants,l,gpui-rows-4,1505623,68686,345,343,Size { 800px × 600px }
+lvariants,l,speed-text,1505687,4808,173,173,800x600
+lvariants,l,speed-images,1505776,4750,174,174,800x600

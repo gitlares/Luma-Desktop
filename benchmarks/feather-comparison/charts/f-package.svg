@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="425" viewBox="0 0 820 425" role="img"><title>CPU package under load · Feather</title><desc>Package energy divided by sample duration, including system and measurement work.</desc>
+<rect width="100%" height="100%" fill="white"/><g font-family="system-ui, sans-serif">
+<text x="30.00" y="36.00" font-size="22" font-weight="650" text-anchor="start" fill="#293b50">CPU package under load · Feather</text>
+<text x="30.00" y="70.00" font-size="14" font-weight="400" text-anchor="start" fill="#293b50">package · W</text>
+<path d="M 86 314.00 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="319.00" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">0</text>
+<path d="M 86 271.20 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="276.20" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">2.5</text>
+<path d="M 86 228.40 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="233.40" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">5</text>
+<path d="M 86 185.60 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="190.60" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">7.5</text>
+<path d="M 86 142.80 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="147.80" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">10</text>
+<path d="M 86 100.00 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="105.00" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">12.5</text>
+<text x="86.00" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">UI</text>
+<text x="255.75" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">Text</text>
+<text x="425.50" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">List</text>
+<text x="595.25" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">Images</text>
+<text x="765.00" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">Motion</text>
+<text x="260.00" y="70.00" font-size="14" font-weight="650" text-anchor="start" fill="#0a65b0">GPUI</text>
+<polyline fill="none" stroke="#0a65b0" stroke-width="2.6" points="86.00,214.47 255.75,196.36 425.50,192.62 595.25,204.97 765.00,194.89"/>
+<circle cx="86.00" cy="214.47" r="4" fill="#0a65b0"><title>GPUI 5.814</title></circle>
+<circle cx="255.75" cy="196.36" r="4" fill="#0a65b0"><title>GPUI 6.872</title></circle>
+<circle cx="425.50" cy="192.62" r="4" fill="#0a65b0"><title>GPUI 7.090</title></circle>
+<circle cx="595.25" cy="204.97" r="4" fill="#0a65b0"><title>GPUI 6.368</title></circle>
+<circle cx="765.00" cy="194.89" r="4" fill="#0a65b0"><title>GPUI 6.957</title></circle>
+<text x="772.00" y="188.89" font-size="12" font-weight="600" text-anchor="start" fill="#0a65b0">7.0</text>
+<text x="395.00" y="70.00" font-size="14" font-weight="650" text-anchor="start" fill="#a23e21">tiny-skia</text>
+<polyline fill="none" stroke="#a23e21" stroke-width="2.6" points="86.00,212.62 255.75,180.82 425.50,132.36 595.25,181.22 765.00,189.32"/>
+<circle cx="86.00" cy="212.62" r="4" fill="#a23e21"><title>tiny-skia 5.921</title></circle>
+<circle cx="255.75" cy="180.82" r="4" fill="#a23e21"><title>tiny-skia 7.779</title></circle>
+<circle cx="425.50" cy="132.36" r="4" fill="#a23e21"><title>tiny-skia 10.610</title></circle>
+<circle cx="595.25" cy="181.22" r="4" fill="#a23e21"><title>tiny-skia 7.756</title></circle>
+<circle cx="765.00" cy="189.32" r="4" fill="#a23e21"><title>tiny-skia 7.283</title></circle>
+<text x="772.00" y="205.32" font-size="12" font-weight="600" text-anchor="start" fill="#a23e21">7.3</text>
+<text x="30.00" y="393.00" font-size="13" font-weight="400" text-anchor="start" fill="#293b50">Package energy divided by sample duration, including system and measurement work.</text>
+</g></svg>

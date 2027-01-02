@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="425" viewBox="0 0 820 425" role="img"><title>Radeon energy over each trial · Luma</title><desc>Target Hz. Static trial lasts 2 s, moving trials last 4 s. Compare clients within a load only.</desc>
+<rect width="100%" height="100%" fill="white"/><g font-family="system-ui, sans-serif">
+<text x="30.00" y="36.00" font-size="22" font-weight="650" text-anchor="start" fill="#293b50">Radeon energy over each trial · Luma</text>
+<text x="30.00" y="70.00" font-size="14" font-weight="400" text-anchor="start" fill="#293b50">GPU PPT · J</text>
+<path d="M 86 314.00 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="319.00" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">0</text>
+<path d="M 86 271.20 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="276.20" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">5</text>
+<path d="M 86 228.40 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="233.40" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">10</text>
+<path d="M 86 185.60 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="190.60" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">15</text>
+<path d="M 86 142.80 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="147.80" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">20</text>
+<path d="M 86 100.00 H 765" stroke="#d8e1ed"/>
+<text x="74.00" y="105.00" font-size="13" font-weight="400" text-anchor="end" fill="#293b50">25</text>
+<text x="86.00" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">0</text>
+<text x="221.80" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">1</text>
+<text x="357.60" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">10</text>
+<text x="493.40" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">30</text>
+<text x="629.20" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">60</text>
+<text x="765.00" y="341.00" font-size="13" font-weight="400" text-anchor="middle" fill="#293b50">75</text>
+<text x="260.00" y="70.00" font-size="14" font-weight="650" text-anchor="start" fill="#0a65b0">GPUI</text>
+<polyline fill="none" stroke="#0a65b0" stroke-width="2.6" points="86.00,211.27 221.80,108.55 357.60,108.55 493.40,108.56 629.20,108.56 765.00,108.56"/>
+<circle cx="86.00" cy="211.27" r="4" fill="#0a65b0"><title>GPUI 12.002</title></circle>
+<circle cx="221.80" cy="108.55" r="4" fill="#0a65b0"><title>GPUI 24.001</title></circle>
+<circle cx="357.60" cy="108.55" r="4" fill="#0a65b0"><title>GPUI 24.002</title></circle>
+<circle cx="493.40" cy="108.56" r="4" fill="#0a65b0"><title>GPUI 24.001</title></circle>
+<circle cx="629.20" cy="108.56" r="4" fill="#0a65b0"><title>GPUI 24.000</title></circle>
+<circle cx="765.00" cy="108.56" r="4" fill="#0a65b0"><title>GPUI 24.000</title></circle>
+<text x="772.00" y="102.56" font-size="12" font-weight="600" text-anchor="start" fill="#0a65b0">24.0</text>
+<text x="395.00" y="70.00" font-size="14" font-weight="650" text-anchor="start" fill="#a23e21">tiny-skia</text>
+<polyline fill="none" stroke="#a23e21" stroke-width="2.6" points="86.00,211.28 221.80,108.54 357.60,108.55 493.40,108.56 629.20,108.55 765.00,108.56"/>
+<circle cx="86.00" cy="211.28" r="4" fill="#a23e21"><title>tiny-skia 12.000</title></circle>
+<circle cx="221.80" cy="108.54" r="4" fill="#a23e21"><title>tiny-skia 24.002</title></circle>
+<circle cx="357.60" cy="108.55" r="4" fill="#a23e21"><title>tiny-skia 24.002</title></circle>
+<circle cx="493.40" cy="108.56" r="4" fill="#a23e21"><title>tiny-skia 24.000</title></circle>
+<circle cx="629.20" cy="108.55" r="4" fill="#a23e21"><title>tiny-skia 24.001</title></circle>
+<circle cx="765.00" cy="108.56" r="4" fill="#a23e21"><title>tiny-skia 24.000</title></circle>
+<text x="772.00" y="124.56" font-size="12" font-weight="600" text-anchor="start" fill="#a23e21">24.0</text>
+<text x="30.00" y="393.00" font-size="13" font-weight="400" text-anchor="start" fill="#293b50">Target Hz. Static trial lasts 2 s, moving trials last 4 s. Compare clients within a load only.</text>
+</g></svg>
