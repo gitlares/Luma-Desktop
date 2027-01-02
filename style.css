@@ -192,3 +192,16 @@ h1,h2,h3,.actions a,.links a,summary { overflow-wrap:anywhere }
 #support .primary:first-child:hover { background:#e1ebff }
 #support .note { font-size:.92rem;color:var(--muted);max-width:80ch }
 @media(max-width:600px) { #support .primary { width:min(100%,250px) } }
+
+#releases { width:var(--width);margin-inline:auto;padding-block:var(--section-space) 0 }
+#releases>p { margin:16px 0 28px;max-width:64ch }
+#releases section { display:grid;grid-template-columns:32% 1fr;gap:6%;border-top:1px solid var(--line);padding:24px 0 }
+#releases h3 { margin:0;font-size:1.3rem;font-weight:600 }
+#releases h3 span { display:block;font-size:1rem;color:var(--muted);font-weight:450 }
+#releases section p { max-width:65ch;font-size:1.06rem }
+#releases>a { font-weight:550 }
+@media(max-width:760px) {
+  #releases { max-width:560px }
+  #releases section { grid-template-columns:1fr;gap:10px }
+  #releases h3 { display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px }
+}

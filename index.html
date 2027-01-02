@@ -17,6 +17,7 @@
     <a class="wide" href="#tour" data-es="Recorrido">Tour</a>
     <a class="wide" href="https://github.com/gitlares/Luma-Desktop/blob/main/docs/roadmap.md" data-es="Hoja de ruta">Roadmap</a>
     <a href="https://github.com/gitlares/Luma-Desktop">GitHub <span aria-hidden="true">↗</span></a>
+    <a class="wide" href="#releases" data-es="Versiones">Releases</a>
     <a class="wide" href="#support" data-es="Apoyar">Support</a>
     <a id="locale" href="?lang=es" lang="es">ES</a>
     <a class="primary" href="#install" data-es="Probar Luma">Try Luma</a>
@@ -60,13 +61,27 @@
         </div>
         <div class="captions" aria-live="polite">
           <p><strong data-es="A tu manera.">Make it yours.</strong> <span data-es="Elige el color de acento, ajusta la transparencia y coloca el Dock donde más te convenga.">Choose an accent color, adjust transparency and put the Dock where you like it.</span></p>
-          <p hidden><strong data-es="Notas al vuelo.">A place to jot things down.</strong> <span data-es="Ten tus apuntes a mano mientras trabajas. En esta versión se borran al cerrar sesión.">Keep a scratchpad beside your work. In this version, notes disappear when you sign out.</span></p>
+          <p hidden><strong data-es="Notas al vuelo.">A place to jot things down.</strong> <span data-es="Ten tus apuntes a mano mientras trabajas. Desde Alpha 4, espera la confirmación de guardado antes de salir.">Keep a scratchpad beside your work. From Alpha 4, wait for the save confirmation before quitting.</span></p>
           <p hidden><strong data-es="Escribe en Trazo.">Write in Trazo.</strong> <span data-es="Abre, edita y guarda documentos de texto y archivos RTF con formato básico.">Open, edit and save plain text and RTF documents with basic formatting.</span></p>
           <p hidden><strong data-es="Tu shell de siempre.">Your familiar shell.</strong> <span data-es="Trabaja en varias pestañas sin renunciar a los controles de la terminal de Unix.">Work across tabs while keeping your Unix terminal controls.</span></p>
         </div>
       </div>
       <a class="screen" href="settings.webp"><img src="settings.webp" width="2880" height="1800" alt="Luma Desktop"><span class="expand" data-es="Ampliar" aria-label="Zoom">Enlarge</span></a>
     </div>
+  </section>
+  <section id="releases">
+    <h2 data-es="Novedades de Luma">What’s new in Luma</h2>
+    <p data-es="Elige un canal en Ajustes del Sistema → Actualización de software. Puedes cambiar de canal cuando quieras.">Choose a channel in System Settings → Software Update. You can switch at any time.</p>
+    <section>
+      <h3><a href="https://github.com/gitlares/Luma-Desktop/releases/tag/apt-stable">Stable</a> <span>0.1 Alpha 3</span></h3>
+      <p data-es="Canal predeterminado. Actualiza y restaura versiones desde Ajustes, explora Files en cuatro vistas y recupera elementos de la Papelera. Las notas siguen siendo temporales.">The default channel. Update and restore versions in Settings, browse Files in four views and recover items from Trash. Notes are temporary in this build.</p>
+    </section>
+    <section>
+      <h3><a href="https://github.com/gitlares/Luma-Desktop/releases/tag/apt-testing">Development</a> <span>0.1 Alpha 4</span></h3>
+      <p data-es="Para probar antes. Notas guarda en el equipo y confirma el guardado. Trazo permite buscar palabras completas e ignorar mayúsculas. El actualizador muestra versiones Alpha fáciles de reconocer.">For early testing. Notes saves locally and confirms each save. Trazo can match whole words and ignore case. Software Update shows short Alpha numbers.</p>
+    </section>
+    <p class="release-history" data-es="En las primeras versiones, Alpha 1 incorporó el bloqueo manual y Alpha 2 añadió el editor Trazo.">Earlier releases introduced manual locking in Alpha 1 and the Trazo editor in Alpha 2.</p>
+    <a href="https://github.com/gitlares/Luma-Desktop/blob/main/CHANGELOG.md" data-es="Ver el historial de versiones">Read the changelog</a>
   </section>
   <section id="install">
     <div class="install-intro">
@@ -111,7 +126,7 @@ git checkout 65fd8261260ff001781d8a2e6a2b720c4a63fc0c
     <details>
       <summary data-es="Actualizar o cambiar de canal">Update or switch channels</summary>
       <p data-es="Abre Ajustes del Sistema → Actualización de software. Consulta las novedades, busca actualizaciones o vuelve a la versión anterior si está disponible.">Open System Settings → Software Update. Read release notes, check for updates or restore the previous version when available.</p>
-      <p data-es="Stable y Development son canales de actualización, no ramas de Git. Las versiones probadas en Development pasan a Stable sin recompilarse. Stable es el canal inicial. Elige Development para probar cambios antes. La selección afecta a todo el equipo. Volver a Stable no reduce la versión instalada.">Stable and Development are update channels. Builds tested in Development reach Stable without recompilation. New installations use Stable. Choose Development for earlier builds. The channel applies to the whole computer. Switching back to Stable does not downgrade your installation.</p>
+      <p data-es="Stable y Development son canales de actualización, no ramas de Git. Cada versión requiere aprobación manual para pasar a Stable sin recompilarse. Stable es el canal inicial. Elige Development para probar cambios antes. La selección afecta a todo el equipo. Volver a Stable no reduce la versión instalada.">Stable and Development are update channels. Each promotion to Stable requires manual approval and preserves the same binaries. New installations use Stable. Choose Development for earlier builds. The channel applies to the whole computer. Switching back to Stable does not downgrade your installation.</p>
     </details>
     <details>
       <summary data-es="¿Funciona en mi Mac?">Will it work on my Mac?</summary>
@@ -138,6 +153,7 @@ git checkout 65fd8261260ff001781d8a2e6a2b720c4a63fc0c
 </main>
 <footer>
   <div class="links">
+    <a href="#releases" data-es="Versiones">Releases</a>
     <a href="#home" class="brand"><img src="luma.png" width="28" height="28" alt="">Luma Desktop</a>
     <a href="https://github.com/gitlares/Luma-Desktop">GitHub</a>
     <a href="https://github.com/gitlares/Luma-Desktop/blob/main/CONTRIBUTING.md" data-es="Contribuir">Contribute</a>
