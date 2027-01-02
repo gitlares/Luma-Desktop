@@ -46,12 +46,12 @@ if [ "${LUMA_PRIVATE_BUS:-0}" = 1 ]; then
     dbus-update-activation-environment XDG_RUNTIME_DIR WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
 fi
 output=$(target/release/luma-compositor --probe-output)
-read -r LUMA_RENDER_NODE LUMA_MODE <<<"$output"
-export LUMA_RENDER_NODE LUMA_MODE
+read -r LUMA_RENDER_NODE size <<<"$output"
+export LUMA_RENDER_NODE
 . ./wallpaper.sh
 # The login screen draws the wallpaper itself.
 if [ "${1:-}" = --greeter ]; then export LUMA_WALLPAPER_MODE=gpui LUMA_WALLPAPER_NAME=default; fi
-luma_prepare_wallpaper "$rt" "$LUMA_MODE"
+luma_prepare_wallpaper "$rt" "$size"
 echo "Runtime $rt"
 if [ "${1:-}" = --greeter ]; then exec bash ./greeter.sh; fi
 if [ "$#" -eq 0 ]; then set -- --on-demand; fi

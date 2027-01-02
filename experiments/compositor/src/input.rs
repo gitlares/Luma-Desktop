@@ -1,9 +1,9 @@
 use super::*;
 use smithay::{
-    backend::input::{Axis, AxisSource, ButtonState, KeyState},
+    backend::input::{AxisSource, ButtonState, KeyState},
     input::{
         keyboard::{ModifiersState, keysyms::*},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+        pointer::{ButtonEvent, MotionEvent},
     },
 };
 
@@ -27,7 +27,7 @@ pub(super) enum Shortcut {
 #[allow(non_upper_case_globals)] // XKB names, e.g. KEY_Tab
 fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
     // XKB resolves Control + Option + F1-F12. The kernel ignores it while we own the seat.
-    if (KEY_XF86Switch_VT_1..=KEY_XF86Switch_VT_12).contains(&sym) {
+    if m.ctrl && m.alt && (KEY_XF86Switch_VT_1..=KEY_XF86Switch_VT_12).contains(&sym) {
         return Some(Shortcut::Console((sym - KEY_XF86Switch_VT_1 + 1) as i32));
     }
     if m.ctrl && !m.logo && !m.alt && !m.iso_level3_shift {
@@ -243,6 +243,15 @@ impl App {
         if !(8..=255).contains(&code) {
             return None;
         }
+        if let Some(action) = self
+            .media
+            .event(code - 8, pressed, std::time::Instant::now())
+        {
+            if let Some(message) = action {
+                self.notify_panel(message);
+            }
+            return None;
+        }
         let state = if pressed {
             KeyState::Pressed
         } else {
@@ -274,6 +283,11 @@ impl App {
                         app.desktops.last_press = Some(serial);
                         return FilterResult::Forward;
                     }
+                    if app.resizing() && k.modified_sym().raw() == KEY_Escape {
+                        app.abort_resize();
+                        app.down.push(code);
+                        return FilterResult::Intercept(None);
+                    }
                     if app.cycle.is_some() && k.modified_sym().raw() == KEY_Escape {
                         app.down.push(code);
                         return FilterResult::Intercept(Some(Shortcut::Cancel));
@@ -287,6 +301,10 @@ impl App {
                     if app.desktops.grab.as_ref().is_some_and(|g| !g.has_ended()) {
                         app.desktops.last_press = Some(serial);
                         return FilterResult::Forward;
+                    }
+                    if app.forward_edit(&k, *m, time) {
+                        app.down.push(code);
+                        return FilterResult::Intercept(None);
                     }
                     if let Some(action) = shortcut(m, k.modified_sym().raw()) {
                         app.down.push(code);
@@ -318,8 +336,11 @@ impl App {
     /// Forget held input before losing the seat. Its releases will never reach us.
     /// Focus leaves first so clients see neither a stray release nor a completed click.
     pub(super) fn suspend_input(&mut self, time: u32) {
+        self.media = Default::default();
+        self.cancel_gestures(time);
         self.cancel_cycle();
         self.dismiss_popups();
+        self.cancel_resize();
         self.drag = None;
         self.move_button = false;
         let keyboard = self.seat.get_keyboard().unwrap();
@@ -354,9 +375,9 @@ impl App {
         self.focus(self.front());
         self.refresh_pointer();
     }
-    fn hit(&self) -> (Option<(WlSurface, Point<f64, Logical>)>, Option<Window>) {
+    pub(super) fn hit(&self) -> (Option<(WlSurface, Point<f64, Logical>)>, Option<Window>) {
         let p = self.pointer;
-        if let Some((w, _, _)) = &self.current.full {
+        if let Some(w) = self.full_in(self.under_pointer()) {
             let space = &self.current.space;
             for o in space.elements().rev() {
                 if o != w && !dialogs::belongs(o, w) {
@@ -403,7 +424,13 @@ impl App {
             serial: SERIAL_COUNTER.next_serial(),
             time: 0,
         };
-        ptr.motion(self, self.hit().0, &event);
+        let (target, window) = self.hit();
+        if !self.resizing() {
+            self.resize_edge = window
+                .as_ref()
+                .map_or(0, |w| self.border(w, target.as_ref().map(|t| &t.0)));
+        }
+        ptr.motion(self, target, &event);
         ptr.frame(self);
     }
     fn reveal_dock(&mut self) {
@@ -441,7 +468,8 @@ impl App {
         let held = self.desktops.dock_visible
             && layer.surface_under(local, WindowSurfaceType::ALL).is_some();
         let near = distance <= threshold && (0.0..long as f64).contains(&along);
-        let show = self.current.full.is_none() && (near || held);
+        let free = self.full_in(self.rects()[0]).is_none();
+        let show = free && (near || held);
         if show != self.desktops.dock_visible {
             self.desktops.dock_visible = show;
             self.notify_panel(if show { "dock-show" } else { "dock-hide" });
@@ -450,6 +478,7 @@ impl App {
     }
     pub(super) fn begin_move(&mut self, w: Window, start: Pt) {
         if let Some(loc) = self.current.space.element_location(&w) {
+            self.cancel_resize();
             self.drag = Some((w, loc - start));
             self.move_drag();
         }
@@ -457,15 +486,37 @@ impl App {
     fn move_drag(&mut self) {
         if let Some((w, delta)) = self.drag.clone() {
             let mut loc = self.pointer.to_i32_round() + delta;
-            loc.y = loc.y.clamp(surfaces::BAR, self.extent().h - 50);
-            loc.x = loc.x.clamp(40 - w.geometry().size.w, self.extent().w - 40);
+            let room = self.under_pointer();
+            let (x, y) = (room.loc.x, room.loc.y);
+            let top = if (x, y) == (0, 0) { surfaces::BAR } else { y };
+            loc.y = loc.y.clamp(top, y + room.size.h - 50);
+            loc.x = loc
+                .x
+                .clamp(x + 40 - w.geometry().size.w, x + room.size.w - 40);
             self.current.space.map_element(w.clone(), loc, true);
             self.current.raise(&w);
             self.dirty = true;
         }
     }
-    pub(super) fn mouse(&mut self, x: u16, y: u16, mask: u8, time: u32) {
-        self.pointer = (f64::from(x) / self.scale, f64::from(y) / self.scale).into();
+    /// A position in pixels of the main display, from a viewer or a test.
+    pub(super) fn mouse_at(&mut self, x: u16, y: u16, mask: u8, time: u32) {
+        let at = (f64::from(x) / self.scale, f64::from(y) / self.scale);
+        self.mouse(at.into(), mask, time);
+    }
+    /// Movement of a physical pointer, in pixels of the display it is on.
+    #[cfg(feature = "monitor")]
+    pub(super) fn move_pointer(&mut self, dx: f64, dy: f64) {
+        let views = self.views();
+        let on = views
+            .iter()
+            .find(|v| v.rect.to_f64().contains(self.pointer));
+        let scale = on.map_or(self.scale, |v| v.scale);
+        let rects: Vec<_> = views.iter().map(|v| v.rect).collect();
+        let to = self.pointer + Point::from((dx / scale, dy / scale));
+        self.pointer = heads::confine(to, &rects);
+    }
+    pub(super) fn mouse(&mut self, at: Point<f64, Logical>, mask: u8, time: u32) {
+        self.pointer = at;
         self.pointer_moved();
         let ptr = self.seat.get_pointer().unwrap();
         if self.drag.is_some() {
@@ -474,6 +525,7 @@ impl App {
                 self.drag = None;
             }
         }
+        self.update_resize(mask & 1 == 0);
         // Keep both halves of a compositor-owned drag out of the client.
         if self.move_button {
             self.buttons = mask;
@@ -484,7 +536,25 @@ impl App {
             return;
         }
         self.reveal_dock();
-        let (target, window) = self.hit();
+        let (target, mut window) = self.hit();
+        if !self.resizing() {
+            if target.is_none() && window.is_none() && mask & 7 <= 1 {
+                window = self
+                    .current
+                    .space
+                    .elements()
+                    .rev()
+                    .find(|w| self.border(w, None) != 0)
+                    .cloned();
+            }
+            self.resize_edge = if ptr.is_grabbed() {
+                0
+            } else {
+                window
+                    .as_ref()
+                    .map_or(0, |w| self.border(w, target.as_ref().map(|t| &t.0)))
+            };
+        }
         if let Some(w) = &window {
             self.expect_reply(w);
         }
@@ -515,6 +585,20 @@ impl App {
             }
             if let Some(w) = window {
                 let mods = self.seat.get_keyboard().unwrap().modifier_state();
+                if mask == 1
+                    && self.resize_edge != 0
+                    && !mods.logo
+                    && !mods.ctrl
+                    && !mods.alt
+                    && !mods.shift
+                    && self.begin_resize(w.clone(), self.pointer.to_i32_round(), self.resize_edge)
+                {
+                    self.focus(Some(w));
+                    self.buttons = mask;
+                    self.move_button = true;
+                    ptr.frame(self);
+                    return;
+                }
                 if mask == 1
                     && mods.logo
                     && mods.ctrl
@@ -557,29 +641,32 @@ impl App {
                 );
             }
         }
-        for (bit, value) in [(8, -1), (16, 1)] {
-            if mask & bit != 0 && self.buttons & bit == 0 {
-                ptr.axis(
-                    self,
-                    AxisFrame::new(time)
-                        .source(AxisSource::Wheel)
-                        .value(Axis::Vertical, value as f64 * 15.)
-                        .v120(Axis::Vertical, value * 120),
-                );
+        let before = std::mem::replace(&mut self.buttons, mask);
+        ptr.frame(self);
+        // Wheel notches from a viewer or a test, sent as they are.
+        for (bit, notch) in [(8, -1), (16, 1)] {
+            if mask & bit != 0 && before & bit == 0 {
+                let scroll = gestures::Scroll {
+                    source: AxisSource::Wheel,
+                    amount: (0., f64::from(notch) * 15.),
+                    v120: Some((0, notch * 120)),
+                    stop: (false, false),
+                };
+                self.send_scroll(scroll, false, time);
             }
         }
-        self.buttons = mask;
-        ptr.frame(self);
     }
     pub(super) fn message(&mut self, s: &str, time: u32) {
         let mut it = s.split_whitespace();
         match it.next() {
             Some("reset") => {
+                self.media = Default::default();
                 self.cancel_cycle();
                 for key in self.seat.get_keyboard().unwrap().pressed_keys() {
                     self.key(key.raw(), false, time);
                 }
-                self.mouse(0, 0, 0, time);
+                self.cancel_resize();
+                self.mouse_at(0, 0, 0, time);
             }
             Some("key") => {
                 if let (Some(c), Some(v)) = (it.next().and_then(|v| v.parse().ok()), it.next()) {
@@ -595,10 +682,14 @@ impl App {
                     it.next().and_then(|v| v.parse().ok()),
                     it.next().and_then(|v| v.parse().ok()),
                 ) {
-                    self.mouse(x, y, m, time)
+                    self.mouse_at(x, y, m, time)
                 }
             }
-            _ => self.control(s),
+            _ => {
+                if !self.pretend(s, time) {
+                    self.control(s)
+                }
+            }
         }
     }
 }
@@ -715,6 +806,16 @@ fn console_switch_is_exact_and_covers_every_terminal() {
         shortcut(&mods, KEY_XF86Switch_VT_12),
         Some(Shortcut::Console(12))
     );
+    for m in [
+        ModifiersState::default(),
+        ModifiersState { alt: false, ..mods },
+        ModifiersState {
+            ctrl: false,
+            ..mods
+        },
+    ] {
+        assert_eq!(shortcut(&m, KEY_XF86Switch_VT_7), None);
+    }
     assert_eq!(shortcut(&mods, KEY_F1), None);
     assert_eq!(shortcut(&ModifiersState::default(), KEY_F1), None);
 }

@@ -66,12 +66,11 @@ impl Controller {
             }
         }
         if std::mem::take(&mut self.buttons) != 0 {
-            let p = app.pointer.to_physical(app.scale);
-            app.mouse(p.x as u16, p.y as u16, 0, time);
+            app.mouse(app.pointer, 0, time);
             app.dirty = true;
         }
     }
-    pub fn dispatch(&mut self, app: &mut App, point: &mut (f64, f64), size: (u16, u16), time: u32) {
+    pub fn dispatch(&mut self, app: &mut App, size: (u16, u16), time: u32) {
         if self.stream.is_none() {
             if let Ok((client, _)) = self.listener.accept()
                 && client.set_nonblocking(true).is_ok()
@@ -117,11 +116,10 @@ impl Controller {
                     if app.buttons & 7 != self.buttons {
                         continue;
                     }
-                    *point = (x as f64, y as f64);
                     self.buttons = mask & 7;
-                    app.mouse(x, y, mask, time);
+                    app.mouse_at(x, y, mask, time);
                     if mask & 24 != 0 {
-                        app.mouse(x, y, self.buttons, time)
+                        app.mouse_at(x, y, self.buttons, time)
                     }
                     app.dirty = true;
                 }

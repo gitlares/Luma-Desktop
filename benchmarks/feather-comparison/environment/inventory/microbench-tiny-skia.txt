@@ -1,0 +1,27 @@
+arrayref v0.3.9|BSD-2-Clause|
+arrayvec v0.7.9|MIT OR Apache-2.0|
+bitflags v2.13.4|MIT OR Apache-2.0|std
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT|aarch64_simd
+cfg-if v1.0.5|MIT OR Apache-2.0|
+downcast-rs v1.2.1|MIT/Apache-2.0|default,std
+libc v0.2.192|MIT OR Apache-2.0|default,std
+linux-raw-sys v0.12.1|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
+log v0.4.35|MIT OR Apache-2.0|
+memchr v2.8.4|Unlicense OR MIT|alloc,default,std
+memmap2 v0.9.12|MIT OR Apache-2.0|
+probe-tiny v0.1.0|MIT|
+proc-macro2 v1.0.113|MIT OR Apache-2.0|default,proc-macro
+quick-xml v0.41.0|MIT|default
+quote v1.0.47|MIT OR Apache-2.0|default,proc-macro
+rustix v1.1.7|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|alloc,default,event,fs,net,process,std
+smallvec v1.16.8|MIT OR Apache-2.0|const_generics,const_new,union
+strict-num v0.1.1|MIT|
+tiny-skia v0.12.0|BSD-3-Clause|simd,std
+tiny-skia-path v0.12.0|BSD-3-Clause|std
+ttf-parser v0.25.1|MIT OR Apache-2.0|apple-layout,default,glyph-names,opentype-layout,std,variable-fonts
+unicode-ident v1.0.27|(MIT OR Apache-2.0) AND Unicode-3.0|
+wayland-backend v0.3.17|MIT|
+wayland-client v0.31.15|MIT|
+wayland-protocols v0.32.13|MIT|client,wayland-client
+wayland-scanner v0.31.11 (proc-macro)|MIT|
+wayland-sys v0.31.11|MIT|

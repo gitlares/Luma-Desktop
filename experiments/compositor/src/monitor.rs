@@ -1,15 +1,21 @@
-//! Single-screen Magnolia laboratory. libseat manages access to DRM and input devices.
+//! Physical displays, which can come, go and change mode while the session runs. libseat manages access to DRM and input devices.
 //! Losing the seat pauses output and input until it returns. Never open evdev devices out of session.
 use super::*;
 use ::input::event::keyboard::KeyboardEventTrait;
 use ::input::{
     Event, Libinput, LibinputInterface,
     event::{
+        DeviceEvent, EventTrait,
+        gesture::{
+            GestureEndEvent, GestureEvent, GestureEventCoordinates, GestureEventTrait,
+            GestureHoldEvent, GesturePinchEvent, GesturePinchEventTrait, GestureSwipeEvent,
+        },
         keyboard::{KeyState, KeyboardEvent},
         pointer::{Axis, ButtonState, PointerEvent, PointerScrollEvent},
     },
 };
 use smithay::{
+    backend::input::AxisSource,
     backend::allocator::{
         dmabuf::AsDmabuf,
         gbm::{GbmBuffer, GbmDevice},
@@ -99,30 +105,47 @@ struct Scanout {
     _bo: GbmBuffer,
 }
 
+/// One display in use. The main one comes first.
+struct Pipe {
+    connector: kms::connector::Handle,
+    key: String,
+    crtc: kms::crtc::Handle,
+    mode: kms::Mode,
+    buffers: [Scanout; 2],
+    /// Buffers of an earlier size. The display may still show one until the next mode set.
+    retired: Vec<Scanout>,
+    frames: usize,
+    pending: bool,
+    submitted: Instant,
+}
+impl Pipe {
+    fn restart(&mut self) {
+        self.frames = 0;
+        self.pending = false;
+    }
+}
+
 pub struct Monitor {
     seat: SeatHandle,
     link: Rc<Cell<Link>>,
     paused: bool,
     input: Libinput,
+    /// Pointers, to configure again when a preference changes.
+    devices: Vec<::input::Device>,
     card: Card,
-    connector: kms::connector::Handle,
-    crtc: kms::crtc::Handle,
-    timing: kms::Mode,
-    /// The display chosen at startup. It comes back into use when it is plugged in again.
-    home: kms::connector::Handle,
+    gbm: GbmDevice<OwnedFd>,
+    /// Empty while no display is connected.
+    pipes: Vec<Pipe>,
+    layout: Vec<outputs::Part>,
+    /// What the kernel reported at the last change, and the same for the display policy.
+    found: Vec<kms::connector::Info>,
+    connected: Vec<outputs::Connected>,
+    news: bool,
     /// Displays that refused a picture since the last change.
     refused: Vec<kms::connector::Handle>,
     hotplug: super::hotplug::Hotplug,
-    dark: bool,
     recheck: bool,
-    pub mode: kms::Mode,
-    pub mm: (i32, i32),
-    buffers: [Scanout; 2],
-    frames: usize,
     trace: bool,
-    submitted: Instant,
-    pending: bool,
-    point: (f64, f64),
     remote: Option<super::remote::Controller>,
 }
 
@@ -187,93 +210,162 @@ fn built_in(con: &kms::connector::Info) -> bool {
     )
 }
 
-fn select(card: &Card, res: &kms::ResourceHandles) -> Result<(kms::connector::Info, kms::Mode)> {
-    use kms::connector::State;
-    let requested = std::env::var("LUMA_MODE")
-        .ok()
-        .filter(|s| s != "auto")
-        .map(|s| display::dimensions(&s))
-        .transpose()?;
-    let hz = std::env::var("LUMA_REFRESH")
-        .ok()
-        .filter(|s| s != "auto")
-        .map(|s| s.parse::<u32>())
-        .transpose()?;
-    let mut outputs = res
-        .connectors()
+fn candidate(m: &kms::Mode) -> display::Candidate {
+    display::Candidate {
+        size: (m.size().0.into(), m.size().1.into()),
+        mhz: if m.hsync().2 == 0 || m.vsync().2 == 0 {
+            0
+        } else {
+            Mode::from(*m).refresh
+        },
+        preferred: m.mode_type().contains(kms::ModeTypeFlags::PREFERRED),
+        progressive: !m.flags().contains(kms::ModeFlags::INTERLACE),
+    }
+}
+fn millimeters(con: &kms::connector::Info) -> (i32, i32) {
+    con.size()
+        .map(|(w, h)| (w as i32, h as i32))
+        .unwrap_or_default()
+}
+fn key(con: &kms::connector::Info) -> String {
+    let (w, h) = millimeters(con);
+    format!("{con}/{w}x{h}")
+}
+fn find(con: &kms::connector::Info, setting: &outputs::Setting) -> Option<kms::Mode> {
+    let same = |m: &&kms::Mode| {
+        let c = candidate(m);
+        c.progressive && (c.size, c.mhz) == (setting.size, setting.mhz)
+    };
+    con.modes().iter().find(same).copied()
+}
+fn label(card: &Card, con: &kms::connector::Info) -> Option<String> {
+    let properties = card.get_properties(con.handle()).ok()?;
+    let edid = properties.iter().find_map(|(&id, &value)| {
+        let info = card.get_property(id).ok()?;
+        (info.name().to_bytes() == b"EDID").then_some(value)
+    })?;
+    outputs::product(&card.get_property_blob(edid).ok()?)
+}
+fn connected(card: &Card, res: &kms::ResourceHandles) -> Vec<kms::connector::Info> {
+    res.connectors()
         .iter()
         .filter_map(|&c| card.get_connector(c, true).ok())
-        .filter(|c| c.state() == State::Connected)
-        .filter_map(|con| {
-            let index = display::choose(
-                con.modes().iter().map(|m| display::Candidate {
-                    size: (m.size().0.into(), m.size().1.into()),
-                    mhz: if m.hsync().2 == 0 || m.vsync().2 == 0 {
-                        0
-                    } else {
-                        Mode::from(*m).refresh
-                    },
-                    preferred: m.mode_type().contains(kms::ModeTypeFlags::PREFERRED),
-                    progressive: !m.flags().contains(kms::ModeFlags::INTERLACE),
-                }),
-                requested,
-                hz,
-            )?;
-            let mode = con.modes()[index];
-            Some((con, mode))
-        })
-        .collect::<Vec<_>>();
-    if outputs.len() > 1 {
-        eprintln!("Multiple outputs detected. Using one display in the single-output lab.");
+        .filter(|c| c.state() == kms::connector::State::Connected)
+        .collect()
+}
+fn describe(card: &Card, found: &[kms::connector::Info]) -> Vec<outputs::Connected> {
+    let all = found.iter().map(|con| outputs::Connected {
+        name: con.to_string(),
+        key: key(con),
+        label: label(card, con).unwrap_or_default(),
+        built_in: built_in(con),
+        mm: millimeters(con),
+        modes: outputs::usable(con.modes().iter().map(candidate)),
+    });
+    all.filter(|d| !d.modes.is_empty()).collect()
+}
+/// Launch options are for repeatable tests. They use one display and ignore what was saved.
+fn requested(displays: &[outputs::Connected]) -> Result<Option<Vec<outputs::Part>>> {
+    let option = |name| std::env::var(name).ok().filter(|s| s != "auto");
+    let size = option("LUMA_MODE")
+        .map(|s| display::dimensions(&s))
+        .transpose()?;
+    let hz = option("LUMA_REFRESH")
+        .map(|s| s.parse::<u32>())
+        .transpose()?;
+    let fixed = cfg!(feature = "vulkan-lab") || option("LUMA_SCALE").is_some();
+    if size.is_none() && hz.is_none() && !fixed {
+        return Ok(None);
     }
-    // Someone who plugs in a monitor wants to see the desktop there.
-    outputs.sort_by_key(|(c, _)| built_in(c));
-    outputs
-        .into_iter()
-        .next()
-        .ok_or_else(|| "No connected output supports the requested mode".into())
+    let pick = |d: &outputs::Connected| {
+        let i = display::choose(d.modes.iter().copied(), size, hz)?;
+        Some((
+            d.built_in,
+            outputs::Part {
+                name: d.name.clone(),
+                role: outputs::Role::Main,
+                at: (0, 0),
+                setting: outputs::Setting {
+                    size: d.modes[i].size,
+                    mhz: d.modes[i].mhz,
+                    scale: None,
+                },
+            },
+        ))
+    };
+    let best = displays.iter().filter_map(pick).min_by_key(|(panel, _)| *panel);
+    let (_, part) = best.ok_or("No connected output supports the requested mode")?;
+    Ok(Some(vec![part]))
+}
+fn select(displays: &[outputs::Connected]) -> Result<Vec<outputs::Part>> {
+    let layout = match requested(displays)? {
+        Some(layout) => layout,
+        None => outputs::Saved::load().layout(displays),
+    };
+    if layout.is_empty() {
+        return Err("No usable display connected".into());
+    }
+    Ok(layout)
 }
 
+/// Each display needs its own CRTC. Keep the one it already uses when possible.
 fn crtc_for(
     card: &Card,
     res: &kms::ResourceHandles,
     con: &kms::connector::Info,
+    taken: &[kms::crtc::Handle],
 ) -> Option<kms::crtc::Handle> {
-    con.encoders()
+    let encoders: Vec<_> = con
+        .encoders()
         .iter()
         .filter_map(|&e| card.get_encoder(e).ok())
-        .find_map(|e| {
-            e.crtc()
-                .or_else(|| res.filter_crtcs(e.possible_crtcs()).first().copied())
-        })
+        .collect();
+    let free = |c: &kms::crtc::Handle| !taken.contains(c);
+    let current = encoders.iter().filter_map(|e| e.crtc()).find(free);
+    current.or_else(|| {
+        let possible = encoders
+            .iter()
+            .flat_map(|e| res.filter_crtcs(e.possible_crtcs()));
+        possible.into_iter().find(free)
+    })
 }
 
-/// Show a picture of the same size on another display. Laptop panels list only their
-/// own size, and the driver scales smaller ones if the refresh rate matches.
-fn timing_for(wanted: kms::Mode, modes: &[kms::Mode]) -> kms::Mode {
-    if modes.contains(&wanted) {
-        return wanted;
-    }
-    if let Some(same) = modes.iter().find(|m| m.size() == wanted.size()) {
-        return *same;
-    }
-    match modes.first() {
-        Some(own) if own.vrefresh() != wanted.vrefresh() && wanted.vrefresh() != 0 => {
-            at_refresh(wanted, own.vrefresh())
+fn allocate(card: &Card, gbm: &GbmDevice<OwnedFd>, size: (u16, u16)) -> Result<[Scanout; 2]> {
+    let make = || -> Result<Scanout> {
+        #[cfg(feature = "vulkan-lab")]
+        let bo = GbmBuffer::from_bo(
+            gbm.create_buffer_object_with_modifiers::<()>(
+                size.0 as u32,
+                size.1 as u32,
+                Fourcc::Xrgb8888,
+                std::iter::once(smithay::backend::allocator::Modifier::Linear),
+            )?,
+            false,
+        );
+        #[cfg(not(feature = "vulkan-lab"))]
+        let bo = GbmBuffer::from_bo(
+            gbm.create_buffer_object::<()>(
+                size.0 as u32,
+                size.1 as u32,
+                Fourcc::Xrgb8888,
+                smithay::backend::allocator::gbm::GbmBufferFlags::SCANOUT
+                    | smithay::backend::allocator::gbm::GbmBufferFlags::RENDERING
+                    | smithay::backend::allocator::gbm::GbmBufferFlags::LINEAR,
+            )?,
+            false,
+        );
+        let dma = bo.export()?;
+        let fb = card.add_framebuffer(&bo, 24, 32)?;
+        Ok(Scanout { fb, dma, _bo: bo })
+    };
+    let first = make()?;
+    match make() {
+        Ok(second) => Ok([first, second]),
+        Err(e) => {
+            let _ = card.destroy_framebuffer(first.fb);
+            Err(e)
         }
-        _ => wanted,
     }
-}
-fn at_refresh(mut mode: kms::Mode, hz: u32) -> kms::Mode {
-    let clock = mode.clock() as u64 * hz as u64 / mode.vrefresh() as u64;
-    // drm-rs cannot edit a mode. It is a transparent drm_mode_modeinfo, whose kernel
-    // layout starts with the clock, followed by ten u16 and the refresh rate.
-    unsafe {
-        let raw = (&raw mut mode).cast::<u32>();
-        raw.write(clock as u32);
-        raw.add(6).write(hz);
-    }
-    mode
 }
 
 // Probe with the session's own permissions before the launcher sizes the wallpaper.
@@ -293,9 +385,13 @@ pub fn probe() -> Result<()> {
         };
         let card = Card(gpu.as_fd().try_clone_to_owned()?);
         if let Ok(res) = card.resource_handles()
-            && let Ok((con, mode)) = select(&card, &res)
         {
-            options.push((built_in(&con), render, mode.size()));
+            let displays = describe(&card, &connected(&card, &res));
+            if let Ok(layout) = select(&displays) {
+                let main = &layout[0];
+                let panel = displays.iter().any(|d| d.name == main.name && d.built_in);
+                options.push((panel, render, main.setting.size));
+            }
         }
         drop(card);
         seat.close_device(gpu)?;
@@ -315,44 +411,9 @@ impl Monitor {
         let card = Card(gpu.as_fd().try_clone_to_owned()?);
         let gbm = GbmDevice::new(gpu.as_fd().try_clone_to_owned()?)?;
         let res = card.resource_handles()?;
-        let (con, mode) = select(&card, &res)?;
-        let size = mode.size();
-        let mm = con
-            .size()
-            .map(|(w, h)| (w as i32, h as i32))
-            .unwrap_or_default();
-        let crtc = crtc_for(&card, &res, &con).ok_or("No CRTC")?;
-        let make = || -> Result<Scanout> {
-            #[cfg(feature = "vulkan-lab")]
-            let bo = GbmBuffer::from_bo(
-                gbm.create_buffer_object_with_modifiers::<()>(
-                    size.0 as u32,
-                    size.1 as u32,
-                    Fourcc::Xrgb8888,
-                    std::iter::once(smithay::backend::allocator::Modifier::Linear),
-                )?,
-                false,
-            );
-            #[cfg(not(feature = "vulkan-lab"))]
-            let bo = GbmBuffer::from_bo(
-                gbm.create_buffer_object::<()>(
-                    size.0 as u32,
-                    size.1 as u32,
-                    Fourcc::Xrgb8888,
-                    smithay::backend::allocator::gbm::GbmBufferFlags::SCANOUT
-                        | smithay::backend::allocator::gbm::GbmBufferFlags::RENDERING
-                        | smithay::backend::allocator::gbm::GbmBufferFlags::LINEAR,
-                )?,
-                false,
-            );
-            let fb = card.add_framebuffer(&bo, 24, 32)?;
-            Ok(Scanout {
-                fb,
-                dma: bo.export()?,
-                _bo: bo,
-            })
-        };
-        let buffers = [make()?, make()?];
+        let found = connected(&card, &res);
+        let connected = describe(&card, &found);
+        let layout = select(&connected)?;
         let seat = Rc::new(RefCell::new(seat));
         let mut input = Libinput::new_with_udev(Access {
             seat: seat.clone(),
@@ -363,46 +424,39 @@ impl Monitor {
             .map_err(|_| "libinput seat0")?;
         input.dispatch()?;
         let (mut keyboard, mut mouse) = (false, false);
+        let mut devices = vec![];
         for e in &mut input {
-            use ::input::{
-                DeviceCapability,
-                event::{DeviceEvent, EventTrait},
-            };
-            if let Event::Device(DeviceEvent::Added(dev)) = e {
-                keyboard |= dev.device().has_capability(DeviceCapability::Keyboard);
-                mouse |= dev.device().has_capability(DeviceCapability::Pointer);
+            use ::input::DeviceCapability;
+            if let Event::Device(DeviceEvent::Added(added)) = &e {
+                let dev = added.device();
+                keyboard |= dev.has_capability(DeviceCapability::Keyboard);
+                mouse |= dev.has_capability(DeviceCapability::Pointer);
+            }
+            if let Event::Device(e) = e {
+                follow_device(&mut devices, e);
             }
         }
-        eprintln!(
-            "KMS {:?} {:?} @ {} Hz keyboard={keyboard} pointer={mouse}",
-            con.interface(),
-            mode.size(),
-            mode.vrefresh()
-        );
+        eprintln!("Input keyboard={keyboard} pointer={mouse}");
         if !(keyboard && mouse) {
             return Err("Missing keyboard or pointer".into());
         }
-        Ok(Self {
+        let mut monitor = Self {
             seat,
             link,
             paused: false,
             input,
+            devices,
             card,
-            connector: con.handle(),
-            crtc,
-            timing: mode,
-            home: con.handle(),
+            gbm,
+            pipes: vec![],
+            layout: vec![],
+            found,
+            connected,
+            news: true,
             refused: vec![],
             hotplug: super::hotplug::Hotplug::new()?,
-            dark: false,
             recheck: false,
-            mode,
-            mm,
-            buffers,
-            frames: 0,
             trace: std::env::var_os("LUMA_TIMING").is_some(),
-            submitted: Instant::now(),
-            pending: false,
             remote: if std::env::var("LUMA_LAB_INPUT").as_deref() == Ok("1") {
                 let dir = std::path::PathBuf::from(
                     std::env::var_os("XDG_RUNTIME_DIR").ok_or("Missing runtime")?,
@@ -411,8 +465,9 @@ impl Monitor {
             } else {
                 None
             },
-            point: (size.0 as f64 / 2., size.1 as f64 / 2.),
-        })
+        };
+        monitor.settle(layout)?;
+        Ok(monitor)
     }
     pub fn fds(&mut self) -> Result<[i32; 5]> {
         let seat = self.seat.borrow_mut().get_fd()?.as_raw_fd();
@@ -451,6 +506,7 @@ impl Monitor {
             // Closes every input device. Discard the releases it synthesizes.
             self.input.suspend();
             self.input.by_ref().for_each(drop);
+            self.devices.clear();
             if let Some(r) = self.remote.as_mut() {
                 r.suspend();
             }
@@ -464,61 +520,216 @@ impl Monitor {
     fn resume(&mut self, app: &mut App) -> Result<()> {
         self.input.resume().map_err(|_| "libinput resume")?;
         self.input.dispatch()?;
-        self.input.by_ref().for_each(drop);
+        // Only the devices matter. Whatever was typed or moved while away is not ours.
+        for e in &mut self.input {
+            if let Event::Device(e) = e {
+                follow_device(&mut self.devices, e);
+            }
+        }
+        app.pointing.changed = true;
         self.paused = false;
         // Another session owned the output. Start over with a mode set and a full redraw.
-        self.restart();
+        self.pipes.iter_mut().for_each(Pipe::restart);
         self.recheck = true;
         app.resume_input();
         app.dirty = true;
         eprintln!("Seat resumed");
         Ok(())
     }
-    /// Keep the current display while it works, go back to the first one when it returns
-    /// and use any other meanwhile. Returns whether the picture must be drawn again.
-    fn follow_outputs(&mut self) -> std::io::Result<bool> {
+    /// Give every pointer the chosen preferences and say which kinds are there.
+    pub fn configure_input(&mut self, pointing: &mut devices::Pointing) {
+        pointing.trackpad = false;
+        pointing.mouse = false;
+        for device in &mut self.devices {
+            pointing.trackpad |= devices::is_trackpad(device);
+            pointing.mouse |= devices::is_mouse(device);
+            devices::apply(&pointing.config, device);
+        }
+    }
+    /// Look at what is connected and use the layout saved for it.
+    /// Returns whether the picture must be drawn again.
+    fn follow_outputs(&mut self) -> Result<bool> {
         let res = self.card.resource_handles()?;
-        let mut outputs = res
-            .connectors()
+        let found = connected(&self.card, &res);
+        let usable: Vec<_> = found
             .iter()
-            .filter_map(|&c| self.card.get_connector(c, true).ok())
-            .filter(|c| c.state() == kms::connector::State::Connected)
             .filter(|c| !self.refused.contains(&c.handle()))
-            .collect::<Vec<_>>();
-        outputs.sort_by_key(|c| {
-            let c = (c.handle(), built_in(c));
-            (c.0 != self.home, c.0 != self.connector, c.1)
-        });
-        let next = outputs
-            .iter()
-            .find_map(|c| Some((c, crtc_for(&self.card, &res, c)?)));
-        let Some((con, crtc)) = next else {
-            if !self.dark {
-                eprintln!("No display connected");
-                // Draw nothing meanwhile. The driver also finds a returning display more
-                // reliably once the old picture is gone.
-                let _ = self.card.set_crtc(self.crtc, None, (0, 0), &[], None);
-                self.restart();
-            }
-            self.dark = true;
-            return Ok(false);
-        };
-        if con.handle() == self.connector && !self.dark {
+            .cloned()
+            .collect();
+        let displays = describe(&self.card, &usable);
+        let same = displays.len() == self.connected.len()
+            && displays.iter().all(|d| {
+                let old = self.connected.iter().find(|o| o.key == d.key);
+                old.is_some_and(|o| o.label == d.label && o.modes == d.modes)
+            });
+        self.found = found;
+        if same {
             return Ok(false);
         }
-        eprintln!("Display changed to {con}");
-        self.timing = timing_for(self.mode, con.modes());
-        self.connector = con.handle();
-        self.crtc = crtc;
-        self.dark = false;
-        self.restart();
+        self.connected = displays;
+        self.news = true;
+        let layout = select(&self.connected).unwrap_or_default();
+        if layout.is_empty() {
+            eprintln!("No display connected");
+            // Draw nothing meanwhile. The driver also finds a returning display more
+            // reliably once the old picture is gone.
+            for pipe in std::mem::take(&mut self.pipes) {
+                self.retire(pipe);
+            }
+            self.layout.clear();
+            return Ok(false);
+        }
+        self.settle(layout)?;
         Ok(true)
     }
-    fn restart(&mut self) {
-        self.frames = 0;
-        self.pending = false;
+    /// Apply a layout. When a display cannot be prepared, go on with the others.
+    fn settle(&mut self, mut layout: Vec<outputs::Part>) -> Result<()> {
+        loop {
+            let Err((name, e)) = self.configure(&layout) else {
+                return Ok(());
+            };
+            eprintln!("Display {name} not used: {e}");
+            layout.retain(|p| p.name != name);
+            layout = outputs::arrange(&layout, &self.connected).ok_or("No usable display")?;
+        }
     }
-    pub fn dispatch(&mut self, poll: &[libc::pollfd], app: &mut App, time: u32) -> Result<bool> {
+    /// Prepare every display of a layout, or none. The next presentation sets the modes.
+    fn configure(
+        &mut self,
+        layout: &[outputs::Part],
+    ) -> std::result::Result<(), (String, Box<dyn std::error::Error>)> {
+        struct Plan {
+            index: usize,
+            mode: kms::Mode,
+            crtc: kms::crtc::Handle,
+            buffers: Option<[Scanout; 2]>,
+        }
+        let mut plans: Vec<Plan> = vec![];
+        for part in layout {
+            let prepare = || -> Result<Plan> {
+                let index = self
+                    .found
+                    .iter()
+                    .position(|c| c.to_string() == part.name)
+                    .ok_or("Display not connected")?;
+                let con = &self.found[index];
+                let mode = find(con, &part.setting).ok_or("Mode not available")?;
+                let taken: Vec<_> = plans.iter().map(|p| p.crtc).collect();
+                let old = self.pipes.iter().find(|p| p.connector == con.handle());
+                let crtc = match old.filter(|p| !taken.contains(&p.crtc)) {
+                    Some(p) => p.crtc,
+                    None => {
+                        let res = self.card.resource_handles()?;
+                        // Leave the others where they are if there is a choice.
+                        let mut used = taken.clone();
+                        used.extend(self.pipes.iter().map(|p| p.crtc));
+                        crtc_for(&self.card, &res, con, &used)
+                            .or_else(|| crtc_for(&self.card, &res, con, &taken))
+                            .ok_or("No free CRTC")?
+                    }
+                };
+                let buffers = match old {
+                    Some(p) if p.mode.size() == mode.size() => None,
+                    _ => Some(allocate(&self.card, &self.gbm, mode.size())?),
+                };
+                Ok(Plan {
+                    index,
+                    mode,
+                    crtc,
+                    buffers,
+                })
+            };
+            match prepare() {
+                Ok(plan) => plans.push(plan),
+                Err(e) => {
+                    for b in plans.into_iter().filter_map(|p| p.buffers).flatten() {
+                        let _ = self.card.destroy_framebuffer(b.fb);
+                    }
+                    return Err((part.name.clone(), e));
+                }
+            }
+        }
+        let mut old = std::mem::take(&mut self.pipes);
+        for plan in plans {
+            let con = &self.found[plan.index];
+            let pipe = match old.iter().position(|p| p.connector == con.handle()) {
+                Some(i) => {
+                    let mut pipe = old.remove(i);
+                    if let Some(buffers) = plan.buffers {
+                        pipe.retired
+                            .extend(std::mem::replace(&mut pipe.buffers, buffers));
+                    }
+                    if (pipe.crtc, pipe.mode) != (plan.crtc, plan.mode) || pipe.key != key(con) {
+                        pipe.restart();
+                    }
+                    pipe.key = key(con);
+                    pipe.crtc = plan.crtc;
+                    pipe.mode = plan.mode;
+                    pipe
+                }
+                None => Pipe {
+                    connector: con.handle(),
+                    key: key(con),
+                    crtc: plan.crtc,
+                    mode: plan.mode,
+                    buffers: plan.buffers.unwrap(),
+                    retired: vec![],
+                    frames: 0,
+                    pending: false,
+                    submitted: Instant::now(),
+                },
+            };
+            eprintln!(
+                "KMS {con} {:?} @ {} Hz",
+                pipe.mode.size(),
+                pipe.mode.vrefresh()
+            );
+            self.pipes.push(pipe);
+        }
+        for pipe in old {
+            self.retire(pipe);
+        }
+        self.layout = layout.to_vec();
+        self.news = true;
+        Ok(())
+    }
+    /// Turn off a display that is no longer in use.
+    fn retire(&self, pipe: Pipe) {
+        if !self.pipes.iter().any(|p| p.crtc == pipe.crtc) {
+            let _ = self.card.set_crtc(pipe.crtc, None, (0, 0), &[], None);
+        }
+        for b in pipe.buffers.into_iter().chain(pipe.retired) {
+            let _ = self.card.destroy_framebuffer(b.fb);
+        }
+    }
+    /// The driver refused a picture. Try the display's own mode, then go on without it.
+    fn fall_back(&mut self, index: usize) -> Result<()> {
+        let pipe = &self.pipes[index];
+        let handle = pipe.connector;
+        let own = self.found.iter().find(|c| c.handle() == handle);
+        let own = own.and_then(|c| {
+            let i = display::choose(c.modes().iter().map(candidate), None, None)?;
+            Some(c.modes()[i])
+        });
+        if let Some(own) = own.filter(|m| *m != pipe.mode) {
+            let mut layout = self.layout.clone();
+            let now = candidate(&own);
+            layout[index].setting = outputs::Setting {
+                size: now.size,
+                mhz: now.mhz,
+                scale: None,
+            };
+            let layout = outputs::arrange(&layout, &self.connected).ok_or("No usable display")?;
+            return self.settle(layout);
+        }
+        self.refused.push(handle);
+        self.follow_outputs()?;
+        if self.pipes.is_empty() {
+            return Err("No display accepts a picture".into());
+        }
+        Ok(())
+    }
+    pub fn dispatch(&mut self, poll: &[libc::pollfd], app: &mut App, time: u32) -> Result<()> {
         if poll[..3]
             .iter()
             .any(|p| p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0)
@@ -529,7 +740,7 @@ impl Monitor {
             self.seat.borrow_mut().dispatch(0)?;
         }
         if !self.follow_seat(app, time)? {
-            return Ok(true);
+            return Ok(());
         }
         if poll[4].revents != 0 {
             self.recheck |= self.hotplug.take()?;
@@ -541,48 +752,39 @@ impl Monitor {
         if poll[3].revents != 0
             && let Some(r) = self.remote.as_mut()
         {
-            r.dispatch(app, &mut self.point, self.mode.size(), time);
+            let size = self.pipes.first().map_or((1, 1), |p| p.mode.size());
+            r.dispatch(app, size, time);
         }
         if poll[2].revents != 0 {
-            for event in self.card.receive_events()? {
-                if let kms::Event::PageFlip(flip) = event {
-                    if self.trace {
-                        eprintln!(
-                            "flip {} {} {}",
-                            flip.frame,
-                            flip.duration.as_micros(),
-                            self.submitted.elapsed().as_micros()
-                        );
-                    }
-                    if self.frames == 2 {
-                        eprintln!("KMS flip confirmed");
-                    }
-                    self.pending = false;
-                }
-            }
+            self.flips()?;
         }
         if poll[1].revents != 0 {
             self.input.dispatch()?;
             for event in &mut self.input {
                 match event {
+                    Event::Device(e) => {
+                        if matches!(e, ::input::event::DeviceEvent::Removed(_)) {
+                            app.media = Default::default();
+                        }
+                        app.pointing.changed |= follow_device(&mut self.devices, e);
+                    }
+                    Event::Gesture(g) => {
+                        if let Some(g) = gesture(g) {
+                            app.gesture(g, time);
+                        }
+                    }
                     Event::Keyboard(KeyboardEvent::Key(k)) => {
                         let pressed = k.key_state() == KeyState::Pressed;
                         if let Some(vt) = app.key(k.key() + 8, pressed, time) {
                             if let Err(e) = self.seat.borrow_mut().switch_session(vt) {
                                 eprintln!("Console {vt} unavailable: {e}");
                             }
-                        } else if k.key() == 88 && pressed {
-                            return Ok(false);
-                        } // F12
+                        }
                     }
                     Event::Pointer(p) => {
                         let mut mask = app.buttons;
-                        let (w, h) = self.mode.size();
                         match p {
-                            PointerEvent::Motion(m) => {
-                                self.point.0 = (self.point.0 + m.dx()).clamp(0., (w - 1) as f64);
-                                self.point.1 = (self.point.1 + m.dy()).clamp(0., (h - 1) as f64);
-                            }
+                            PointerEvent::Motion(m) => app.move_pointer(m.dx(), m.dy()),
                             PointerEvent::Button(b) => {
                                 let bit = match b.button() {
                                     272 => 1,
@@ -596,20 +798,32 @@ impl Monitor {
                                     mask &= !bit
                                 }
                             }
-                            PointerEvent::ScrollWheel(a) if a.has_axis(Axis::Vertical) => {
-                                mask |= if a.scroll_value_v120(Axis::Vertical) < 0. {
-                                    8
-                                } else {
-                                    16
+                            PointerEvent::ScrollWheel(a) => {
+                                let mut s = scroll(&a, AxisSource::Wheel);
+                                let steps = |axis| {
+                                    if a.has_axis(axis) {
+                                        a.scroll_value_v120(axis).round() as i32
+                                    } else {
+                                        0
+                                    }
                                 };
+                                s.v120 = Some((steps(Axis::Horizontal), steps(Axis::Vertical)));
+                                s.stop = (false, false);
+                                app.scroll(s, time);
+                                continue;
+                            }
+                            PointerEvent::ScrollFinger(a) => {
+                                app.scroll(scroll(&a, AxisSource::Finger), time);
+                                continue;
+                            }
+                            PointerEvent::ScrollContinuous(a) => {
+                                app.scroll(scroll(&a, AxisSource::Continuous), time);
+                                continue;
                             }
                             _ => continue,
                         }
-                        let (x, y) = (self.point.0 as u16, self.point.1 as u16);
-                        app.mouse(x, y, mask, time);
-                        if mask & 24 != 0 {
-                            app.mouse(x, y, mask & 7, time)
-                        }
+                        let at = app.pointer;
+                        app.mouse(at, mask, time);
                         app.dirty = true;
                     }
                     _ => {}
@@ -618,87 +832,210 @@ impl Monitor {
         }
         // Switching consoles may already have delivered the loss.
         self.follow_seat(app, time)?;
-        Ok(true)
+        Ok(())
     }
-    pub fn ready(&self) -> bool {
-        !self.pending && !self.paused && !self.dark
+    fn flips(&mut self) -> std::io::Result<()> {
+        for event in self.card.receive_events()? {
+            let kms::Event::PageFlip(flip) = event else {
+                continue;
+            };
+            let Some(pipe) = self.pipes.iter_mut().find(|p| p.crtc == flip.crtc) else {
+                continue;
+            };
+            if self.trace {
+                eprintln!(
+                    "flip {} {} {}",
+                    flip.frame,
+                    flip.duration.as_micros(),
+                    pipe.submitted.elapsed().as_micros()
+                );
+            }
+            if pipe.frames == 2 {
+                eprintln!("KMS flip confirmed");
+            }
+            pipe.pending = false;
+        }
+        Ok(())
+    }
+    /// Displays are numbered as in the layout.
+    pub fn ready(&self, index: usize) -> bool {
+        !self.paused && self.pipes.get(index).is_some_and(|p| !p.pending)
     }
     /// The next presentation sets the mode. Earlier buffer contents no longer count.
     #[cfg(feature = "vulkan-lab")]
     pub fn starting(&self) -> bool {
-        self.frames == 0
+        self.pipes[0].frames == 0
     }
     #[cfg(not(feature = "vulkan-lab"))]
-    pub fn age(&self) -> usize {
-        if self.frames < 2 { 0 } else { 2 }
+    pub fn age(&self, index: usize) -> usize {
+        if self.pipes[index].frames < 2 { 0 } else { 2 }
     }
-    pub fn back(&mut self) -> &mut Dmabuf {
-        &mut self.buffers[self.frames % 2].dma
+    pub fn back(&mut self, index: usize) -> &mut Dmabuf {
+        let pipe = &mut self.pipes[index];
+        &mut pipe.buffers[pipe.frames % 2].dma
     }
-    /// Returns false if the output was not ours. The caller must draw again.
-    pub fn present(&mut self) -> Result<bool> {
-        match self.submit() {
+    /// The last picture finished for a display.
+    #[cfg(not(feature = "vulkan-lab"))]
+    pub fn front(&self, index: usize) -> Option<Dmabuf> {
+        let pipe = &self.pipes[index];
+        let last = pipe.frames.checked_sub(1)?;
+        Some(pipe.buffers[last % 2].dma.clone())
+    }
+    /// Returns false if the output was not ours or changed. The caller must draw again.
+    pub fn present(&mut self, index: usize) -> Result<bool> {
+        match self.submit(index) {
             Ok(()) => Ok(true),
             // The kernel can revoke DRM master before the seat provider tells us.
             Err(e) if matches!(e.raw_os_error(), Some(libc::EACCES | libc::EBUSY)) => {
-                if self.frames != 0 {
+                if self.pipes[index].frames != 0 {
                     eprintln!("Output unavailable, retrying: {e}");
                 }
-                self.restart();
+                self.pipes[index].restart();
                 Ok(false)
             }
             Err(e) => {
                 eprintln!("The display refused the picture: {e}");
-                self.refused.push(self.connector);
-                if self.follow_outputs()? {
-                    Ok(false)
-                } else {
-                    Err(e.into())
-                }
+                self.fall_back(index)?;
+                Ok(false)
             }
         }
     }
     /// Turn off the displays we do not draw on. They would keep the last console picture.
     fn blank_others(&self) -> std::io::Result<()> {
         for &crtc in self.card.resource_handles()?.crtcs() {
-            if crtc != self.crtc && self.card.get_crtc(crtc)?.mode().is_some() {
+            if !self.pipes.iter().any(|p| p.crtc == crtc)
+                && self.card.get_crtc(crtc)?.mode().is_some()
+            {
                 self.card.set_crtc(crtc, None, (0, 0), &[], None)?;
             }
         }
         Ok(())
     }
-    fn submit(&mut self) -> std::io::Result<()> {
-        let fb = self.buffers[self.frames % 2].fb;
-        if self.frames == 0 {
+    fn submit(&mut self, index: usize) -> std::io::Result<()> {
+        let pipe = &self.pipes[index];
+        let fb = pipe.buffers[pipe.frames % 2].fb;
+        if pipe.frames == 0 {
             // We draw our own pointer. Drop any hardware cursor left by another session.
             #[allow(deprecated)]
             let _ = self
                 .card
-                .set_cursor(self.crtc, None::<&kms::dumbbuffer::DumbBuffer>);
+                .set_cursor(pipe.crtc, None::<&kms::dumbbuffer::DumbBuffer>);
             self.blank_others()?;
             self.card.set_crtc(
-                self.crtc,
+                pipe.crtc,
                 Some(fb),
                 (0, 0),
-                &[self.connector],
-                Some(self.timing),
+                &[pipe.connector],
+                Some(pipe.mode),
             )?;
             // The mode set waited for earlier flips. Their events must not match a new one.
             while self.card.readable() {
-                self.card.receive_events()?.for_each(drop);
+                self.flips()?;
+            }
+            let pipe = &mut self.pipes[index];
+            pipe.pending = false;
+            for old in pipe.retired.drain(..) {
+                let _ = self.card.destroy_framebuffer(old.fb);
             }
             eprintln!("KMS active");
         } else {
             self.card
-                .page_flip(self.crtc, fb, kms::PageFlipFlags::EVENT, None)?;
-            self.submitted = Instant::now();
-            self.pending = true;
+                .page_flip(pipe.crtc, fb, kms::PageFlipFlags::EVENT, None)?;
+            let pipe = &mut self.pipes[index];
+            pipe.submitted = Instant::now();
+            pipe.pending = true;
         }
-        self.frames += 1;
+        self.pipes[index].frames += 1;
         Ok(())
     }
 }
 
+impl outputs::Screen for Monitor {
+    fn connected(&self) -> &[outputs::Connected] {
+        &self.connected
+    }
+    fn layout(&self) -> &[outputs::Part] {
+        &self.layout
+    }
+    fn apply(&mut self, layout: Vec<outputs::Part>) -> Result<()> {
+        self.configure(&layout)
+            .map_err(|(name, e)| format!("{name}: {e}").into())
+    }
+    fn take_news(&mut self) -> bool {
+        std::mem::take(&mut self.news)
+    }
+}
+
+/// Keeps the list of pointers. Returns whether it changed.
+fn follow_device(devices: &mut Vec<::input::Device>, event: DeviceEvent) -> bool {
+    let pointer = |d: &::input::Device| {
+        devices::is_trackpad(d) || devices::is_mouse(d)
+    };
+    match event {
+        DeviceEvent::Added(e) => {
+            let device = e.device();
+            let found = pointer(&device);
+            if found {
+                devices.push(device);
+            }
+            found
+        }
+        DeviceEvent::Removed(e) => {
+            let device = e.device();
+            let before = devices.len();
+            devices.retain(|d| *d != device);
+            devices.len() != before
+        }
+        _ => false,
+    }
+}
+/// An axis that is there with no movement means the fingers left it.
+fn scroll(event: &impl PointerScrollEvent, source: AxisSource) -> gestures::Scroll {
+    let read = |axis| {
+        if event.has_axis(axis) {
+            let value = event.scroll_value(axis);
+            (value, value == 0.)
+        } else {
+            (0., false)
+        }
+    };
+    let (x, stop_x) = read(Axis::Horizontal);
+    let (y, stop_y) = read(Axis::Vertical);
+    gestures::Scroll {
+        source,
+        amount: (x, y),
+        v120: None,
+        stop: (stop_x, stop_y),
+    }
+}
+fn gesture(event: GestureEvent) -> Option<gestures::Gesture> {
+    use gestures::Gesture;
+    let fingers = |n: i32| n.max(0) as u32;
+    Some(match event {
+        GestureEvent::Swipe(GestureSwipeEvent::Begin(e)) => {
+            Gesture::SwipeBegin(fingers(e.finger_count()))
+        }
+        GestureEvent::Swipe(GestureSwipeEvent::Update(e)) => Gesture::SwipeUpdate(e.dx(), e.dy()),
+        GestureEvent::Swipe(GestureSwipeEvent::End(e)) => Gesture::SwipeEnd(e.cancelled()),
+        GestureEvent::Pinch(GesturePinchEvent::Begin(e)) => {
+            Gesture::PinchBegin(fingers(e.finger_count()))
+        }
+        GestureEvent::Pinch(GesturePinchEvent::Update(e)) => Gesture::PinchUpdate {
+            delta: (e.dx(), e.dy()),
+            scale: e.scale(),
+            rotation: e.angle_delta(),
+        },
+        GestureEvent::Pinch(GesturePinchEvent::End(e)) => Gesture::PinchEnd(e.cancelled()),
+        GestureEvent::Hold(GestureHoldEvent::Begin(e)) => {
+            Gesture::HoldBegin(fingers(e.finger_count()))
+        }
+        GestureEvent::Hold(GestureHoldEvent::End(e)) => Gesture::HoldEnd(e.cancelled()),
+        _ => return None,
+    })
+}
+#[cfg(test)]
+#[path = "uinput_test.rs"]
+mod uinput_test;
 #[test]
 fn a_brief_seat_loss_is_never_missed() {
     let active = Link::default().enable();
@@ -708,27 +1045,4 @@ fn a_brief_seat_loss_is_never_missed() {
     let bounced = away.enable();
     assert_eq!((bounced.enabled, bounced.lost), (true, true));
     assert_eq!(bounced.disable(), away);
-}
-
-#[test]
-fn another_display_gets_the_same_size_at_its_own_refresh() {
-    // struct drm_mode_modeinfo, 68 bytes: clock, ten u16, vrefresh, flags, type and name.
-    let mode = |clock: u32, w: u16, h: u16, hz: u32| {
-        let mut raw = [0u32; 17];
-        raw[0] = clock;
-        raw[1] = w as u32;
-        raw[3] = (h as u32) << 16;
-        raw[6] = hz;
-        unsafe { std::mem::transmute::<[u32; 17], kms::Mode>(raw) }
-    };
-    let wanted = mode(174_500, 1920, 1080, 75);
-    assert_eq!((wanted.size(), wanted.vrefresh()), ((1920, 1080), 75));
-    let (panel, twin) = (mode(268_500, 2560, 1600, 60), mode(148_500, 1920, 1080, 60));
-    assert_eq!(timing_for(wanted, &[twin, wanted]), wanted);
-    assert_eq!(timing_for(wanted, &[panel, twin]), twin);
-    let scaled = timing_for(wanted, &[panel]);
-    assert_eq!(
-        (scaled.size(), scaled.vrefresh(), scaled.clock()),
-        ((1920, 1080), 60, 139_600)
-    );
 }

@@ -2,6 +2,12 @@
 use super::*;
 #[path = "appearance.rs"]
 mod appearance;
+#[path = "displays.rs"]
+mod displays;
+#[path = "mouse.rs"]
+mod mouse;
+#[path = "trackpad.rs"]
+mod trackpad;
 pub use appearance::{Colors, Theme};
 #[path = "users.rs"]
 pub mod users;
@@ -101,6 +107,8 @@ impl Preferences {
 }
 pub(super) struct Settings {
     pub(super) picker: wallpaper::Picker,
+    displays: displays::Page,
+    pointing: trackpad::Page,
     focus: FocusHandle,
     page: usize,
     history: Vec<usize>,
@@ -151,6 +159,8 @@ pub fn run(network: bool) {
                     let page = if network { 2 } else { appearance::PAGE };
                     let mut view = Settings {
                         picker: wallpaper::Picker::default(),
+                        displays: Default::default(),
+                        pointing: Default::default(),
                         focus,
                         page,
                         history: vec![page],
@@ -181,8 +191,16 @@ pub fn run(network: bool) {
                                 s.searching = false;
                                 s.select(2, cx);
                             }
+                            match msg {
+                                "displays" => s.load_displays(cx),
+                                "display-failed" => s.display_failed(cx),
+                                "input" => s.load_input(cx),
+                                _ => (),
+                            }
                         });
                     }
+                    view.load_displays(cx);
+                    view.load_input(cx);
                     if network {
                         view.refresh(false, cx);
                     }
@@ -457,15 +475,26 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 6] {
+    fn categories() -> [&'static str; 9] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
             &ui().network,
             &ui().wallpaper,
             &ui().appearance,
+            &ui().displays,
+            &ui().trackpad,
+            &ui().mouse,
             &ui().users.title,
         ]
+    }
+    /// Pages about a device are only listed while there is one.
+    fn present(&self, i: usize) -> bool {
+        match i {
+            trackpad::PAGE => self.pointing.trackpad,
+            mouse::PAGE => self.pointing.mouse,
+            _ => true,
+        }
     }
     fn matches(&self, i: usize) -> bool {
         let q = self.query.to_lowercase();
@@ -473,6 +502,13 @@ impl Settings {
             0 => [&ui().dock_size, &ui().reduce_motion, &ui().desktop_dock],
             1 => [&ui().clock, &ui().date, &ui().day],
             appearance::PAGE => [&ui().theme, &ui().glass_label, &ui().color],
+            displays::PAGE => [&ui().resolution, &ui().refresh_rate, &ui().arrange_displays],
+            trackpad::PAGE => [&ui().tap_to_click, &ui().natural_scrolling, &ui().swipe_desktops],
+            mouse::PAGE => [
+                &ui().tracking_speed,
+                &ui().natural_scrolling,
+                &ui().secondary_click,
+            ],
             wallpaper::PAGE => [&ui().magnolia, &ui().eclipse, &ui().indigo],
             users::PAGE => [
                 &ui().users.password,
@@ -481,6 +517,9 @@ impl Settings {
             ],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
+        if !q.is_empty() && !self.present(i) {
+            return false;
+        }
         Self::categories()[i].to_lowercase().contains(&q)
             || terms.iter().any(|s| s.to_lowercase().contains(&q))
     }
@@ -569,6 +608,9 @@ impl Settings {
             return;
         }
         if !self.searching {
+            if self.page == displays::PAGE && self.display_key(&k.key, cx) {
+                return;
+            }
             if self.page == wallpaper::PAGE {
                 self.gallery_key(&k.key, cx);
             }
@@ -769,11 +811,14 @@ impl Render for Settings {
             (2, network::WIFI, 0x078dff),
             (appearance::PAGE, appearance::SYMBOL, 0x151515),
             (0, MONITOR, 0x171719),
+            (displays::PAGE, displays::SYMBOL, 0x1e8bfa),
             (1, BAR, 0x929298),
             (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
+            (mouse::PAGE, mouse::SYMBOL, 0x8e8e93),
+            (trackpad::PAGE, trackpad::SYMBOL, 0x6e6e73),
             (users::PAGE, users::SYMBOL, 0x3f8cf4),
         ] {
-            if !self.matches(i) {
+            if !self.present(i) || !self.matches(i) {
                 continue;
             }
             side = side.child(
@@ -924,6 +969,9 @@ impl Render for Settings {
                 }
                 appearance::PAGE => content = content.child(self.appearance(cx)),
                 wallpaper::PAGE => content = content.child(self.gallery_view(cx)),
+                displays::PAGE => content = content.child(self.displays_view(cx)),
+                trackpad::PAGE => content = content.child(self.trackpad_view(cx)),
+                mouse::PAGE => content = content.child(self.mouse_view(cx)),
                 users::PAGE => content = content.child(self.users_view(cx)),
                 _ => content = content.child(self.network_view(cx)),
             }
@@ -931,7 +979,11 @@ impl Render for Settings {
         if self.failed {
             content = content.child(div().text_color(rgb(0xac2222)).child(ui().failed.as_str()));
         }
+        let sheet = (found && self.page == displays::PAGE)
+            .then(|| self.display_sheet(cx))
+            .flatten();
         base()
+            .relative()
             .track_focus(&self.focus)
             .on_mouse_up(
                 MouseButton::Left,
@@ -977,6 +1029,7 @@ impl Render for Settings {
                             .child(content),
                     ),
             )
+            .children(sheet)
             .children(self.users_overlay(cx))
     }
 }

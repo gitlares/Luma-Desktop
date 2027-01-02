@@ -18,6 +18,7 @@ use std::{
 struct Viewer {
     connected: AtomicBool,
     pixels: Mutex<Option<Vec<u8>>>,
+    size: Mutex<(u16, u16)>,
 }
 pub struct Preview {
     viewer: Arc<Viewer>,
@@ -25,7 +26,10 @@ pub struct Preview {
 }
 impl Preview {
     pub fn new(dir: &Path, width: i32, height: i32) -> Result<Self> {
-        let viewer = Arc::new(Viewer::default());
+        let viewer = Arc::new(Viewer {
+            size: Mutex::new((width as u16, height as u16)),
+            ..Default::default()
+        });
         if std::env::var_os("LUMA_PREVIEW").is_some() {
             let m = dir.metadata()?;
             if m.permissions().mode() & 0o077 != 0 || m.uid() != unsafe { libc::geteuid() } {
@@ -37,7 +41,7 @@ impl Preview {
             let shared = viewer.clone();
             std::thread::spawn(move || {
                 for mut client in listener.incoming().flatten() {
-                    let _ = serve(&mut client, &control, &shared, width as u16, height as u16);
+                    let _ = serve(&mut client, &control, &shared);
                     shared.connected.store(false, Ordering::Release);
                     shared.pixels.lock().unwrap().take();
                     let _ = control.send(b"reset");
@@ -48,6 +52,11 @@ impl Preview {
             viewer,
             capture: false,
         })
+    }
+    /// A viewer learns the size when it connects, so the current one has to connect again.
+    pub fn resize(&mut self, width: i32, height: i32) {
+        *self.viewer.size.lock().unwrap() = (width as u16, height as u16);
+        self.viewer.pixels.lock().unwrap().take();
     }
     pub fn request(&mut self) {
         self.capture = true
@@ -72,9 +81,8 @@ fn serve(
     s: &mut UnixStream,
     control: &UnixDatagram,
     viewer: &Viewer,
-    w: u16,
-    h: u16,
 ) -> io::Result<()> {
+    let (w, h) = *viewer.size.lock().unwrap();
     s.set_write_timeout(Some(Duration::from_secs(5)))?;
     s.set_read_timeout(Some(Duration::from_secs(5)))?;
     s.write_all(b"RFB 003.008\n")?;
@@ -96,6 +104,9 @@ fn serve(
     let mut pending = false;
     let mut previous = vec![];
     loop {
+        if *viewer.size.lock().unwrap() != (w, h) {
+            return Ok(());
+        }
         if pending {
             let frame = viewer.pixels.lock().unwrap().take();
             if let Some(data) = frame {

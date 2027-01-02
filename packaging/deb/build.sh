@@ -12,7 +12,9 @@ if [ "${LUMA_SKIP_BUILD:-}" != 1 ]; then
         --manifest-path experiments/compositor/Cargo.toml
     # Same variant as the physical measurements.
     LUMA_LAZY_FONTS=1 LUMA_NOTIFICATIONS=1 python3 tools/build_gpui_lab.py
-    cargo build --locked --profile compact -j4 --manifest-path apps/terminal/Cargo.toml
+    for app in terminal calculator; do
+        cargo build --locked --profile compact -j4 --manifest-path "apps/$app/Cargo.toml"
+    done
 fi
 rm -rf /stage/*
 root=/stage/luma-desktop
@@ -20,11 +22,14 @@ lib=$root/usr/lib/luma
 # The session scripts use paths relative to the repository, so keep that layout.
 install -Dm755 experiments/compositor/target/release/luma-compositor -t "$lib/experiments/compositor/target/release"
 install -Dm755 experiments/gpui/target/luma-gpui-vulkan "$lib/experiments/gpui/target/release/luma-gpui"
-# The Dock looks for the terminal next to its own program.
-install -Dm755 apps/terminal/target/compact/luma-terminal -t "$lib/experiments/gpui/target/release"
+# Native launchers look for sibling executables before searching PATH.
 install -d "$root/usr/bin"
-ln -s ../lib/luma/experiments/gpui/target/release/luma-terminal "$root/usr/bin/luma-terminal"
-install -Dm644 apps/terminal/org.luma.Terminal.desktop -t "$root/usr/share/applications"
+for app in terminal calculator; do
+    install -Dm755 "apps/$app/target/compact/luma-$app" -t "$lib/experiments/gpui/target/release"
+    ln -s "../lib/luma/experiments/gpui/target/release/luma-$app" "$root/usr/bin/luma-$app"
+    install -Dm644 apps/"$app"/org.luma.*.desktop -t "$root/usr/share/applications"
+done
+install -Dm644 apps/calculator/org.luma.Calculator.svg -t "$root/usr/share/icons/hicolor/scalable/apps"
 install -Dm644 assets/brand/terminal.svg "$root/usr/share/icons/hicolor/scalable/apps/org.luma.Terminal.svg"
 strip "$lib/experiments/compositor/target/release/luma-compositor" "$lib/experiments/gpui/target/release/luma-gpui"
 install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh experiments/compositor/greeter.sh experiments/compositor/keyboard.sh \
@@ -46,6 +51,7 @@ printf 'Source: luma-desktop\n\nPackage: luma-desktop\nArchitecture: amd64\n' > 
 depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info \
     "$lib/experiments/compositor/target/release/luma-compositor" \
     "$lib/experiments/gpui/target/release/luma-gpui" \
+    "$lib/experiments/gpui/target/release/luma-calculator" \
     "$lib/experiments/gpui/target/release/luma-terminal" | sed 's/^shlibs:Depends=//')
 mkdir "$root/DEBIAN"
 sed -e "s|@VERSION@|$LUMA_VERSION|" -e "s|@DEPENDS@|$depends|" \

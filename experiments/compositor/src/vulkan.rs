@@ -325,7 +325,7 @@ impl Trial {
             return Ok(true);
         }
         let damage = frame.damage(self.frames[1].as_ref());
-        let output = monitor.back();
+        let output = monitor.back(0);
         if !supported(output) || output.format().code != Fourcc::Xrgb8888 {
             return Err(format!(
                 "Expected linear XR24 scanout, received {:?} {} planes, stride {:?}",
@@ -400,7 +400,7 @@ impl Trial {
                 &params,
             )?;
         }
-        let shown = monitor.present()?;
+        let shown = monitor.present(0)?;
         self.frames[1] = self.frames[0].take();
         self.frames[0] = Some(frame);
         Ok(shown)

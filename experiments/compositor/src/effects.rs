@@ -34,6 +34,7 @@ impl Effects {
                     UniformName::new("extent", UniformType::_2f),
                     UniformName::new("inset", UniformType::_2f),
                     UniformName::new("radius", UniformType::_1f),
+                    UniformName::new("sidebar", UniformType::_1f),
                 ],
             )?);
         }
@@ -47,14 +48,27 @@ impl Effects {
         Ok(())
     }
 
-    pub fn decorate<'a>(&'a mut self, app: &mut App, scene: &mut Vec<Draw<'a>>) -> Result<()> {
-        let scale = app.scale.into();
+    pub fn decorate<'a>(
+        &'a mut self,
+        app: &mut App,
+        view: &heads::View,
+        scene: &mut Vec<Draw<'a>>,
+    ) -> Result<()> {
+        let scale = view.scale.into();
+        // A sliding desktop brings the windows of its neighbor with it.
+        let windows: Vec<Window> = app
+            .current
+            .space
+            .elements()
+            .chain(app.incoming().into_iter().flat_map(|ws| ws.space.elements()))
+            .cloned()
+            .collect();
         if app.effects.shadows {
             let program = self.shadow.as_ref().unwrap();
             self.windows
                 .retain(|id, _| scene.iter().any(|e| e.id() == id));
             let front = app.front();
-            for w in app.current.space.elements() {
+            for w in &windows {
                 let id = Id::from_wayland_resource(top(w).wl_surface());
                 let Some(i) = scene.iter().position(|e| e.id() == &id) else {
                     continue;
@@ -74,7 +88,7 @@ impl Effects {
                 let mut rect = scene[i]
                     .geometry(scale)
                     .to_f64()
-                    .to_logical(app.scale)
+                    .to_logical(view.scale)
                     .to_i32_round::<i32>();
                 if let Some(bounds) = field {
                     rect.loc += bounds.loc;
@@ -112,7 +126,7 @@ impl Effects {
         // Composite back to front so a nearer lens samples the finished window
         // beneath it. Only native sidebar strips need an intermediate texture.
         let mut strips = [None; 4];
-        for w in app.current.space.elements() {
+        for w in &windows {
             let (slot, width) = match app_id(w).as_str() {
                 "org.luma.Notes" => (0, surfaces::NOTES),
                 "org.luma.Finder" => (1, surfaces::FINDER),
@@ -138,7 +152,7 @@ impl Effects {
             let mut rect = scene[i]
                 .geometry(scale)
                 .to_f64()
-                .to_logical(app.scale)
+                .to_logical(view.scale)
                 .to_i32_round::<i32>();
             if rect.size.w < width || !(40..=1600).contains(&rect.size.h) {
                 *lens = Lens::default();
@@ -150,7 +164,7 @@ impl Effects {
             let glass = lens.update(
                 &mut app.renderer,
                 program,
-                app.scale,
+                view.scale,
                 rect,
                 if width == surfaces::APP_WIDTH {
                     24.
@@ -162,7 +176,7 @@ impl Effects {
             )?;
             scene.insert(i + 1, glass.into());
         }
-        let map = layer_map_for_output(&app.output);
+        let map = layer_map_for_output(&view.output);
         for (name, lens, radius) in [
             ("luma-dock", &mut self.dock, dock_layout::RADIUS),
         ] {
@@ -177,7 +191,7 @@ impl Effects {
             let mut rect = scene[i]
                 .geometry(scale)
                 .to_f64()
-                .to_logical(app.scale)
+                .to_logical(view.scale)
                 .to_i32_round::<i32>();
             let mut inset = (0, 0);
             {
@@ -217,7 +231,7 @@ impl Effects {
             let glass = lens.update(
                 &mut app.renderer,
                 program,
-                app.scale,
+                view.scale,
                 rect,
                 radius,
                 inset,
@@ -347,6 +361,7 @@ impl Lens {
                 vec![
                     Uniform::new("extent", (area.size.w as f32, area.size.h as f32)),
                     Uniform::new("radius", radius),
+                    Uniform::new("sidebar", if radius == 17. { 1.0_f32 } else { 0.0 }),
                     Uniform::new("inset", (inset.0 as f32, inset.1 as f32)),
                 ],
             ));

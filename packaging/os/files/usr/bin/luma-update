@@ -28,7 +28,6 @@ es*)
     t_current='Luma está al día.' t_new='Versión nueva:' t_size='Descarga:'
     t_returned='Ya regresaste una vez desde esta versión. Está guardada y no se descarga otra vez.'
     t_update='Intro  Actualizar' t_back='p      Volver a la versión anterior:'
-    t_stable='c      Cambiar al canal estable' t_testing='c      Cambiar al canal de pruebas'
     t_quit='q      Cerrar' t_getting='Descargando...' t_installing='Instalando. No apagues la computadora.'
     t_failed='No se pudo instalar. Luma sigue en la versión:' t_done='Listo. Versión instalada:'
     t_nodownload='La descarga falló. No se cambió nada.'
@@ -47,7 +46,6 @@ hacia los contactos metálicos.'
     t_current='Luma is up to date.' t_new='New version:' t_size='Download:'
     t_returned='You already went back from this version once. It is stored, so nothing is downloaded.'
     t_update='Enter  Update' t_back='p      Go back to the previous version:'
-    t_stable='c      Change to the stable channel' t_testing='c      Change to the testing channel'
     t_quit='q      Close' t_getting='Downloading...' t_installing='Installing. Do not turn off the computer.'
     t_failed='The installation failed. Luma is still at version:' t_done='Done. Installed version:'
     t_nodownload='The download failed. Nothing changed.'
@@ -132,9 +130,13 @@ update() {
 
 exec 9>/run/luma-update.lock
 flock -n 9 || exit 1
-mkdir -p "$store"
-dpkg --configure -a
-settle
+# A background check may update the signed index and the availability
+# marker. Never run package configuration or rotate rollback data here.
+if [ "$mode" != --check ]; then
+    mkdir -p "$store"
+    dpkg --configure -a
+    settle
+fi
 now=$(installed) previous=$(stored previous)
 
 if [ "$mode" = --failed ]; then
@@ -159,7 +161,8 @@ if [ "$mode" = --check ]; then
     new=$(candidate)
     # Stay quiet about a version the user already left.
     if dpkg --compare-versions "$new" gt "$now" && [ "$new" != "$previous" ]; then
-        echo "$new" > "$ready"
+        mkdir -p "${ready%/*}" || exit 1
+        printf '%s\n' "$new" > "$ready.tmp" && mv -f "$ready.tmp" "$ready" || exit 1
     else
         rm -f "$ready"
     fi
@@ -168,7 +171,6 @@ fi
 
 printf '%s %s\n' "$t_installed" "$(pretty "$now")"
 if grep -qw boot=casper /proc/cmdline && ! saving; then finish "$t_unsaved"; fi
-case $(grep ^URIs: "$source") in *apt-stable*) channel=stable other=testing ;; *) channel=testing other=stable ;; esac
 printf '%s\n' "$t_checking"
 new=
 if apt-get "${luma[@]}" -qq update 2>/dev/null; then
@@ -188,11 +190,9 @@ fi
 echo
 if [ -n "$new" ]; then echo "$t_update"; fi
 if [ -n "$previous" ] && [ "$previous" != "$new" ]; then echo "$t_back $(pretty "$previous")"; fi
-if [ "$other" = stable ]; then echo "$t_stable"; else echo "$t_testing"; fi
 printf '%s\n\n> ' "$t_quit"
 read -r answer || exit 0
 case $answer in
 '') if [ -n "$new" ] && [ "$new" = "$previous" ]; then back; elif [ -n "$new" ]; then update; fi ;;
 p) if [ -n "$previous" ]; then back; fi ;;
-c) sed -i "/^URIs:/s/apt-$channel/apt-$other/" "$source"; exec 9>&-; exec "$0" ;;
 esac

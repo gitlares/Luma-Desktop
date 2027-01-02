@@ -75,12 +75,20 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+mod canvas;
+mod clipboard;
+#[path = "../../desktop_entries.rs"]
+mod desktop_entries;
 mod cursor;
 mod delegates;
+mod devices;
 mod dialogs;
+mod gestures;
 mod input;
+mod media;
 #[cfg(feature = "menu-lab")]
 mod menu;
+mod resize;
 mod workspaces;
 use workspaces::{Desktops, Workspace};
 mod display;
@@ -88,11 +96,13 @@ mod display;
 mod dock_layout;
 #[cfg(not(feature = "vulkan-lab"))]
 mod effects;
+mod heads;
 #[cfg(feature = "monitor")]
 mod hotplug;
 mod mode;
 #[cfg(feature = "monitor")]
 mod monitor;
+mod outputs;
 #[cfg(not(feature = "vulkan-lab"))]
 mod preview;
 #[cfg(feature = "monitor")]
@@ -127,6 +137,7 @@ smithay::backend::renderer::element::render_elements! {
     Wallpaper=TextureRenderElement<GlesTexture>,
 }
 use delegates::ClientState;
+use outputs::Screen;
 type Pt = Point<i32, Logical>;
 type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
 struct App {
@@ -136,14 +147,21 @@ struct App {
     shm_state: ShmState,
     seat_state: SeatState<Self>,
     data_device_state: DataDeviceState,
+    clipboard: clipboard::Clipboard,
     seat: Seat<Self>,
     layers: WlrLayerShellState,
     dma: DmabufState,
     effects: mode::Mode,
     #[cfg(not(feature = "vulkan-lab"))]
     renderer: GlesRenderer,
+    /// The main display, which holds the menu bar and the Dock.
     output: Output,
     scale: f64,
+    /// Connector name of the main display.
+    main: String,
+    /// The displays that extend the main one.
+    heads: Vec<heads::Head>,
+    leaving: Vec<smithay::reexports::wayland_server::backend::GlobalId>,
     current: Workspace,
     desktops: Desktops,
     runtime: PathBuf,
@@ -152,11 +170,22 @@ struct App {
     dirty: bool,
     pointer: Point<f64, Logical>,
     cursor: cursor::Cursor,
+    resize: Option<resize::Resize>,
+    resize_edge: u32,
     drag: Option<(Window, Pt)>,
     move_button: bool,
     buttons: u8,
     down: Vec<u32>,
+    media: media::Keys,
     cycle: Option<input::Cycle<Window>>,
+    pointing: devices::Pointing,
+    slide: gestures::Slide,
+    /// Gestures that an application is receiving.
+    swiping: bool,
+    pinching: bool,
+    holding: bool,
+    /// Fractions of wheel steps left over by the scrolling speed.
+    wheel_rest: (f64, f64),
 }
 fn top(w: &Window) -> &ToplevelSurface {
     w.toplevel().expect("native Wayland windows only")
@@ -205,7 +234,10 @@ impl App {
             self.dismiss_popups();
         }
         if let Some((full, _, _)) = self.current.full.clone() {
-            let over = |w: &Window| *w == full || dialogs::belongs(w, &full);
+            // A window on another display does not end full screen.
+            let over = |w: &Window| {
+                *w == full || dialogs::belongs(w, &full) || self.room(w) != self.room(&full)
+            };
             if !window.as_ref().is_some_and(over) {
                 self.fullscreen(full, false)
             }
@@ -236,9 +268,17 @@ impl App {
             if !top(&w).is_initial_configure_sent() {
                 top(&w).send_configure();
             }
-            if refresh_shown(&w) {
+            let visibility_changed = refresh_shown(&w);
+            if shown(&w) {
+                self.resize_commit(&w);
+            } else if self.resize.as_ref().is_some_and(|r| r.window == w) {
+                self.resize = None;
+                self.resize_edge = 0;
+            }
+            if visibility_changed {
                 if shown(&w) {
-                    self.current.place(&w, self.extent());
+                    let rooms = self.rects();
+                    self.current.place(&w, &rooms);
                     self.focus(Some(w))
                 } else {
                     w.set_activated(false);
@@ -266,13 +306,12 @@ impl App {
         let origin = find_popup_root_surface(&popup)
             .ok()
             .and_then(|r| self.find(&r))
-            .and_then(|w| self.current.space.element_location(&w))
-            .map(|pos| pos + get_popup_toplevel_coords(&popup));
+            .and_then(|w| Some((self.current.space.element_location(&w)?, self.room(&w))))
+            .map(|(pos, room)| (pos + get_popup_toplevel_coords(&popup), room));
         let geometry = match origin {
-            Some(pos) => p.get_unconstrained_geometry(Rectangle::new(
-                (0 - pos.x, 0 - pos.y).into(),
-                self.extent(),
-            )),
+            Some((pos, room)) => {
+                p.get_unconstrained_geometry(Rectangle::new(room.loc - pos, room.size))
+            }
             None => p.get_geometry(),
         };
         s.with_pending_state(|state| {
@@ -290,17 +329,18 @@ impl App {
             .to_i32_round()
     }
     fn fullscreen(&mut self, w: Window, on: bool) {
+        self.cancel_resize();
         if on && self.current.full.is_none() {
             let Some(loc) = self.current.space.element_location(&w) else {
                 return;
             };
             self.current.full = Some((w.clone(), loc, w.geometry().size));
-            let size = self.extent();
+            let room = self.room(&w);
             top(&w).with_pending_state(|s| {
-                s.size = Some(size);
+                s.size = Some(room.size);
                 s.states.set(xdg_toplevel::State::Fullscreen);
             });
-            self.current.space.map_element(w.clone(), (0, 0), true);
+            self.current.space.map_element(w.clone(), room.loc, true);
             self.current.raise(&w);
         } else if !on && self.current.full.as_ref().is_some_and(|a| a.0 == w) {
             let (_, loc, size) = self.current.full.take().unwrap();
@@ -360,6 +400,10 @@ impl App {
         self.focus(Some(last));
     }
     fn control(&mut self, verb: &str) {
+        if let Some(text) = verb.strip_prefix("input ") {
+            self.pointing.command(text);
+            return;
+        }
         if self.cursor_command(verb) || self.desktop_command(verb) {
             return;
         }
@@ -392,7 +436,10 @@ impl XdgShellHandler for App {
         if let Some(w) = self.find(s.wl_surface()) {
             let size = self.extent();
             let pos = match app_id(&w).as_str() {
-                "org.luma.Notes" => (((size.w - 844) / 2).max(0), ((size.h - 556) / 2).max(surfaces::BAR)),
+                "org.luma.Notes" => (
+                    ((size.w - 844) / 2).max(0),
+                    ((size.h - 556) / 2).max(surfaces::BAR),
+                ),
                 "org.luma.Settings" => (
                     ((size.w - surfaces::WIDTH) / 2).max(0),
                     ((size.h - surfaces::settings_height(size.h)) / 2).max(surfaces::BAR),
@@ -401,7 +448,10 @@ impl XdgShellHandler for App {
                     ((size.w - surfaces::APP_WIDTH) / 2).max(0),
                     ((size.h - surfaces::app_height(size.h)) / 2).max(surfaces::BAR),
                 ),
-                "org.luma.Finder" => (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(surfaces::BAR)),
+                "org.luma.Finder" => (
+                    ((size.w - 842) / 2).max(0),
+                    ((size.h - 528) / 2).max(surfaces::BAR),
+                ),
                 "org.luma.About" | "org.luma.Alert" => {
                     let (w, h) = if app_id(&w) == "org.luma.About" {
                         surfaces::ABOUT
@@ -417,6 +467,10 @@ impl XdgShellHandler for App {
                     return;
                 }
             };
+            if app_id(&w) == "org.luma.Settings" && !shown(&w) {
+                let height = surfaces::settings_height(size.h).min(size.h - surfaces::BAR);
+                top(&w).with_pending_state(|s| s.size = Some((surfaces::WIDTH, height).into()));
+            }
             if self.current.space.element_location(&w) == Some((42, 70).into())
                 && (!shown(&w) || self.front().as_ref() == Some(&w))
             {
@@ -431,6 +485,14 @@ impl XdgShellHandler for App {
     }
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.forget_inactive(&surface);
+        if self
+            .resize
+            .as_ref()
+            .is_some_and(|r| top(&r.window) == &surface)
+        {
+            self.resize = None;
+            self.resize_edge = 0;
+        }
         if let Some(w) = self.find(surface.wl_surface()) {
             self.current.space.unmap_elem(&w);
             if self.current.full.as_ref().is_some_and(|f| f.0 == w) {
@@ -446,30 +508,19 @@ impl XdgShellHandler for App {
         self.dirty = true;
     }
     fn move_request(&mut self, s: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
-        let ptr = self.seat.get_pointer().unwrap();
-        if !self.seat.owns(&seat)
-            || self.current.full.is_some()
-            || !ptr.has_grab(serial)
-            || self.desktops.grab.is_some()
-            || self.buttons & 1 == 0
-        {
-            return;
+        if let Some((w, start)) = self.drag_start(&s, &seat, serial) {
+            self.begin_move(w, start);
         }
-        let Some(start) = ptr.grab_start_data() else {
-            return;
-        };
-        let Some((mut origin, _)) = start.focus else {
-            return;
-        };
-        // A decoration may live on a subsurface. Never move a sibling toplevel.
-        while let Some(parent) = smithay::wayland::compositor::get_parent(&origin) {
-            origin = parent;
-        }
-        if start.button == 272
-            && origin == *s.wl_surface()
-            && let Some(w) = self.find(&origin)
-        {
-            self.begin_move(w, start.location.to_i32_round());
+    }
+    fn resize_request(
+        &mut self,
+        s: ToplevelSurface,
+        seat: wl_seat::WlSeat,
+        serial: Serial,
+        edge: xdg_toplevel::ResizeEdge,
+    ) {
+        if let Some((w, start)) = self.drag_start(&s, &seat, serial) {
+            self.begin_resize(w, start, edge as u32);
         }
     }
     fn fullscreen_request(&mut self, s: ToplevelSurface, _: Option<WlOutput>) {
@@ -552,8 +603,9 @@ impl WlrLayerShellHandler for App {
 impl OutputHandler for App {}
 impl FractionalScaleHandler for App {
     fn new_fractional_scale(&mut self, s: WlSurface) {
+        let scale = self.scale_for(&s);
         with_states(&s, |st| {
-            with_fractional_scale(st, |f| f.set_preferred_scale(self.scale))
+            with_fractional_scale(st, |f| f.set_preferred_scale(scale))
         })
     }
 }
@@ -668,6 +720,7 @@ fn main() -> Result<()> {
     let _viewport = ViewporterState::new::<App>(&dh);
     let _shapes = smithay::wayland::cursor_shape::CursorShapeManagerState::new::<App>(&dh);
     let _dialogs = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<App>(&dh);
+    let _gestures = smithay::wayland::pointer_gestures::PointerGesturesState::new::<App>(&dh);
     #[cfg(not(feature = "monitor"))]
     if direct {
         return Err("Rebuild with --features monitor".into());
@@ -679,33 +732,21 @@ fn main() -> Result<()> {
         None
     };
 
+    let mut lab = outputs::Virtual::new(display::dimensions(
+        &std::env::var("LUMA_MODE")
+            .ok()
+            .filter(|s| s != "auto")
+            .unwrap_or_else(|| "1280x800".into()),
+    )?)?;
     #[cfg(feature = "monitor")]
-    let physical = monitor.as_ref().map(|m| (Mode::from(m.mode), m.mm));
+    let looks = monitor.as_ref().map_or(lab.looks(), |m| m.looks());
     #[cfg(not(feature = "monitor"))]
-    let physical: Option<(Mode, (i32, i32))> = None;
-    let (mode, mm) = if let Some(output) = physical {
-        output
-    } else {
-        let size =
-            display::dimensions(&std::env::var("LUMA_MODE").unwrap_or_else(|_| "1280x800".into()))?;
-        (
-            Mode {
-                size: size.into(),
-                refresh: 75000,
-            },
-            (340, 212),
-        )
-    };
+    let looks = lab.looks();
+    // The others join once the loop runs.
+    let look = looks.into_iter().next().ok_or("No display")?;
+    let outputs::Look { mode, scale, .. } = look;
+    let mm = if direct { look.mm } else { (340, 212) };
     let (width, height) = (mode.size.w, mode.size.h);
-    let scale: f64 = match std::env::var("LUMA_SCALE").as_deref() {
-        #[cfg(feature = "monitor")]
-        Ok("auto") | Err(_) if direct => display::automatic_scale((width, height), mm),
-        Ok(s) => s.parse()?,
-        Err(_) => 1.,
-    };
-    if ![1., 1.25, 1.5, 1.75, 2.].contains(&scale) {
-        return Err("unknown scale".into());
-    }
     let output = Output::new(
         "Luma-1".into(),
         PhysicalProperties {
@@ -727,32 +768,25 @@ fn main() -> Result<()> {
     let mut space = Space::default();
     space.map_output(&output, (0, 0));
     #[cfg(not(feature = "vulkan-lab"))]
-    let mut tracker = OutputDamageTracker::from_output(&output);
+    let mut papers = wallpaper::Papers::default();
     #[cfg(not(feature = "vulkan-lab"))]
-    let mut buffer: Option<GlesRenderbuffer> = if direct {
-        None
-    } else {
-        Some(renderer.create_buffer(Fourcc::Abgr8888, (width, height).into())?)
-    };
+    if let Some(path) = std::env::var_os("LUMA_BACKGROUND_RGBA") {
+        let size = wallpaper::prepared_size((width, height));
+        papers.load(&mut renderer, &PathBuf::from(path), size)?;
+    }
     #[cfg(not(feature = "vulkan-lab"))]
-    let mut wallpaper = std::env::var_os("LUMA_BACKGROUND_RGBA")
-        .map(|path| wallpaper::load(&mut renderer, &PathBuf::from(path), width, height))
-        .transpose()?;
-    #[cfg(not(feature = "vulkan-lab"))]
-    let switchable = std::env::var_os("LUMA_WALLPAPER_TOOL").is_some() && wallpaper.is_some();
+    let switchable = std::env::var_os("LUMA_WALLPAPER_TOOL").is_some() && !papers.is_empty();
     #[cfg(not(feature = "vulkan-lab"))]
     if switchable {
         // The launcher owns this temporary staging copy in the private runtime directory.
         let _ = std::fs::remove_file(runtime.join("wall.rgba"));
     }
-    #[cfg(not(feature = "vulkan-lab"))]
-    let mut effects = effects::Effects::default();
     #[allow(unused_mut)]
     let mut mode =
         mode::Mode::parse(&std::env::var("LUMA_EFFECTS").unwrap_or_else(|_| "both".into()))
             .ok_or("Unknown effects mode")?;
     #[cfg(not(feature = "vulkan-lab"))]
-    if let Err(e) = effects.prepare(&mut renderer, mode) {
+    if let Err(e) = effects::Effects::default().prepare(&mut renderer, mode) {
         eprintln!("Disabling effects: {e}");
         mode = mode::Mode::parse("off").unwrap();
     }
@@ -766,6 +800,7 @@ fn main() -> Result<()> {
         layers: WlrLayerShellState::new::<App>(&dh),
         shm_state: ShmState::new::<App>(&dh, vec![]),
         data_device_state: DataDeviceState::new::<App>(&dh),
+        clipboard: clipboard::Clipboard::new(),
         seat_state,
         seat,
         dh,
@@ -781,16 +816,28 @@ fn main() -> Result<()> {
         runtime: runtime.clone(),
         output,
         scale,
+        main: look.name.clone(),
+        heads: vec![],
+        leaving: vec![],
         popups: Default::default(),
         dirty: true,
 
+        resize: None,
+        resize_edge: 0,
         drag: None,
         move_button: false,
         pointer: (width as f64 / (2. * scale), height as f64 / (2. * scale)).into(),
         cursor: cursor::Cursor::new(direct, scale),
         buttons: 0,
         down: vec![],
+        media: media::Keys::default(),
         cycle: None,
+        pointing: devices::Pointing::load(),
+        slide: Default::default(),
+        swiping: false,
+        pinching: false,
+        holding: false,
+        wheel_rest: (0., 0.),
     };
     eprintln!(
         "Luma: {width}x{height} @ {} mHz, scale={scale}, {}",
@@ -798,21 +845,32 @@ fn main() -> Result<()> {
         render_node.display()
     );
     let epoch = Instant::now();
-    let period = Duration::from_nanos(1_000_000_000_000 / refresh_mhz as u64);
-    let mut next = epoch;
+    #[cfg(feature = "vulkan-lab")]
+    let mut canvases = vec![canvas::Canvas::new(look)?];
     #[cfg(not(feature = "vulkan-lab"))]
-    let mut first = true;
-    #[cfg(feature = "monitor")]
-    let software = software(&mut state.renderer);
+    let mut canvases = vec![canvas::Canvas::new(&mut state, look, direct)?];
     #[cfg(not(feature = "vulkan-lab"))]
     let mut preview = preview::Preview::new(&runtime, width, height)?;
+    // The display a viewer sees.
+    #[cfg(not(feature = "vulkan-lab"))]
+    let mut watched = 0;
+    let mut hold = input::greeter();
+    let mut choices = outputs::Choices::new(runtime.clone());
+    // Settings renders wallpapers at this size.
+    std::fs::write(runtime.join("output-size"), format!("{width}x{height}"))?;
+    #[cfg(not(feature = "vulkan-lab"))]
+    papers.prepare(&state, &[(width, height)]);
     loop {
-        let (devices, ready) = ([-1; 5], true);
+        let devices = [-1; 5];
         #[cfg(feature = "monitor")]
-        let (devices, ready) = match monitor.as_mut() {
-            Some(m) => (m.fds()?, m.ready()),
-            None => (devices, ready),
+        let devices = match monitor.as_mut() {
+            Some(m) => m.fds()?,
+            None => devices,
         };
+        #[cfg(feature = "monitor")]
+        let ready = |i: usize| monitor.as_ref().is_none_or(|m| m.ready(i));
+        #[cfg(not(feature = "monitor"))]
+        let ready = |_: usize| true;
         let mut fds = [
             listen.as_raw_fd(),
             display.as_fd().as_raw_fd(),
@@ -822,18 +880,26 @@ fn main() -> Result<()> {
             devices[2],
             devices[3],
             devices[4],
+            state.clipboard.read_fd(),
+            state.clipboard.write_fd(),
         ]
         .map(|fd| libc::pollfd {
             fd,
             events: libc::POLLIN,
             revents: 0,
         });
-        let wake = if state.dirty {
-            Some(next)
-        } else {
-            state.cursor.wake()
-        };
-        let ts = wake.filter(|_| ready).map(|t| {
+        fds[9].events = libc::POLLOUT;
+        let drawing = canvases.iter().enumerate();
+        let drawing = drawing.filter(|(i, c)| (c.stale || state.dirty) && ready(*i));
+        let any = (0..canvases.len()).any(&ready);
+        let wake = drawing
+            .map(|(_, c)| c.next)
+            .chain(state.cursor.wake().filter(|_| any))
+            .chain(choices.wake())
+            .chain(state.media.wake())
+            .chain(state.clipboard.deadline())
+            .min();
+        let ts = wake.map(|t| {
             let left = t.saturating_duration_since(Instant::now());
             libc::timespec {
                 tv_sec: left.as_secs() as _,
@@ -856,12 +922,13 @@ fn main() -> Result<()> {
             }
             return Err(e.into());
         }
-        state.dirty |= ready && state.cursor.due(Instant::now());
+        state.dirty |= any && state.cursor.due(Instant::now());
         #[cfg(feature = "monitor")]
         if let Some(m) = monitor.as_mut() {
-            if !m.dispatch(&fds[3..], &mut state, epoch.elapsed().as_millis() as u32)? {
-                return Ok(());
-            }
+            m.dispatch(&fds[3..8], &mut state, epoch.elapsed().as_millis() as u32)?;
+        }
+        if let Some(message) = state.media.tick(Instant::now()) {
+            state.notify_panel(message);
         }
         while let Some(stream) = listen.accept()? {
             display
@@ -869,19 +936,36 @@ fn main() -> Result<()> {
                 .insert_client(stream, Arc::new(ClientState::default()))?;
         }
         display.dispatch_clients(&mut state)?;
+        state.clipboard.dispatch(&state.dh, &state.seat);
         if state.desktops.grab.as_ref().is_some_and(|g| g.has_ended()) {
             state.dismiss_popups();
             state.focus(state.front());
             state.refresh_pointer();
         }
-        let mut data = [0u8; 256];
+        let mut data = [0u8; 1024];
         while let Ok(n) = control.recv(&mut data) {
             let msg = std::str::from_utf8(&data[..n]).unwrap_or_default();
             #[cfg(not(feature = "vulkan-lab"))]
             if let Some(name) = msg.strip_prefix("wallpaper ") {
-                let ok = switchable
-                    && wallpaper::replace(&mut state, &mut wallpaper, name, width, height).is_ok();
+                let ok = switchable && papers.replace(&mut state, name, canvases[0].size());
                 let _ = control.send_to(if ok { b"ok" } else { b"no" }, runtime.join("wall-reply"));
+                continue;
+            }
+            #[cfg(not(feature = "vulkan-lab"))]
+            if let Some(text) = msg.strip_prefix("wallpaper-sized ") {
+                papers.sized(&mut state, text);
+                continue;
+            }
+            if let Some(text) = msg.strip_prefix("display ") {
+                if !direct && outputs::cable(text, &mut lab) {
+                    continue;
+                }
+                #[cfg(feature = "monitor")]
+                if let Some(m) = monitor.as_mut() {
+                    choices.command(text, m, &state);
+                    continue;
+                }
+                choices.command(text, &mut lab, &state);
                 continue;
             }
             if msg == "log-out" {
@@ -912,13 +996,15 @@ fn main() -> Result<()> {
                                 1025,
                             )
                         };
-                        state.mouse(x as u16, y, 0, epoch.elapsed().as_millis() as u32);
+                        state.mouse_at(x as u16, y, 0, epoch.elapsed().as_millis() as u32);
                     }
                     continue;
                 }
                 if let Some(mode) = msg.strip_prefix("effects ").and_then(mode::Mode::parse) {
                     #[cfg(not(feature = "vulkan-lab"))]
-                    let ready = effects.prepare(&mut state.renderer, mode).is_ok();
+                    let ready = canvases
+                        .iter_mut()
+                        .all(|c| c.prepare(&mut state, mode).is_ok());
                     #[cfg(feature = "vulkan-lab")]
                     let ready = true;
                     if ready {
@@ -958,157 +1044,176 @@ fn main() -> Result<()> {
                     preview.request();
                     state.dirty = true
                 }
+                #[cfg(not(feature = "vulkan-lab"))]
+                "view 0" | "view 1" => {
+                    watched = usize::from(msg == "view 1").min(canvases.len() - 1);
+                    let (w, h) = canvases[watched].size();
+                    preview.resize(w, h);
+                }
                 _ => state.message(msg, epoch.elapsed().as_millis() as u32),
             }
         }
-        // Leave the start screen in place until the login screen has something to show.
-        if first && input::greeter() && !state.current.space.elements().any(has_picture) {
-            state.dirty = false;
+        #[cfg(feature = "monitor")]
+        let screen: &mut dyn Screen = match monitor.as_mut() {
+            Some(m) => m,
+            None => &mut lab,
+        };
+        #[cfg(not(feature = "monitor"))]
+        let screen: &mut dyn Screen = &mut lab;
+        choices.follow(screen, &state);
+        let looks = screen.looks();
+        // Without any display the desktop waits as it was.
+        if !looks.is_empty() && !looks.iter().eq(canvases.iter().map(|c| &c.look)) {
+            #[cfg(feature = "vulkan-lab")]
+            return Err("The Vulkan lab keeps its first display setup".into());
+            #[cfg(not(feature = "vulkan-lab"))]
+            {
+                for l in &looks {
+                    let (w, h) = (l.mode.size.w, l.mode.size.h);
+                    eprintln!(
+                        "Display {} {}: {w}x{h} @ {} mHz, scale={}",
+                        l.name, l.role, l.mode.refresh, l.scale
+                    );
+                }
+                let main = looks[0].mode.size;
+                std::fs::write(
+                    runtime.join("output-size"),
+                    format!("{}x{}", main.w, main.h),
+                )?;
+                state.arrange(&looks);
+                canvas::follow(&mut canvases, &looks, &mut state, direct)?;
+                watched = watched.min(canvases.len() - 1);
+                let (w, h) = canvases[watched].size();
+                preview.resize(w, h);
+                let used: Vec<_> = canvases
+                    .iter()
+                    .filter(|c| c.look.role != outputs::Role::Mirror)
+                    .map(|c| c.size())
+                    .collect();
+                papers.prepare(&state, &used);
+            }
         }
-        if ready && state.dirty && Instant::now() >= next {
-            let now = Instant::now();
-            next = if now > next + period {
-                now + period
-            } else {
-                next + period
-            };
-            state.dirty = false;
+        state.dirty |= state.animate();
+        if std::mem::take(&mut state.pointing.changed) {
+            #[cfg(feature = "monitor")]
+            if let Some(m) = monitor.as_mut() {
+                m.configure_input(&mut state.pointing);
+            }
+            if let Err(e) = state.pointing.publish(&state.runtime) {
+                eprintln!("Input list not written: {e}");
+            }
+            let _ = state
+                .sender
+                .send_to(b"input", state.runtime.join("luma-settings"));
+        }
+        // Leave the start screen in place until the login screen has something to show.
+        if hold {
+            hold = !state.current.space.elements().any(has_picture);
+            state.dirty = !hold;
+            canvases.iter_mut().for_each(|c| c.stale = false);
+        }
+        if std::mem::take(&mut state.dirty) {
+            canvases.iter_mut().for_each(|c| c.stale = true);
+        }
+        #[cfg(feature = "monitor")]
+        let ready = |m: &Option<monitor::Monitor>, i| m.as_ref().is_none_or(|m| m.ready(i));
+        #[cfg(not(feature = "monitor"))]
+        let ready = |_: &(), _: usize| true;
+        #[cfg(feature = "vulkan-lab")]
+        if canvases[0].due() && ready(&monitor, 0) {
+            canvases[0].begin();
             state.current.space.refresh();
             state.popups.cleanup();
-            let mut layers = layer_map_for_output(&state.output);
-            layers.cleanup();
-            drop(layers);
-            #[cfg(feature = "vulkan-lab")]
+            layer_map_for_output(&state.output).cleanup();
             if !trial.draw(&state, monitor.as_mut().unwrap())? {
                 state.dirty = true;
             }
-            #[cfg(not(feature = "vulkan-lab"))]
-            {
-                let (width, height) = (width as i32, height as i32);
-                let age = if first { 0 } else { 1 };
+            state.frames_done(0, epoch.elapsed());
+        }
+        #[cfg(not(feature = "vulkan-lab"))]
+        if (0..canvases.len()).any(|i| canvases[i].due() && ready(&monitor, i)) {
+            state.current.space.refresh();
+            state.popups.cleanup();
+            layer_map_for_output(&state.output).cleanup();
+            state.send_scales();
+            let views = state.views();
+            for i in 0..canvases.len() {
+                if !canvases[i].due() || !ready(&monitor, i) {
+                    continue;
+                }
+                let (before, rest) = canvases.split_at_mut(i);
+                let canvas = &mut rest[0];
+                canvas.begin();
+                let mirror = canvas.look.role == outputs::Role::Mirror;
                 #[cfg(feature = "monitor")]
-                let age = monitor.as_ref().map_or(age, |m| m.age());
-                #[allow(unused_mut)]
-                let mut extra: Vec<Draw> = Vec::new();
-                state.draw_cursor(&mut extra)?;
-                if let Some((win, _, _)) = &state.current.full {
-                    use smithay::backend::renderer::element::AsRenderElements;
-                    let space = &state.current.space;
-                    for w in space.elements().rev() {
-                        if w != win && !dialogs::belongs(w, win) {
+                let front = monitor.as_ref().and_then(|m| m.front(0));
+                #[cfg(not(feature = "monitor"))]
+                let front: Option<Dmabuf> = None;
+                #[cfg(feature = "monitor")]
+                let scanout = monitor.as_mut().map(|m| {
+                    let age = m.age(i);
+                    (m.back(i), age)
+                });
+                #[cfg(not(feature = "monitor"))]
+                let scanout: Option<(&mut Dmabuf, usize)> = None;
+                let changed = if mirror {
+                    let main = &mut before[0];
+                    let size = main.size();
+                    let renderer = &mut state.renderer;
+                    match (front, main.buffer()) {
+                        (Some(mut b), _) => canvas.repeat(renderer, &mut b, size, scanout)?,
+                        (None, Some(b)) => canvas.repeat(renderer, b, size, scanout)?,
+                        // The main display has not shown anything yet.
+                        (None, None) => {
+                            canvas.stale = true;
                             continue;
                         }
-                        let at = space.element_location(w).unwrap() - w.geometry().loc;
-                        let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = w
-                            .render_elements(
-                                &mut state.renderer,
-                                at.to_physical_precise_round(state.scale),
-                                state.scale.into(),
-                                1.,
-                            );
-                        extra.extend(elements.into_iter().map(Draw::from));
                     }
+                    true
                 } else {
-                    let scene = space_render_elements(
-                        &mut state.renderer,
-                        [&state.current.space],
-                        &state.output,
-                        1.,
-                    )?;
-                    extra.extend(scene.into_iter().map(Draw::from));
-                    if let Some(bg) = &wallpaper {
-                        let src = Rectangle::from_size((width as f64, height as f64).into());
-                        extra.push(
-                            TextureRenderElement::from_texture_render_buffer(
-                                (0., 0.),
-                                bg,
-                                None,
-                                Some(src),
-                                Some(state.extent()),
-                                Kind::Unspecified,
-                            )
-                            .into(),
-                        );
-                    }
-                    if let Err(err) = effects.decorate(&mut state, &mut extra) {
-                        eprintln!("Disabling effects: {err}");
-                        state.effects = mode::Mode::parse("off").unwrap();
-                        state.notify_panel("glass-off");
-                        state.dirty = true;
-                        continue;
-                    }
-                }
-                let mut fb = match buffer.as_mut() {
-                    Some(b) => state.renderer.bind(b)?,
-                    #[cfg(feature = "monitor")]
-                    None => state.renderer.bind(monitor.as_mut().unwrap().back())?,
-                    #[cfg(not(feature = "monitor"))]
-                    None => unreachable!(),
+                    let name = &canvas.look.name;
+                    let view = views.iter().find(|v| v.name == *name).unwrap();
+                    canvas.draw(&mut state, view, &papers, scanout)?
                 };
-                let result = tracker.render_output(
-                    &mut state.renderer,
-                    &mut fb,
-                    age,
-                    &extra,
-                    [0.14, 0.12, 0.26, 1.],
-                )?;
-                #[cfg(feature = "monitor")]
-                let drawn = software.then(|| result.sync.clone());
-                if first {
-                    wallpaper::release_staging_pages();
-                }
-                first = false;
-                if preview.needed(result.damage.is_some()) {
-                    let map = state.renderer.copy_framebuffer(
-                        &fb,
-                        Rectangle::from_size((width, height).into()),
-                        Fourcc::Abgr8888,
-                    )?;
+                if i == watched
+                    && preview.needed(changed)
+                    && let Some(b) = canvases[i].buffer()
+                {
+                    let size = b.size();
+                    let fb = state.renderer.bind(b)?;
+                    let area = Rectangle::from_size((size.w, size.h).into());
+                    let map = state
+                        .renderer
+                        .copy_framebuffer(&fb, area, Fourcc::Abgr8888)?;
                     preview.send(state.renderer.map_texture(&map)?);
                 }
-                drop(fb);
-                #[cfg(feature = "monitor")]
-                if let Some(m) = monitor.as_mut() {
-                    if let Some(drawn) = drawn {
-                        let _ = drawn.wait();
-                    }
-                    if result.damage.is_some() && !m.present()? {
-                        state.dirty = true;
-                    }
+                if i == 0 && changed {
+                    let mirrors = canvases[1..].iter_mut();
+                    mirrors
+                        .filter(|c| c.look.role == outputs::Role::Mirror)
+                        .for_each(|c| c.stale = true);
                 }
-            }
-            let time = epoch.elapsed();
-            state.send_cursor_frame(time);
-            for w in state.current.space.elements() {
-                w.send_frame(&state.output, time, None, |_, _| Some(state.output.clone()))
-            }
-            for layer in layer_map_for_output(&state.output).layers() {
-                layer.send_frame(&state.output, time, None, |_, _| Some(state.output.clone()))
+                #[cfg(feature = "monitor")]
+                if let Some(m) = monitor.as_mut()
+                    && changed
+                    && !m.present(i)?
+                {
+                    // The displays may have changed. Look at them again first.
+                    state.dirty = true;
+                    break;
+                }
+                if !mirror {
+                    let view = views.iter().position(|v| v.name == canvases[i].look.name);
+                    state.frames_done(view.unwrap(), epoch.elapsed());
+                }
             }
         }
         display.flush_clients()?;
+        // Keep drawing at the pace of the displays while a desktop settles.
+        state.dirty |= state.slide.moving();
     }
 }
 
 fn has_picture(w: &Window) -> bool {
     !w.bbox().is_empty()
-}
-
-/// Virtual displays copy the picture as soon as it is presented. A processor that draws in
-/// the background would leave it half finished there. Graphics cards order this themselves.
-#[cfg(feature = "monitor")]
-fn software(renderer: &mut GlesRenderer) -> bool {
-    use smithay::backend::renderer::gles::ffi;
-    renderer
-        .with_context(|gl| {
-            // The driver owns this string for the lifetime of the context.
-            let name = unsafe { gl.GetString(ffi::RENDERER) };
-            !name.is_null()
-                && ["llvmpipe", "softpipe"].iter().any(|n| {
-                    unsafe { std::ffi::CStr::from_ptr(name.cast()) }
-                        .to_string_lossy()
-                        .starts_with(n)
-                })
-        })
-        .unwrap_or(false)
 }

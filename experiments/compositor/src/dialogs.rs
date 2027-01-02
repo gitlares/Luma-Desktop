@@ -77,7 +77,7 @@ impl Workspace {
         }
     }
     /// Centers a dialog over its parent when it first shows content.
-    pub fn place(&mut self, w: &Window, area: smithay::utils::Size<i32, Logical>) {
+    pub fn place(&mut self, w: &Window, rooms: &[outputs::Rect]) {
         let Some(owner) = ancestors(w).find_map(|s| {
             let mut all = self.space.elements();
             all.find(|o| shown(o) && top(o).wl_surface() == &s).cloned()
@@ -91,8 +91,9 @@ impl Workspace {
         ) else {
             return;
         };
+        let room = rooms[heads::holding(rooms, outputs::Rect::new(at, size))];
         self.space
-            .map_element(w.clone(), centered(at, size, own, area), false);
+            .map_element(w.clone(), centered(at, size, own, room), false);
         self.active = Some(w.clone());
     }
 }
@@ -101,11 +102,16 @@ fn centered(
     at: Pt,
     size: smithay::utils::Size<i32, Logical>,
     own: smithay::utils::Size<i32, Logical>,
-    area: smithay::utils::Size<i32, Logical>,
+    room: outputs::Rect,
 ) -> Pt {
     let x = at.x + (size.w - own.w) / 2;
     let y = at.y + (size.h - own.h) / 2;
-    (x.min(area.w - own.w).max(0), y.min(area.h - own.h).max(surfaces::BAR)).into()
+    let end = room.loc + room.size;
+    (
+        x.min(end.x - own.w).max(room.loc.x),
+        y.min(end.y - own.h).max(room.loc.y + surfaces::BAR),
+    )
+        .into()
 }
 impl App {
     /// A dialog joins the desktop where its parent is, even if it is not in view.
@@ -132,9 +138,9 @@ smithay::delegate_xdg_dialog!(App);
 
 #[test]
 fn dialogs_center_and_stay_reachable() {
-    let area = (1000, 800).into();
+    let room = outputs::Rect::from_size((1000, 800).into());
     let place = |at: (i32, i32), size: (i32, i32), own: (i32, i32)| {
-        let p = centered(at.into(), size.into(), own.into(), area);
+        let p = centered(at.into(), size.into(), own.into(), room);
         (p.x, p.y)
     };
     assert_eq!(place((100, 100), (600, 400), (200, 100)), (300, 250));

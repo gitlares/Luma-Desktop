@@ -54,6 +54,14 @@ impl Default for Desktops {
     }
 }
 impl Desktops {
+    /// The desktop next to the current one, to its right when `delta` is 1.
+    pub fn beside(&self, delta: isize) -> Option<&Workspace> {
+        neighbor(self.index, self.slots.len(), delta).map(|i| &self.slots[i])
+    }
+    /// Goes through the desktops out of view.
+    pub fn each(&mut self, change: impl FnMut(&mut Workspace)) {
+        self.slots.iter_mut().for_each(change);
+    }
     /// Takes a dialog whose parent is on a desktop out of view.
     pub fn adopt(&mut self, w: &Window) -> bool {
         let mut slots = self.slots.iter_mut();
@@ -144,7 +152,7 @@ impl App {
                 .unset_grab(self, SERIAL_COUNTER.next_serial(), 0);
         }
     }
-    fn can_switch(&self) -> bool {
+    pub(super) fn can_switch(&self) -> bool {
         self.buttons == 0 && self.drag.is_none()
     }
     pub(super) fn switch_to(&mut self, index: usize) {
@@ -153,12 +161,13 @@ impl App {
             return;
         }
         self.dismiss_popups();
+        self.stop_slide();
         self.desktops.last_press = None;
         if let Some(w) = self.front() {
             w.set_activated(false);
             top(&w).send_pending_configure();
         }
-        self.current.space.unmap_output(&self.output);
+        self.hide_outputs();
         self.current.space.refresh();
         let old = self.desktops.index;
         let next = std::mem::take(&mut self.desktops.slots[index]);
@@ -167,7 +176,7 @@ impl App {
         if std::env::var_os("LUMA_TIMING").is_some() {
             eprintln!("Desktop {}", index + 1);
         }
-        self.current.space.map_output(&self.output, (0, 0));
+        self.show_outputs();
         self.current.space.refresh();
         self.focus(self.front());
         self.refresh_pointer();
@@ -224,13 +233,13 @@ impl App {
         self.refresh_pointer();
     }
     pub(super) fn inactive_commit(&mut self, s: &WlSurface) -> bool {
-        let area = self.extent();
+        let rooms = self.rects();
         for ws in &mut self.desktops.slots {
             let w = ws.space.elements().find(|w| top(w).wl_surface() == s);
             if let Some(w) = w.cloned() {
                 w.on_commit();
                 if refresh_shown(&w) && shown(&w) {
-                    ws.place(&w, area);
+                    ws.place(&w, &rooms);
                 }
                 if !top(&w).is_initial_configure_sent() {
                     top(&w).send_configure();

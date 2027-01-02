@@ -9,7 +9,7 @@ use crate::{
 };
 use std::path::PathBuf;
 
-pub const PAGE: usize = 5;
+pub const PAGE: usize = 8;
 pub const SYMBOL: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="black"><circle cx="9" cy="8" r="4"/><path d="M1.5 20c0-8.5 15-8.5 15 0z"/><circle cx="17" cy="9" r="3"/><path d="M17.8 20h4.7c0-4.500-3-6.400-6.200-6 1.300 1.500 1.600 3.500 1.500 6z"/></svg>"#;
 
 #[derive(serde::Deserialize)]
@@ -357,7 +357,7 @@ impl Settings {
             Kind::Picture => (),
         }
     }
-    fn answer(&mut self, cx: &mut Context<Self>) {
+    fn allow(&mut self, cx: &mut Context<Self>) {
         let Some(auth) = &mut self.users.auth else {
             return;
         };
@@ -410,7 +410,7 @@ impl Settings {
         if let Some(auth) = &mut self.users.auth {
             match k.key.as_str() {
                 "escape" => self.refuse(cx),
-                "enter" if !e.is_held => self.answer(cx),
+                "enter" if !e.is_held => self.allow(cx),
                 "tab" => auth.focus = 1 - auth.focus,
                 _ if auth.checking => (),
                 _ => {
@@ -445,7 +445,7 @@ impl Settings {
         cx.notify();
     }
 
-    fn button(&self, id: &'static str, label: &str, main: bool) -> Stateful<Div> {
+    fn pill(&self, id: &'static str, label: &str, main: bool) -> Stateful<Div> {
         let c = self.colors;
         row()
             .id(id)
@@ -464,7 +464,7 @@ impl Settings {
         div().h(px(1.)).bg(self.colors.line)
     }
     /// The value of a pop-up button with its menu below.
-    fn popup(
+    fn choices(
         &self,
         value: String,
         options: Vec<String>,
@@ -579,7 +579,7 @@ impl Settings {
         }
         let mut view = div().child(people).child(
             row().mt(px(12.)).mb(px(22.)).justify_end().child(
-                self.button("add-user", &t().add, false)
+                self.pill("add-user", &t().add, false)
                     .on_click(cx.listener(|s, _, _, cx| s.open_sheet(Kind::New, 0, cx))),
             ),
         );
@@ -595,7 +595,7 @@ impl Settings {
             let control = if self.users.sheet.is_some() {
                 div().child(value)
             } else {
-                self.popup(value, options, cx, |s, i, cx| {
+                self.choices(value, options, cx, |s, i, cx| {
                     let name = i
                         .checked_sub(1)
                         .and_then(|i| s.users.people.get(i))
@@ -656,7 +656,7 @@ impl Settings {
             .gap(px(9.))
             .justify_end()
             .child(
-                self.button("cancel-sheet", &ui().net_cancel, false)
+                self.pill("cancel-sheet", &ui().net_cancel, false)
                     .on_click(cx.listener(move |s, _, _, cx| {
                         if s.users.busy {
                             return;
@@ -670,7 +670,7 @@ impl Settings {
                     })),
             )
             .child(
-                self.button("accept-sheet", verb, true)
+                self.pill("accept-sheet", verb, true)
                     .on_click(cx.listener(|s, _, _, cx| s.submit_sheet(cx))),
             )
     }
@@ -686,7 +686,7 @@ impl Settings {
                 let value = kinds[!sheet.admin as usize].clone();
                 div()
                     .child(
-                        self.group().mb(px(12.)).child(line(&t().new).h(px(40.)).child(self.popup(
+                        self.group().mb(px(12.)).child(line(&t().new).h(px(40.)).child(self.choices(
                             value,
                             kinds,
                             cx,
@@ -772,7 +772,7 @@ impl Settings {
                             )
                             .child(self.separator())
                             .child(line(&t().password).h(px(44.)).child(
-                                self.button(
+                                self.pill(
                                     "password",
                                     if own { &t().change } else { &t().reset },
                                     false,
@@ -800,13 +800,13 @@ impl Settings {
                             .mt(px(17.))
                             .justify_between()
                             .child(div().when(!own && !stuck, |d| {
-                                d.child(self.button("delete", &t().delete, false).on_click(
+                                d.child(self.pill("delete", &t().delete, false).on_click(
                                     cx.listener(move |s, _, _, cx| {
                                         s.open_sheet(Kind::Delete, uid, cx)
                                     }),
                                 ))
                             }))
-                            .child(self.button("done", &t().done, true).on_click(cx.listener(
+                            .child(self.pill("done", &t().done, true).on_click(cx.listener(
                                 |s, _, _, cx| {
                                     if !s.users.busy {
                                         s.close_sheet();
@@ -898,7 +898,7 @@ impl Settings {
                     .children(self.problem())
                     .child(
                         row().mt(px(17.)).justify_end().child(
-                            self.button("cancel-picture", &ui().net_cancel, false)
+                            self.pill("cancel-picture", &ui().net_cancel, false)
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     if !s.users.busy {
                                         s.open_sheet(Kind::Info, uid, cx)
@@ -975,12 +975,12 @@ impl Settings {
                         .gap(px(8.))
                         .when(auth.checking, |d| d.opacity(0.5))
                         .child(
-                            wide(self.button("refuse", &ui().net_cancel, false))
+                            wide(self.pill("refuse", &ui().net_cancel, false))
                                 .on_click(cx.listener(|s, _, _, cx| s.refuse(cx))),
                         )
                         .child(
-                            wide(self.button("modify", &t().modify, true))
-                                .on_click(cx.listener(|s, _, _, cx| s.answer(cx))),
+                            wide(self.pill("modify", &t().modify, true))
+                                .on_click(cx.listener(|s, _, _, cx| s.allow(cx))),
                         ),
                 ),
         )

@@ -6,10 +6,9 @@ use std::sync::OnceLock;
 #[serde(deny_unknown_fields)]
 pub struct Messages {
     pub clock_format: String,
-    pub about_mac: String,
-    pub about_computer: String,
     pub software_update: String,
     pub update_ready: String,
+    pub about_luma: String,
     pub restart_computer: String,
     pub shut_down: String,
     pub log_out: String,
@@ -49,6 +48,35 @@ pub struct Messages {
     pub keep_dock: String,
     pub remove_dock: String,
     pub categories: [String; 9],
+    pub displays: String,
+    pub built_in_display: String,
+    pub external_display: String,
+    pub use_as: String,
+    pub main_display: String,
+    pub extended_display: String,
+    pub mirror_for: String,
+    pub mirrored: String,
+    pub display_off: String,
+    pub resolution: String,
+    pub default_size: String,
+    pub larger_text: String,
+    pub more_space: String,
+    pub looks_like: String,
+    pub sample_text: String,
+    pub show_all_resolutions: String,
+    pub refresh_rate: String,
+    pub hertz: String,
+    pub decimal_mark: String,
+    pub arrange: String,
+    pub arrange_displays: String,
+    pub arrange_help: String,
+    pub done: String,
+    pub keep_display: String,
+    pub display_reverts: String,
+    pub revert: String,
+    pub keep: String,
+    pub display_error: String,
+    pub displays_unavailable: String,
     pub appearance: String,
     pub light: String,
     pub dark: String,
@@ -160,6 +188,35 @@ pub struct Messages {
     pub date_format: String,
     pub days: [String; 7],
     pub short_months: [String; 12],
+    pub trackpad: String,
+    pub mouse: String,
+    pub point_click: String,
+    pub scroll_zoom: String,
+    pub more_gestures: String,
+    pub tracking_speed: String,
+    pub slow: String,
+    pub fast: String,
+    pub secondary_click: String,
+    pub two_fingers: String,
+    pub bottom_right: String,
+    pub right_side: String,
+    pub left_side: String,
+    pub tap_to_click: String,
+    pub tap_hint: String,
+    pub natural_scrolling: String,
+    pub natural_hint: String,
+    pub scrolling_speed: String,
+    pub zoom_in_out: String,
+    pub zoom_hint: String,
+    pub rotate_gesture: String,
+    pub rotate_hint: String,
+    pub swipe_desktops: String,
+    pub swipe_hint: String,
+    pub swipe_off: String,
+    pub three_fingers: String,
+    pub four_fingers: String,
+    pub no_trackpad: String,
+    pub no_mouse: String,
     pub users: crate::settings::users::Text,
 }
 
@@ -197,6 +254,12 @@ fn catalogs_and_fallbacks() {
     ] {
         let m: Messages = toml::from_str(select(locale)).unwrap();
         assert_eq!(m.notes, notes);
+        let about = if notes == "Notas" {
+            "Acerca de Luma"
+        } else {
+            "About This Luma"
+        };
+        assert_eq!(m.about_luma, about);
         assert!(m.days.iter().all(|day| !day.is_empty()));
     }
 }

@@ -413,3 +413,22 @@ The owner asked for a start like a Mac's, with Luma's mark instead of text, and 
 The owner could not find the updater, which was only in the launcher. The Luma menu now has `Software Update…` below About, with `1 update` beside it when a daily check finds a new version. The check leaves a file that the menu looks for when it opens. It adds no resident process. An update panel in Settings is left for later.
 
 All 36 shell unit tests passed. In QEMU, from the image on the SD card (f436dd6), the entry appeared with its note, opened the updater, and the real check against GitHub removed the note. The [capture](screenshots/2027-01-01-software-update/menu.png) is 1280 × 800 at 1× with llvmpipe. It misses the top of the menu because of the incomplete tiles already seen on this virtual display. The menu has not been seen on a physical screen yet.
+
+## January 1, 2027 · Several displays, their modes and a Displays page
+
+The owner reported that a monitor plugged into the MacBook stayed black and that its resolution could not be changed. Both came from the design. The session kept the display it started on, and its size was fixed at startup. The owner asked for the macOS behavior, with the modes each monitor supports and a choice to extend, mirror or rearrange.
+
+Each display now has its own [mode, scale, position and frame pacing](../experiments/compositor/README.md#displays). The [Displays page](../experiments/gpui/src/displays.rs) offers a picture of each display, its use, resolution, refresh rate and a sheet to arrange them. A monitor becomes the main display when it is plugged in, and the built-in display extends it on the left. macOS keeps the built-in display as the main one at first. Luma differs because the first MacBook has a damaged panel. An arrangement chosen by hand is remembered.
+
+| Check | Where | Result |
+|---|---|---|
+| [Plug, unplug, modes, extend, mirror, keep, revert, timeout](../experiments/compositor/probe-displays.py) | Magnolia, simulated laptop and monitor | 25 checks passed |
+| Displays page, including Option to mirror and dragging the menu bar | Same, with synthetic pointer and keys | Passed |
+| 1920 × 1080 at 75, 60 and 59.94 Hz, 1280 × 1024 at 75 and 60 Hz | Magnolia, Samsung S24D332 over HDMI | The kernel reported each mode |
+| Mode nobody confirms | Same | Undone by itself |
+| Monitor lost and found | Same, connector state forced around a console switch | The picture returned twice with the same compositor process |
+| Focus, dialogs, automatic hiding, keyboard, recovery, seat and terminal probes | Magnolia, virtual | Passed |
+
+The graphics driver's own simulation still cannot bring this monitor back, as recorded before, so a real cable remains untested. Two physical displays at once, a monitor on the MacBook and the cost in CPU, memory and graphics memory have not been measured either. Each display adds two full-size buffers, or one in a virtual session, and a wallpaper of its own size. The cursor probe was not repeated.
+
+Brightness, rotation, colour profiles and Night Shift are missing from the page because Luma cannot change them yet. [Captures](screenshots/README.md#2027-01-01--displays).

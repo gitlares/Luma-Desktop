@@ -2,17 +2,16 @@
 use super::*;
 use std::fs;
 
-#[derive(Default)]
 pub struct Running {
     pub front: String,
     ids: Vec<String>,
     pins: Vec<String>,
     pub items: Vec<Item>,
     pub revision: u64,
-    initialized: bool,
 }
 
 pub struct Item {
+    pub code: char,
     pub id: String,
     pub entry: Option<applications::Entry>,
     pub open: bool,
@@ -21,7 +20,11 @@ pub struct Item {
 
 impl Item {
     pub fn label(&self) -> &str {
-        self.entry.as_ref().map_or(&self.id, |e| &e.name)
+        if self.code == 'A' {
+            self.entry.as_ref().map_or(&self.id, |e| &e.name)
+        } else {
+            super::label(self.code)
+        }
     }
 
     pub fn select(&self, cx: &mut App) {
@@ -40,130 +43,242 @@ impl Item {
     }
 }
 
-fn order(pins: &[String], ids: &[String]) -> Vec<String> {
+const HEADER: &str = "# Luma Dock 2";
+const LAUNCHER: &str = "org.luma.Applications";
+fn builtin(id: &str) -> Option<char> {
+    PINS.iter().find(|p| p.1 == id).map(|p| p.0)
+}
+fn path() -> std::io::Result<PathBuf> {
+    Ok(settings::Preferences::path()?.with_file_name("dock-pins"))
+}
+
+fn order<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut list = Vec::new();
-    for id in pins.iter().chain(ids) {
-        if list.len() == MAX_ITEMS - PINS.len() {
+    for id in ids {
+        if list.len() >= MAX_ITEMS {
             break;
         }
-        // Older panel builds could pin the native client before it shared slot T.
-        // About and alerts have no Dock icon, as on macOS.
-        if !["org.luma.Terminal", "org.luma.About", "org.luma.Alert"].contains(&id.as_str())
-            && valid_id(id)
-            && !PINS.iter().any(|p| p.1 == id)
-            && !list.contains(id)
+        if !matches!(
+            id,
+            "org.luma.About" | "org.luma.Alert" | "org.luma.Terminal" | "org.luma.Calculator"
+        ) && valid_id(id)
+            && !list.iter().any(|p| p == id)
         {
-            list.push(id.clone());
+            list.push(id.to_owned());
         }
     }
     list
 }
+fn decode(text: &str) -> Vec<String> {
+    let legacy = text.lines().next() != Some(HEADER);
+    let defaults = PINS.iter().filter(move |_| legacy).map(|p| p.1);
+    let mut pins = order(defaults.chain(text.lines().take(MAX_ITEMS + 1)));
+    if !pins.iter().any(|id| id == LAUNCHER) {
+        pins.truncate(MAX_ITEMS - 1);
+        pins.insert(0, LAUNCHER.into());
+    }
+    pins
+}
+fn encode(pins: &[String]) -> String {
+    format!("{HEADER}\n{}\n", pins.join("\n"))
+}
+
+impl Default for Running {
+    fn default() -> Self {
+        let pins = decode(
+            &path()
+                .ok()
+                .and_then(|path| fs::read_to_string(path).ok())
+                .unwrap_or_default(),
+        );
+        let items = pins
+            .iter()
+            .filter_map(|id| {
+                Some(Item {
+                    code: builtin(id)?,
+                    id: id.clone(),
+                    open: false,
+                    pinned: true,
+                    entry: None,
+                })
+            })
+            .collect();
+        Self {
+            pins,
+            items,
+            ids: Vec::new(),
+            front: String::new(),
+            revision: 0,
+        }
+    }
+}
+impl Item {
+    pub fn can_pin(&self) -> bool {
+        self.code != 'L' && (self.code != 'A' || self.entry.is_some() || self.pinned)
+    }
+}
 
 impl Running {
-    pub fn update(&mut self, front: &str, ids: Vec<String>, cx: &mut Context<Desk>) -> bool {
+    pub fn has(&self, id: &str) -> bool {
+        self.ids.iter().any(|x| x == id)
+    }
+    pub fn update(
+        &mut self,
+        front: &str,
+        mut ids: Vec<String>,
+        opened: &str,
+        cx: &mut Context<Desk>,
+    ) -> bool {
         let changed = self.front != front;
-        self.front = front.into();
-        if !self.initialized {
-            self.initialized = true;
-            if let Ok(path) = settings::Preferences::path()
-                && let Ok(text) = fs::read_to_string(path.with_file_name("dock-pins"))
-            {
-                self.pins = order(
-                    &[],
-                    &text
-                        .lines()
-                        .take(MAX_ITEMS)
-                        .map(str::to_owned)
-                        .collect::<Vec<_>>(),
-                );
+        if changed {
+            self.front = front.into()
+        }
+        for (code, id) in PINS {
+            if opened.contains(code) {
+                ids.push(id.into())
             }
-        } else if self.ids == ids {
+        }
+        if self.revision != 0 && self.ids == ids {
             return changed;
         }
         self.ids = ids;
         self.refresh(cx);
         true
     }
-
     fn refresh(&mut self, cx: &mut Context<Desk>) {
         self.revision += 1;
         let revision = self.revision;
-        let order = order(&self.pins, &self.ids);
-        if order.is_empty() {
-            self.items.clear();
-            return;
-        }
-        let ids = self.ids.clone();
         let pins = self.pins.clone();
-        cx.spawn(async move |desk, cx| {
-            let items = cx
-                .background_executor()
-                .spawn(async move {
-                    let catalog = applications::installed();
-                    order
-                        .into_iter()
-                        .filter_map(|id| {
-                            let entry = applications::resolve(&catalog, &id).cloned();
-                            let open = ids.contains(&id);
-                            if !open && entry.is_none() {
-                                return None;
-                            }
-                            Some(Item {
-                                open,
-                                pinned: pins.contains(&id),
-                                entry,
-                                id,
-                            })
-                        })
-                        .collect()
+        let ids = self.ids.clone();
+        let visible = order(pins.iter().chain(&ids).map(String::as_str));
+        let build = move || {
+            let mut catalog = None;
+            visible
+                .into_iter()
+                .filter_map(|id| {
+                    let code = builtin(&id).unwrap_or('A');
+                    let entry = if code == 'A' {
+                        applications::resolve(
+                            catalog.get_or_insert_with(applications::installed),
+                            &id,
+                        )
+                        .cloned()
+                    } else {
+                        None
+                    };
+                    let open = ids.contains(&id);
+                    if code == 'A' && !open && entry.is_none() {
+                        return None;
+                    }
+                    Some(Item {
+                        code,
+                        open,
+                        pinned: pins.contains(&id),
+                        entry,
+                        id,
+                    })
                 })
-                .await;
+                .collect()
+        };
+        cx.spawn(async move |desk, cx| {
+            let items = cx.background_executor().spawn(async move { build() }).await;
             let _ = desk.update(cx, |d, cx| {
                 if d.running.revision == revision {
                     d.running.items = items;
                     d.running.revision += 1;
-                    cx.notify();
+                    cx.notify()
                 }
             });
         })
-        .detach();
+        .detach()
     }
-
-    pub fn toggle(&mut self, id: &str, cx: &mut Context<Desk>) -> std::io::Result<()> {
-        let mut pins = self.pins.clone();
-        if pins.iter().any(|key| key == id) {
-            pins.retain(|key| key != id);
-        } else if self.items.iter().any(|e| e.id == id && e.entry.is_some()) {
-            pins.push(id.into());
-        } else {
-            return Ok(());
+    pub fn change(
+        &mut self,
+        id: &str,
+        slot: Option<usize>,
+        cx: &mut Context<Desk>,
+    ) -> std::io::Result<bool> {
+        let Some(item) = self.items.iter().find(|e| e.id == id) else {
+            return Ok(false);
+        };
+        if !item.can_pin() && !(item.code == 'L' && slot.is_some()) {
+            return Ok(false);
         }
-        let path = settings::Preferences::path()?.with_file_name("dock-pins");
-        fs::create_dir_all(path.parent().unwrap())?;
-        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-        fs::write(&tmp, pins.join("\n"))?;
-        fs::rename(tmp, path)?;
+        // Translate a visible destination to an anchor ID. Uninstalled, temporarily
+        // inaccessible entries in the saved list must not shift the requested gap.
+        let anchor = slot
+            .and_then(|i| self.items.iter().filter(|e| e.id != id && e.pinned).nth(i))
+            .map(|e| e.id.as_str());
+        let Some(pins) = reorder(&self.pins, id, slot.is_some(), anchor) else {
+            return Ok(false);
+        };
+        let file = path()?;
+        fs::create_dir_all(file.parent().unwrap())?;
+        let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
+        if let Err(e) = fs::write(&tmp, encode(&pins)).and_then(|_| fs::rename(&tmp, &file)) {
+            let _ = fs::remove_file(tmp);
+            return Err(e);
+        }
         self.pins = pins;
         self.refresh(cx);
         cx.notify();
-        Ok(())
+        Ok(true)
     }
 }
 
-#[::core::prelude::v1::test]
-fn pins_precede_running_windows_and_survive_close() {
-    let pins = ["org.luma.Terminal".into(), "blender".into()];
-    let ids = [
-        "brave-browser".into(),
-        "blender".into(),
-        "brave-browser".into(),
-        "org.luma.Notes".into(),
-        "org.gnome.Ptyxis".into(),
-        "org.luma.Terminal".into(),
-        "org.luma.About".into(),
-        "bad\nid".into(),
-    ];
-    assert_eq!(order(&pins, &ids), ["blender", "brave-browser"]);
-    assert_eq!(order(&pins, &[]), ["blender"]);
-    assert!(order(&[], &[]).is_empty());
+fn reorder(previous: &[String], id: &str, keep: bool, before: Option<&str>) -> Option<Vec<String>> {
+    if !valid_id(id) || (!keep && id == LAUNCHER) {
+        return None;
+    }
+    let mut pins = previous.to_vec();
+    pins.retain(|p| p != id);
+    if keep {
+        if pins.len() >= MAX_ITEMS {
+            return None;
+        }
+        let index = before
+            .and_then(|key| pins.iter().position(|p| p == key))
+            .unwrap_or(pins.len());
+        pins.insert(index, id.into());
+    }
+    (pins != previous).then_some(pins)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[::core::prelude::v1::test]
+    fn legacy_migration_and_reload() {
+        let mut pins = decode("blender\norg.luma.Terminal\nblender\ninvalid id\norg.luma.About");
+        assert_eq!(pins.len(), PINS.len() + 1);
+        assert_eq!(pins.last().unwrap(), "blender");
+        for (_, id) in PINS {
+            if id == LAUNCHER {
+                assert!(reorder(&pins, id, false, None).is_none());
+                continue;
+            }
+            pins = reorder(&pins, id, false, None).unwrap();
+            assert_eq!(decode(&encode(&pins)), pins);
+        }
+        assert_eq!(pins, [LAUNCHER, "blender"]);
+        assert_eq!(decode(HEADER), [LAUNCHER]);
+    }
+    #[::core::prelude::v1::test]
+    fn dropped_running_app_survives_close_only_when_pinned() {
+        let pins = decode("");
+        let mut moved = reorder(&pins, "blender", true, Some(LAUNCHER)).unwrap();
+        assert_eq!(moved[1], "blender");
+        moved = reorder(&moved, "blender", true, None).unwrap();
+        assert_eq!(moved.last().unwrap(), "blender");
+        let pins = reorder(&moved, "blender", false, None).unwrap();
+        assert_eq!(
+            order(
+                pins.iter()
+                    .map(String::as_str)
+                    .chain(["blender", "blender"])
+            ),
+            moved
+        );
+        assert_eq!(decode(&encode(&pins)), decode(""));
+    }
 }

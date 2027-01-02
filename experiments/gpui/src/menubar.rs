@@ -66,6 +66,9 @@ fn owners<'a>(app: &str, front: &'a str) -> Vec<&'a str> {
     }
 }
 fn app_name(d: &Desk) -> Option<String> {
+    if d.running.front == CALCULATOR_ID {
+        return Some(ui().calculator.clone());
+    }
     let known = match d.app.as_str() {
         "finder" => &ui().finder,
         "notes" => &ui().notes,
@@ -92,12 +95,7 @@ fn waiting(updater: &str, note: &str) -> Option<bool> {
 fn menus(d: &Desk) -> Vec<Menu> {
     use Run::*;
     let t = ui();
-    let about = if d.mac {
-        &t.about_mac
-    } else {
-        &t.about_computer
-    };
-    let mut system = vec![item(about, "", Do(Action::About))];
+    let mut system = vec![item(&t.about_luma, "", Do(Action::About))];
     if let Some(ready) = d.update {
         let note = if ready { t.update_ready.as_str() } else { "" };
         system.push(item(&t.software_update, note, Do(Action::Update)));
@@ -375,13 +373,17 @@ fn battery_icon(b: &status::Battery, ink: Rgba) -> Div {
                 .relative()
                 .w(px(24.))
                 .h(px(12.))
-                .rounded(px(3.8))
-                .overflow_hidden()
-                .bg(fade(ink, 0.35))
+                .rounded(px(3.5))
+                .border_1()
+                .border_color(fade(ink, 0.55))
                 .child(
                     div()
-                        .h_full()
-                        .w(px(24. * f32::from(b.level.max(4)) / 100.))
+                        .absolute()
+                        .left(px(1.))
+                        .top(px(1.))
+                        .h(px(8.))
+                        .rounded(px(1.5))
+                        .w(px(20. * f32::from(b.level.min(100)) / 100.))
                         .bg(fill),
                 )
                 .when(b.charging, |d| {
@@ -389,7 +391,7 @@ fn battery_icon(b: &status::Battery, ink: Rgba) -> Div {
                         BOLT,
                         7.5,
                         10.,
-                        rgb(0xffffff),
+                        rgb(0x111316),
                     )))
                 }),
         )
@@ -752,6 +754,53 @@ fn badge(icon: &'static [u8], active: bool, c: &settings::Colors) -> Div {
         ))
 }
 
+fn media_hud(kind: media::Kind, level: u8) -> impl IntoElement {
+    use media::Kind;
+    const SUN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="1.8" stroke-linecap="round" fill="none"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2m11.6 11.6L20 20M4 20l2.2-2.2M17.8 6.2L20 4"/></svg>"#;
+    const KEYS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="1.7" stroke-linecap="round" fill="none"><rect x="1" y="10" width="22" height="11" rx="2"/><path d="M12 2v4M5 4l2 3m12-3-2 3M5 14h1m3 0h1m4 0h1m3 0h1M7 17.5h10"/></svg>"#;
+    let icon = match kind {
+        Kind::Display => SUN,
+        Kind::Keyboard => KEYS,
+        _ => speaker_icon(&status::Sound {
+            level,
+            muted: kind == Kind::Muted,
+        }),
+    };
+    let fill = if kind == Kind::Muted { 0 } else { level };
+    div()
+        .absolute()
+        .top(px(BAR + 9.))
+        .w_full()
+        .flex()
+        .justify_center()
+        .child(
+            row()
+                .h(px(44.))
+                .px(px(16.))
+                .gap(px(12.))
+                .rounded_full()
+                .bg(rgba(0x202027e8))
+                .border_1()
+                .border_color(rgba(0xffffff40))
+                .shadow_md()
+                .child(glyph(icon, 20., 20., rgb(0xffffff)))
+                .child(
+                    div()
+                        .w(px(156.))
+                        .h(px(6.))
+                        .rounded_full()
+                        .bg(rgba(0xffffff48))
+                        .child(
+                            div()
+                                .h_full()
+                                .w(px(1.56 * f32::from(fill)))
+                                .rounded_full()
+                                .bg(rgb(0xffffff)),
+                        ),
+                ),
+        )
+}
+
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let d = self.desk.read(cx);
@@ -773,6 +822,7 @@ impl Render for MenuBar {
             display * 0.5 + 86.
         } else {
             match open {
+                None if d.media.hud.is_some() => BAR + 74.,
                 None => BAR,
                 Some(notifications::MENU) => display.clamp(160., 720.),
                 Some(NETWORK | SOUND | BATTERY) => display.clamp(160., 620.),
@@ -782,6 +832,12 @@ impl Render for MenuBar {
         if window.viewport_size().height != px(height) {
             window.resize(size(window.viewport_size().width, px(height)))
         }
+        let hud = d.media.hud.filter(|_| open.is_none() && d.cycle.is_none());
+        let input = [Bounds::new(
+            point(px(0.), px(0.)),
+            size(window.viewport_size().width, px(BAR)),
+        )];
+        window.set_input_region(hud.map(|_| input.as_slice()));
         let c = d.prefs.colors(window);
         let ink = rgb(if d.light == Some(true) {
             0xffffff
@@ -864,6 +920,9 @@ impl Render for MenuBar {
             );
         }
         root = root.child(bar);
+        if let Some((kind, level)) = hud {
+            return root.child(media_hud(kind, level));
+        }
         if let Some((index, apps)) = &d.cycle {
             return root.child(session::switcher(*index, apps));
         }
