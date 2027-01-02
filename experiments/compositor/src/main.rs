@@ -961,6 +961,10 @@ fn main() -> Result<()> {
                 _ => state.message(msg, epoch.elapsed().as_millis() as u32),
             }
         }
+        // Leave the start screen in place until the login screen has something to show.
+        if first && input::greeter() && !state.current.space.elements().any(has_picture) {
+            state.dirty = false;
+        }
         if ready && state.dirty && Instant::now() >= next {
             let now = Instant::now();
             next = if now > next + period {
@@ -1084,6 +1088,10 @@ fn main() -> Result<()> {
         }
         display.flush_clients()?;
     }
+}
+
+fn has_picture(w: &Window) -> bool {
+    !w.bbox().is_empty()
 }
 
 /// Virtual displays copy the picture as soon as it is presented. A processor that draws in

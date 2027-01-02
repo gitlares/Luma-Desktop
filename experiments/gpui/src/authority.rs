@@ -288,7 +288,8 @@ impl Interactive for Proxy<'_> {
     }
 }
 
-/// Blocks until the change ends. Call from a background task.
+/// Blocks until the change ends. Ubuntu's policy lets one password cover the changes that this
+/// window makes in the next five minutes. Other programs have to ask again. Call from a background task.
 pub fn apply(change: Change, inbox: Inbox) -> Result<(), Failure> {
     if let Change::Own { old, new, .. } = &change {
         own_password(old, new)?;
@@ -313,14 +314,20 @@ async fn run(change: Change, inbox: Inbox) -> Result<(), Failure> {
     )
     .await
     .map_err(explain)?;
-    let subject = subject().ok_or(Failure::Other)?;
+    let who = subject().ok_or(Failure::Other)?;
     let locale = std::env::var("LANG").unwrap_or_else(|_| "C".into());
-    // It ends with this connection.
     let _: () = polkit
-        .call("RegisterAuthenticationAgent", &(subject, locale, AGENT))
+        .call("RegisterAuthenticationAgent", &(&who, locale, AGENT))
         .await
         .map_err(explain)?;
-    let manager = Proxy::new(&bus, ACCOUNTS, "/org/freedesktop/Accounts", ACCOUNTS)
+    let result = perform(&bus, &polkit, change).await;
+    let _: zbus::Result<()> = polkit.call("UnregisterAuthenticationAgent", &(&who, AGENT)).await;
+    // A question without an answer would keep the connection open.
+    let _ = bus.close().await;
+    result
+}
+async fn perform(bus: &Connection, polkit: &Proxy<'_>, change: Change) -> Result<(), Failure> {
+    let manager = Proxy::new(bus, ACCOUNTS, "/org/freedesktop/Accounts", ACCOUNTS)
         .await
         .map_err(explain)?;
     match change {
@@ -342,7 +349,7 @@ async fn run(change: Change, inbox: Inbox) -> Result<(), Failure> {
                 .map(|a| a.uid)
                 .ok_or(Failure::Other)?;
             let set: zbus::Result<()> = async {
-                user(&bus, uid).await?.ask("SetPassword", &(secret, hint)).await
+                user(bus, uid).await?.ask("SetPassword", &(secret, hint)).await
             }
             .await;
             if let Err(e) = set {
@@ -358,7 +365,7 @@ async fn run(change: Change, inbox: Inbox) -> Result<(), Failure> {
         } => {
             let secret = hash(&password).ok_or(Failure::Other)?;
             drop(password);
-            let _: () = user(&bus, uid)
+            let _: () = user(bus, uid)
                 .await
                 .map_err(explain)?.ask("SetPassword", &(secret, hint))
                 .await
@@ -366,7 +373,7 @@ async fn run(change: Change, inbox: Inbox) -> Result<(), Failure> {
         }
         Change::Own { hint, .. } => {
             // Replace it even when empty. The old one would only confuse.
-            let _: () = user(&bus, accounts::me())
+            let _: () = user(bus, accounts::me())
                 .await
                 .map_err(explain)?.ask("SetPasswordHint", &hint)
                 .await
@@ -376,7 +383,7 @@ async fn run(change: Change, inbox: Inbox) -> Result<(), Failure> {
             if !on && accounts::last_admin(&accounts::list(), uid) {
                 return Err(Failure::LastAdmin);
             }
-            let _: () = user(&bus, uid)
+            let _: () = user(bus, uid)
                 .await
                 .map_err(explain)?.ask("SetAccountType", &(on as i32))
                 .await
@@ -392,25 +399,47 @@ async fn run(change: Change, inbox: Inbox) -> Result<(), Failure> {
                 .map_err(explain)?;
             let name = all.into_iter().find(|a| a.uid == uid).map(|a| a.name);
             if name.is_some() && accounts::autologin() == name {
-                autologin(&bus, None).await?;
+                autologin(bus, polkit, None).await?;
             }
         }
         Change::Photo { uid, file } => {
-            let _: () = user(&bus, uid)
+            let _: () = user(bus, uid)
                 .await
                 .map_err(explain)?.ask("SetIconFile", &file.to_str().unwrap_or_default())
                 .await
                 .map_err(explain)?;
         }
-        Change::Autologin(name) => autologin(&bus, name).await?,
+        Change::Autologin(name) => autologin(bus, polkit, name).await?,
     }
     Ok(())
 }
 /// A root service writes the choice. Its instance is the account, or "-" for none.
-async fn autologin(bus: &Connection, name: Option<String>) -> Result<(), Failure> {
+async fn autologin(
+    bus: &Connection,
+    polkit: &Proxy<'_>,
+    name: Option<String>,
+) -> Result<(), Failure> {
     let instance = name.as_deref().unwrap_or("-");
     if name.is_some() && !accounts::list().iter().any(|a| a.name == instance) {
         return Err(Failure::Other);
+    }
+    // systemd waits only 25 seconds for an answer, too little to type a password twice. Ask
+    // first, without a limit. systemd then finds the answer.
+    let (allowed, _, _): (bool, bool, HashMap<String, String>) = polkit
+        .call(
+            "CheckAuthorization",
+            &(
+                subject().ok_or(Failure::Other)?,
+                "org.freedesktop.systemd1.manage-units",
+                HashMap::<&str, &str>::new(),
+                1u32,
+                "",
+            ),
+        )
+        .await
+        .map_err(explain)?;
+    if !allowed {
+        return Err(Failure::Cancelled);
     }
     let manager = Proxy::new(
         bus,

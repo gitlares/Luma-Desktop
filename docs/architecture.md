@@ -47,6 +47,7 @@ Luma keeps no account data or passwords. Ubuntu's own parts do the work, and Lum
 | Choose who logs in automatically | A systemd template that writes `/etc/luma/autologin`, behind polkit. |
 
 - Passwords travel through pipes, sockets and D-Bus only. They never appear in arguments, files or logs, and the buffers Luma owns are wiped after use. AccountsService receives a yescrypt hash.
+- Ubuntu's policy lets one administrator password cover the changes that the same Settings window makes in the next five minutes. Other programs have to ask again.
 - Luma refuses to delete or demote the last administrator.
 - The login screen is a fullscreen client of the same compositor. It runs as greetd's own user, starts no session and exits after login, so it adds no resident process.
 - If the login screen does not draw in time or stops, tuigreet takes its place. The other consoles keep their text login, and `luma.text` on the kernel command line skips the graphical screen.

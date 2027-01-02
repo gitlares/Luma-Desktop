@@ -56,7 +56,7 @@ fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
         _ => None,
     }
 }
-fn greeter() -> bool {
+pub(super) fn greeter() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("LUMA_GREETER").is_some())
 }
