@@ -129,6 +129,9 @@ pub struct Monitor {
     seat: SeatHandle,
     link: Rc<Cell<Link>>,
     paused: bool,
+    /// The displays have to be off, and whether they already are.
+    resting: bool,
+    off: bool,
     input: Libinput,
     /// Pointers, to configure again when a preference changes.
     devices: Vec<::input::Device>,
@@ -444,6 +447,8 @@ impl Monitor {
             seat,
             link,
             paused: false,
+            resting: false,
+            off: false,
             input,
             devices,
             card,
@@ -532,6 +537,14 @@ impl Monitor {
         }
         app.pointing.changed = true;
         self.paused = false;
+        (self.resting, self.off) = (false, false);
+        app.activity(0);
+        // Someone else has used this computer meanwhile, or is about to.
+        // SAFETY: getuid cannot fail.
+        let me = unsafe { libc::getuid() };
+        if !input::greeter() && sessions::running().iter().any(|s| s.uid != me) {
+            app.lock_screen(0);
+        }
         // Another session owned the output. Start over with a mode set and a full redraw.
         self.pipes.iter_mut().for_each(Pipe::restart);
         self.recheck = true;
@@ -754,6 +767,7 @@ impl Monitor {
             app.dirty |= self.follow_outputs()?;
         }
         if poll[3].revents != 0
+            && !app.activity(time)
             && let Some(r) = self.remote.as_mut()
         {
             let size = self.pipes.first().map_or((1, 1), |p| p.mode.size());
@@ -772,6 +786,7 @@ impl Monitor {
                         }
                         app.pointing.changed |= follow_device(&mut self.devices, e);
                     }
+                    Event::Pointer(_) | Event::Gesture(_) if app.activity(time) => (),
                     Event::Gesture(g) if app.lock.is_none() => {
                         if let Some(g) = gesture(g) {
                             app.gesture(g, time);
@@ -779,15 +794,28 @@ impl Monitor {
                     }
                     Event::Keyboard(KeyboardEvent::Key(k)) => {
                         let pressed = k.key_state() == KeyState::Pressed;
+                        if app.key_activity(k.key() + 8, pressed, time) {
+                            continue;
+                        }
                         if let Some(lock) = app.lock.as_mut() {
                             lock.key(k.key() + 8, pressed);
                         } else if let Some(vt) = app.key(k.key() + 8, pressed, time) {
-                            if let Err(e) = self.seat.borrow_mut().switch_session(vt) {
-                                eprintln!("Console {vt} unavailable: {e}");
-                            }
+                            app.leave = Some(vt);
                         }
                     }
-                    Event::Pointer(p) if app.lock.is_none() => {
+                    Event::Pointer(p) if app.lock.is_some() => match p {
+                        PointerEvent::Motion(m) => {
+                            app.move_pointer(m.dx(), m.dy());
+                            app.dirty = true;
+                        }
+                        PointerEvent::Button(b)
+                            if b.button() == 272 && b.button_state() == ButtonState::Pressed =>
+                        {
+                            app.lock_click()
+                        }
+                        _ => (),
+                    },
+                    Event::Pointer(p) => {
                         let mut mask = app.buttons;
                         match p {
                             PointerEvent::Motion(m) => app.move_pointer(m.dx(), m.dy()),
@@ -865,7 +893,34 @@ impl Monitor {
     }
     /// Displays are numbered as in the layout.
     pub fn ready(&self, index: usize) -> bool {
-        !self.paused && self.pipes.get(index).is_some_and(|p| !p.pending)
+        !self.paused && !self.resting && self.pipes.get(index).is_some_and(|p| !p.pending)
+    }
+    pub fn away(&self) -> bool {
+        self.paused
+    }
+    pub fn show_console(&mut self, vt: i32) {
+        if let Err(e) = self.seat.borrow_mut().switch_session(vt) {
+            eprintln!("Console {vt} unavailable: {e}");
+        }
+    }
+    /// Turn the displays off or on again. Drawing sets their modes as after another session.
+    pub fn rest(&mut self, resting: bool) -> Result<()> {
+        if self.paused {
+            return Ok(());
+        }
+        self.resting = resting;
+        // A picture on its way has to arrive first.
+        if resting && !self.off && self.pipes.iter().all(|p| !p.pending) {
+            for pipe in &mut self.pipes {
+                self.card.set_crtc(pipe.crtc, None, (0, 0), &[], None)?;
+                pipe.restart();
+            }
+            eprintln!("Displays off");
+            self.off = true;
+        } else if !resting && std::mem::take(&mut self.off) {
+            eprintln!("Displays on");
+        }
+        Ok(())
     }
     /// The next presentation sets the mode. Earlier buffer contents no longer count.
     #[cfg(feature = "vulkan-lab")]

@@ -2,24 +2,37 @@ mod dock;
 const CALCULATOR_ID: &str = "org.luma.Calculator";
 use dock::Dock;
 mod about;
+mod accounts;
+#[cfg(feature = "notifications")]
+mod authority;
 mod applications;
 mod chrome;
+mod field;
+mod greetd;
+mod greeter;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 mod finder;
 mod hardware;
 mod launcher;
+#[path = "../../lock_rules.rs"]
+mod lock_rules;
 mod media;
 mod menubar;
 mod network;
 mod note_store;
 mod notifications;
+#[path = "../../people.rs"]
+mod people;
 use note_store::Status as SaveStatus;
 mod session;
+#[path = "../../sessions.rs"]
+mod sessions;
 mod settings;
 mod status;
 #[path = "../../surfaces.rs"]
 mod surfaces;
+mod switch;
 mod terminal;
 mod wallpaper;
 #[path = "../../wallpapers.rs"]
@@ -93,6 +106,10 @@ fn main() {
         args.get(1).map(String::as_str)
     {
         settings::run(&args[1]);
+        return;
+    }
+    if args.get(1).is_some_and(|s| s == "--greeter") {
+        greeter::run();
         return;
     }
     if args.get(1).is_some_and(|s| s == "--finder") {
@@ -273,6 +290,7 @@ enum Action {
     Calculator,
     About,
     Update,
+    Lock,
     Power(about::Power),
     New,
     Read,
@@ -309,6 +327,9 @@ impl Note {
     }
 }
 struct Desk {
+    /// Accounts to change to, and those with a session of their own.
+    people: Vec<accounts::Account>,
+    inside: Vec<u32>,
     role: Role,
     current: usize,
     total: usize,
@@ -401,6 +422,8 @@ impl Desk {
             about: false,
             review: None,
             revision: 0,
+            people: Vec::new(),
+            inside: Vec::new(),
         };
         d.load_notes();
         if role != Role::Panel {
@@ -414,6 +437,7 @@ impl Desk {
         }
         d.light = status::light_text();
         if role == Role::Panel {
+            d.people = switch::people();
             Self::refresh_network(cx);
             Self::refresh_sound(cx);
             #[cfg(feature = "notifications")]
@@ -630,6 +654,7 @@ impl Desk {
             Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_terminal(cx),
             Action::About => self.open_about(cx),
+            Action::Lock => window_command("lock", ""),
             Action::Update => Self::launch_native("--settings-update", cx),
             Action::Power(power) => Self::launch_native_with(&["--confirm", power.name()], cx),
             Action::New if self.save_status == SaveStatus::Unavailable => return,
