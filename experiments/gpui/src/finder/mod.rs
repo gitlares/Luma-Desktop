@@ -497,7 +497,18 @@ struct Finder {
 }
 
 pub fn run() {
-    gpui_platform::application().run(|cx: &mut App| {
+    let Ok(args) = luma_app::paths(std::env::args_os().skip(2)) else {
+        return;
+    };
+    let owner = match luma_app::activate("org.luma.Finder", &args) {
+        Ok(Some(owner)) => owner,
+        Ok(None) => return,
+        Err(e) => {
+            eprintln!("Files: {e}");
+            return;
+        }
+    };
+    gpui_platform::application().run(move |cx: &mut App| {
         finish_startup(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -505,12 +516,24 @@ pub fn run() {
             }
         })
         .detach();
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        let place = start_place(&home);
-        open_window(place, cx);
+        owner.listen(cx, dispatch);
+        dispatch(args, cx);
     })
+}
+
+fn dispatch(args: luma_app::Request, cx: &mut App) {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    if args.is_empty() {
+        open_window(start_place(&home), cx);
+    }
+    for path in args {
+        let place = if path == "--new" {
+            start_place(&home)
+        } else {
+            Place::Folder(path.into())
+        };
+        open_window(place, cx);
+    }
 }
 
 /// Where a new window opens, as Finder's settings say.

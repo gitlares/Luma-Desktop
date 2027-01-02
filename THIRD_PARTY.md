@@ -54,3 +54,5 @@ The `menu-lab` feature uses wayland-server 0.31.14, wayland-backend 0.3.17, wayl
 ## Trazo
 
 Trazo uses [gpdoc](https://github.com/hhhjin/gpdoc) 0.4.0, its core, plugin API and the paragraph, bold, italic and underline plugins under MIT (2026 gpdoc contributors). The Linux dependency inventory includes the editor. The package notice collector reads the corresponding license files from the locked registry sources. Use MIT for the additional dual-licensed versions of latex-rust, font-types, read-fonts and skrifa. The wasm-only GPUI backend is outside the Linux build. The Cocoa RTF test fixture contains original sample text, with no embedded fonts or images.
+
+The packaged Linux GPUI backend uses a marked local change to gpui_platform_linux 0.3.0 (Apache-2.0) in src/linux/wayland/client.rs. The build verifies the original archive checksum, guards keyboard events before keymap initialization and preserves the original Cargo cache and locks. luma-app uses the already reviewed async-channel 2.5.0 and GPUI versions.

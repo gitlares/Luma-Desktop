@@ -322,7 +322,13 @@ impl App {
                         app.down.push(code);
                         return FilterResult::Intercept(None);
                     }
+                    // Trazo reviews unsaved work across all Spaces before closing any window.
                     if let Some(action) = shortcut(m, k.modified_sym().raw()) {
+                        if action == Shortcut::Quit
+                            && app.front().is_some_and(|w| app_id(&w) == "org.luma.Trazo")
+                        {
+                            return FilterResult::Forward;
+                        }
                         app.down.push(code);
                         return FilterResult::Intercept(Some(action));
                     }

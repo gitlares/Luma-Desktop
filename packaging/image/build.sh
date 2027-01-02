@@ -13,7 +13,7 @@ base=(systemd-sysv systemd-resolved systemd-timesyncd dbus udev kmod sudo locale
     linux-generic initramfs-tools casper network-manager wpasupplicant iproute2 less nano pciutils usbutils
     keyboard-configuration console-setup xkb-data polkitd
     grub-efi-amd64-signed shim-signed efibootmgr dosfstools
-    greetd tuigreet ptyxis fonts-inter imagemagick librsvg2-bin libglib2.0-bin adwaita-icon-theme
+    greetd tuigreet fonts-inter imagemagick librsvg2-bin libglib2.0-bin adwaita-icon-theme
     libgl1-mesa-dri libegl1 libgles2 libvulkan1 mesa-vulkan-drivers
     broadcom-sta-dkms linux-headers-generic
     calamares qt6-wayland qt6-svg-plugins squashfs-tools)
@@ -78,11 +78,6 @@ chr locale-gen; chr update-locale LANG="$locale"
 sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"${LUMA_KEYBOARD_LAYOUT:-us}\"/" "$root/etc/default/keyboard"
 # Luma Installer runs the same program with the session environment it needs.
 rm -f "$root/usr/share/applications/calamares.desktop"
-# gio launch can quit before a slow machine starts a D-Bus service, which then opens no
-# window. Without this key it runs the command itself.
-mkdir -p "$root/usr/local/share/applications"
-sed '/^DBusActivatable=/d' "$root/usr/share/applications/org.gnome.Ptyxis.desktop" \
-    > "$root/usr/local/share/applications/org.gnome.Ptyxis.desktop"
 echo luma > "$root/etc/hostname"
 mkdir -p "$root/etc/netplan"
 printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > "$root/etc/netplan/01-network-manager.yaml"

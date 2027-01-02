@@ -115,10 +115,29 @@ fn main() {
         Some("--notes") => Role::Notes,
         _ => Role::Combined,
     };
+    let notes_owner = if role == Role::Notes {
+        match luma_app::activate("org.luma.Notes", &vec![]) {
+            Ok(Some(owner)) => Some(owner),
+            Ok(None) => return,
+            Err(e) => {
+                eprintln!("Notes: {e}");
+                return;
+            }
+        }
+    } else {
+        None
+    };
     gpui_platform::application().run(move |cx: &mut App| {
         finish_startup(cx);
         let desk = cx.new(|cx| Desk::new(role, cx));
-        if role == Role::Notes {
+        if let Some(owner) = notes_owner {
+            let notes = desk.clone();
+            owner.listen(cx, move |_, cx| {
+                notes.update(cx, |desk, cx| desk.action(Action::Show, cx));
+                if let Some(w) = cx.windows().first() {
+                    let _ = w.update(cx, |_, w, _| w.activate_window());
+                }
+            });
             // Closing a document window must not discard the session's notes.
             cx.set_quit_mode(QuitMode::Explicit);
             open_notes(desk, cx);
@@ -236,7 +255,7 @@ const CLOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 const LOGO: &[u8] = include_bytes!("../../../assets/brand/luma-symbolic.svg");
 
 /// Installed by luma-os, and the note its daily check leaves when a new version exists.
-const UPDATER: &str = "/usr/share/applications/luma-update.desktop";
+const UPDATER: &str = "/usr/bin/luma-update";
 const UPDATE_READY: &str = "/var/lib/luma/update-available";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -494,7 +513,7 @@ impl Desk {
     }
     fn launch_terminal(cx: &mut Context<Self>) {
         cx.background_executor()
-            .spawn(async { terminal::run() })
+            .spawn(async { terminal::run(&[]) })
             .detach();
     }
 
@@ -548,7 +567,7 @@ impl Desk {
             Action::About => self.open_about(cx),
             Action::Update => {
                 cx.background_executor()
-                    .spawn(async { applications::launch(UPDATER.into()) })
+                    .spawn(async { terminal::update() })
                     .detach();
             }
             Action::Power(power) => Self::launch_native_with(&["--confirm", power.name()], cx),

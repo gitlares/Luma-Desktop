@@ -12,8 +12,8 @@ pub(super) struct Workspace {
 }
 impl Workspace {
     fn has(&self, id: &str) -> bool {
-        self.space.elements().any(|w| dock_id(w) == id)
-            || self.hidden.iter().any(|(w, _)| dock_id(w) == id)
+        self.space.elements().any(|w| app_id(w) == id)
+            || self.hidden.iter().any(|(w, _)| app_id(w) == id)
     }
     pub fn remove(&mut self, s: &ToplevelSurface) {
         let w = self.space.elements().find(|w| top(w) == s).cloned();
@@ -73,14 +73,6 @@ impl Desktops {
         false
     }
 }
-/// The Terminal icon stands for Luma's terminal as well as the Ptyxis fallback.
-fn dock_id(w: &Window) -> String {
-    let id = app_id(w);
-    if id == "org.luma.Terminal" {
-        return "org.gnome.Ptyxis".into();
-    }
-    id
-}
 fn neighbor(index: usize, total: usize, delta: isize) -> Option<usize> {
     index.checked_add_signed(delta).filter(|&next| next < total)
 }
@@ -92,13 +84,14 @@ impl App {
     }
     pub(super) fn publish(&mut self) {
         self.desktops.panel_menu = false;
-        let id = self.front().map(|w| dock_id(&w)).unwrap_or_default();
+        let id = self.front().map(|w| app_id(&w)).unwrap_or_default();
         let focus = match id.as_str() {
             "org.luma.Finder" => "finder",
             "org.luma.Notes" => "notes",
             "org.gnome.Calculator" => "calculator",
             "org.luma.Settings" => "settings",
-            "org.gnome.Ptyxis"
+            "org.luma.Terminal"
+            | "org.gnome.Ptyxis"
             | "org.gnome.Terminal"
             | "org.gnome.Terminal-server"
             | "org.gnome.Ptyxis.Devel" => "terminal",
@@ -118,7 +111,7 @@ impl App {
         let mut others = Vec::new();
         for ws in std::iter::once(&self.current).chain(&self.desktops.slots) {
             for w in ws.space.elements().chain(ws.hidden.iter().map(|(w, _)| w)) {
-                let key = dock_id(w);
+                let key = app_id(w);
                 if others.len() < dock_layout::MAX_ITEMS
                     && dock_layout::valid_id(&key)
                     && !dock_layout::PINS.iter().any(|p| p.1 == key)
@@ -265,7 +258,7 @@ impl App {
             .space
             .elements()
             .rev()
-            .find(|w| dock_id(w) == id)
+            .find(|w| app_id(w) == id)
             .cloned();
         if let Some(w) = target {
             self.focus(Some(w));
@@ -275,7 +268,7 @@ impl App {
             .current
             .hidden
             .iter()
-            .rposition(|(w, _)| dock_id(w) == id)
+            .rposition(|(w, _)| app_id(w) == id)
         {
             self.restore(i);
             return true;
@@ -303,6 +296,7 @@ impl App {
                     "close" => top(&w).send_close(),
                     "fullscreen" => self.toggle_fullscreen(w),
                     "hide" => self.execute(input::Shortcut::Hide),
+                    "quit" if id == "org.luma.Trazo" => self.type_command("q"),
                     "quit" => self.execute(input::Shortcut::Quit),
                     _ if op.starts_with("edit-") => self.type_command(&op[5..]),
                     _ => (),
@@ -327,7 +321,6 @@ impl App {
                             .send_to(b"network", self.runtime.join("luma-settings"));
                     }
                 } else {
-                    let _ = std::fs::remove_file(self.runtime.join("luma-settings"));
                     self.notify_panel(if verb == "settings" {
                         "launch-settings"
                     } else {
@@ -368,7 +361,7 @@ impl App {
                 }
             }
             "terminal" => {
-                if !self.activate_app("org.gnome.Ptyxis") {
+                if !self.activate_app("org.luma.Terminal") {
                     self.notify_panel("launch-terminal")
                 }
             }

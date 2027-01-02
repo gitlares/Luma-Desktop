@@ -2886,11 +2886,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "luma-app"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "gpui",
+]
+
+[[package]]
 name = "luma-terminal"
 version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "luma-app",
  "luma-ui",
  "portable-pty",
  "wezterm-term",

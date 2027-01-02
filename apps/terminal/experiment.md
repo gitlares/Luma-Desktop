@@ -540,3 +540,7 @@ copy, scroll and shell exit ran on the corrected candidates before final
 allocator tuning. The final build passed all 13 tests. Private screenshots
 are retained outside the public history because the sessions include host
 details. No global session defaults or keyboard settings changed.
+
+## Window lifetime
+
+Repeated launches and Command + N create another window in the same graphical session. Each window has its own tabs, output channel and confirmation state. Each tab keeps its shell, PTY, reader and terminal model. Closing the last tab removes only that window. Command + Q requests closure across windows and each busy window retains its confirmation.

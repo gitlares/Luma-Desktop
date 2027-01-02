@@ -39,3 +39,16 @@ Aim for better efficiency than GNOME on Magnolia while preserving visual quality
 ## Native applications
 
 Write Luma's own applications in Rust. Follow Apple's macOS Human Interface Guidelines for placement, behavior and keyboard navigation while keeping Luma's artwork original. Measure launch cost, idle and active CPU, proportional memory and graphics work on Magnolia. Prefer on-demand tools. Clearly identify external application launchers and distinguish prototypes from complete replacements.
+
+### Application process architecture
+
+Follow [application architecture](docs/application-architecture.md). Use GPUI, native Wayland and hardware acceleration with Smithay. Keep independent apps in independent failure domains. Normally use one primary graphical process per application per user graphical session. Modules and crates do not define process boundaries. Document security, stability, isolation or lifecycle exceptions.
+
+- Reuse the running instance and compatible graphics resources for additional windows, documents, tabs and views. Never relaunch the executable from inside the app for these. Route concurrent external and desktop-entry requests before graphics startup. Scope IPC to the user's session, respect compositor activation and focus, and avoid permanent brokers.
+- Keep document contents, history, selection, edits and recovery independent. Protect unsaved work, distinguish window close from application quit, release closed resources and stop after the final window unless justified work remains.
+- Keep one Settings identity, process, main window, sidebar and Dock entry. Load categories as internal sections on demand. Isolate privileged work.
+- Evaluate the shell's existing graphics runtime for lightweight surfaces. Preserve responsiveness and restartability. Keep blocking work off UI threads and unrelated apps out of the shell.
+- Check luma-ui first and reuse common controls, navigation, toolbars, interactions and tokens. Keep business logic in the app. Share nonvisual lifecycle code separately where justified.
+- Measure marginal process and window costs on real apps. Avoid redundant GPUI and device initialization. Initialize lazily, bound caches, release resources and avoid idle redraw. Preserve international fonts, accessibility and hardware support. Keep dependency patches reproducible and reversible.
+
+**Definition of done.** Verify applicable lifecycle, multiple windows and documents, activation, release, failure isolation, keyboard, localization, unsaved work, Dock and switcher integration, performance and regressions. Record virtual and physical coverage separately. See the [lifecycle probes](benchmarks/application-lifecycle/README.md).

@@ -75,3 +75,7 @@ Proposal, not approved: keep walking folders for now. Measure `localsearch` on M
 - Quick Look uses `pdftoppm` and `totem-video-thumbnailer` when installed. The package does not declare them; without them the preview shows file details.
 - The window does not watch the folder. It refreshes on activation and after its own changes.
 - Image previews decode the whole file. Memory in photo folders is not measured.
+
+## Session activation
+
+Keep the Files identity org.luma.Finder and use luma-gpui --finder with zero or more local folder paths. Direct launches run the session election before GPUI starts. An empty request or --new follows the saved start-location preference. Explicit folders use independent windows in the running application. Command + N uses the same in-process open_window path. The [lifecycle checks](../benchmarks/application-lifecycle/README.md) cover window ownership separately from file operations.

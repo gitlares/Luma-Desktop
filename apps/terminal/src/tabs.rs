@@ -67,8 +67,9 @@ impl Tab {
         profile: Profile,
         size: wezterm_term::TerminalSize,
         tx: Output,
+        argv: Vec<std::ffi::OsString>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let (mut session, mut reader) = Session::open(size)?;
+        let (mut session, mut reader) = Session::open(size, argv)?;
         #[cfg(all(target_os = "linux", target_env = "gnu"))]
         let watch = session
             .exit_watch()
@@ -156,7 +157,7 @@ impl View {
     }
     pub fn remove(&mut self, i: usize, cx: &mut Context<Self>) {
         if self.tabs.len() == 1 {
-            cx.quit();
+            self.close_window(cx);
             return;
         }
         self.tabs.remove(i);
@@ -174,6 +175,7 @@ impl View {
             self.default,
             geometry(size.width.into(), f32::from(size.height) - BAR),
             self.tx.clone(),
+            Vec::new(),
         ) {
             Ok(tab) => {
                 self.next += 1;
