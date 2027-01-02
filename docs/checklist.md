@@ -1,6 +1,6 @@
 # Luma Desktop checklist
 
-Reference build `4325681`. Check each item when its stated outcome is verified. Hardware checks have separate boxes. Use the ID in issues and test reports. See the [roadmap](roadmap.md) and [packaging guide](../packaging/README.md).
+Reference build `921e766`. Check each item when its stated outcome is verified. Hardware checks have separate boxes. Use the ID in issues and test reports. See the [roadmap](roadmap.md) and [packaging guide](../packaging/README.md).
 
 ## First · daily-use blockers
 
@@ -72,4 +72,27 @@ Reference build `4325681`. Check each item when its stated outcome is verified. 
 
 ## Verification record
 
+Build 921e766 passed 42 compositor tests and 48 panel tests on Magnolia. The privileged uinput test was skipped. The private virtual session passed 31 input checks in `probe-input.py`, including both scroll axes, wheel fallback, gesture cancellation and preference persistence. `probe-resize.py` checked a separate Wayland client, stale serial rejection, size limits and button release. Focus, drag, launcher and window control probes also passed.
+
+The following original frames use the release compositor and compact GPUI clients at 1920 × 1080 on Magnolia. They use demo data and synthetic input. L01, L02 and L18 remain open for hardware verification. Run `probe.py --resize` with Notes at the chosen LUMA_SCALE.
+
+| Scene | Before | Drag | Opposite corner | Escape |
+| --- | --- | --- | --- | --- |
+| Notes 1× | [Original](screenshots/921e766/original-1.png) | [Resize](screenshots/921e766/resized-1.png) | [Anchor](screenshots/921e766/anchored-1.png) | [Cancel](screenshots/921e766/cancelled-1.png) |
+| Notes 1.5× | [Original](screenshots/921e766/original-1.5.png) | [Resize](screenshots/921e766/resized-1.5.png) | [Anchor](screenshots/921e766/anchored-1.5.png) | [Cancel](screenshots/921e766/cancelled-1.5.png) |
+
+In [resized Settings](screenshots/921e766/small.png) at 1×, [scrolling](screenshots/921e766/scrolled.png) revealed the lower options. Cancelling a [three-finger swipe](screenshots/921e766/swipe.png) restored the [same frame](screenshots/921e766/returned.png) byte for byte.
+
 Build 4325681 passed 37 compositor tests and 47 panel tests on Magnolia. The virtual Wayland probes ran at 1920 × 1080, scale 1, with a release compositor and compact panel. Compare [idle](screenshots/4325681/buttons.png), [hover](screenshots/4325681/hover.png), [upward exit](screenshots/4325681/exit-up.png), [window exit](screenshots/4325681/exit-window.png) and [Settings](screenshots/4325681/settings.png). Both exit regions match idle exactly. The physical MacBook report remains open. The package uses the standalone launcher and does not include the experimental trackpad implementation.
+
+## Application menus and switching
+
+- [ ] L48 · Align global menu order, section grouping, labels, shortcuts and enabled states across applications with the macOS interaction model. Test when focus changes and when an app exports only some actions.
+- [ ] L49 · Add a searchable Help menu. Find commands by localized name, reveal their menu path, highlight the match and allow keyboard activation. Keep application help accessible.
+- [ ] L50 · Resolve names and icons in Command–Tab through the shared desktop entry catalog. Verify Calculator and an unknown external app without adding per-app switcher rules. Use a safe display fallback when metadata is missing.
+- [ ] L51 · Compare Command–Tab translucency and contrast over light and dark windows, including reduced transparency.
+
+## Login and regional settings
+
+- [ ] L52 · Evaluate a native graphical luma-ui greeter with greetd. Preserve authentication, keyboard layout selection, accessibility and a recovery path. Today the login prompt uses tuigreet.
+- [ ] L53 · Let the user select an IANA time zone during setup and in Date & Time. Apply it immediately to the panel and apps. Verify persistence across logout, reboot and software updates on installed and persistent live media. Keep clock synchronization separate.
