@@ -223,7 +223,7 @@ impl Lock {
                 part(0, 428, 400, 30, center - 200, base + 163);
             }
             if self.face.switch {
-                part(150, 496, 100, 64, center - 50, h - 90);
+                part(100, 496, 200, 64, center - 100, h - 90);
             }
             if self.face.message {
                 part(0, 568, 400, 26, center - 200, base - 40);

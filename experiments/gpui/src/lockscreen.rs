@@ -111,6 +111,7 @@ impl settings::Settings {
         let line = || div().h(px(1.)).bg(c.line);
         let entry = |label: &'static str, control: Div| {
             row()
+                .w_full()
                 .min_h(px(40.))
                 .py(px(8.))
                 .gap(px(14.))

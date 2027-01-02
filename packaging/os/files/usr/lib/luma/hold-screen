@@ -31,12 +31,22 @@ draw() {
 # The start screen is still up, so this costs no time.
 prepare
 plymouth --wait
-draw
-# A slow disk can delay greetd for many seconds.
-tries=0 active=
-while read -r active </sys/class/tty/tty0/active && [ "$active" != tty7 ] && [ $tries -lt 600 ]; do
+# A slow disk can delay greetd for many seconds, and boot messages can clear the mark meanwhile.
+# Stop when someone opens another console.
+tty=/sys/class/tty/tty0/active tries=0
+read -r first < $tty
+while read -r active < $tty && [ "$active" = "$first" ] && [ "$active" != tty7 ] && [ $tries -lt 600 ]; do
+    draw
     sleep 0.05
     tries=$((tries + 1))
 done
-[ "$active" != tty7 ] || draw
+# greetd clears its console more than once. Luma replaces this drawing with its first frame,
+# so a few extra ones are never seen. Leave the text login alone.
+tries=0 last=100
+while read -r active < $tty && [ "$active" = tty7 ] && [ $tries -lt $last ] && ! pidof -q tuigreet; do
+    draw
+    [ $last != 100 ] || ! pidof -q luma-compositor || last=$((tries + 20))
+    sleep 0.2
+    tries=$((tries + 1))
+done
 rm -f $strip
