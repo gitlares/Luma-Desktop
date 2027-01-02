@@ -42,13 +42,21 @@ fn initial_size(display_height: f32) -> Size<Pixels> {
     size(px((height * 336. / 518.).max(250.).round()), px(height))
 }
 
-fn main() {
+fn main() -> std::io::Result<()> {
+    let Some(owner) = luma_app::activate("org.luma.Calculator", &vec![])? else {
+        return Ok(());
+    };
     let lang = ["LUMA_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .find_map(|k| std::env::var(k).ok().filter(|s| !s.is_empty()))
         .unwrap_or_default();
     let locale = labels(&lang);
     gpui_platform::application().run(move |cx| {
+        owner.listen(cx, |_, cx| {
+            if let Some(h) = cx.windows().first() {
+                let _ = h.update(cx, |_, w, _| w.activate_window());
+            }
+        });
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         // Wayland has no primary output. Before placement, fit any attached display.
         let display_height = cx
@@ -87,7 +95,8 @@ fn main() {
         )
         .detach_and_log_err(cx);
         cx.activate(true);
-    })
+    });
+    Ok(())
 }
 fn shortcut(name: &str) -> Option<char> {
     match name {
