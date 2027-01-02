@@ -1,0 +1,18 @@
+idle 0 [] 0 luma-gpui 1951826 CPU 0.0 PSS 45.47 VRAM 18.7 gfx_ms 0.0
+luma-compositor 1951819 CPU 0.0 PSS 35.8 VRAM 50.72 gfx_ms 0.0
+seconds 6.007593996997457
+motion 457 [13.338, 13.339, 13.339] 0 luma-gpui 1951826 CPU 3.662 PSS 45.14 VRAM 18.7 gfx_ms 91.18
+luma-compositor 1951819 CPU 2.497 PSS 35.8 VRAM 50.72 gfx_ms 72.37
+seconds 6.007695767009864
+idle 0 [] 0 luma-gpui 1951826 CPU 0.0 PSS 45.27 VRAM 18.7 gfx_ms 0.0
+luma-compositor 1951819 CPU 0.0 PSS 35.8 VRAM 50.72 gfx_ms 0.0
+seconds 6.007788734001224
+motion 457 [13.338, 13.339, 13.339] 0 luma-gpui 1951826 CPU 4.494 PSS 58.16 VRAM 18.7 gfx_ms 97.96
+luma-compositor 1951819 CPU 2.996 PSS 42.56 VRAM 50.72 gfx_ms 70.02
+seconds 6.008195513000828
+idle 0 [] 0 luma-gpui 1951826 CPU 0.0 PSS 58.16 VRAM 18.7 gfx_ms 0.0
+luma-compositor 1951819 CPU 0.0 PSS 42.56 VRAM 50.72 gfx_ms 0.0
+seconds 6.007930795007269
+motion 457 [13.338, 13.339, 13.339] 0 luma-gpui 1951826 CPU 4.66 PSS 58.16 VRAM 18.7 gfx_ms 99.91
+luma-compositor 1951819 CPU 2.995 PSS 42.56 VRAM 50.72 gfx_ms 68.5
+seconds 6.009023013990372
