@@ -161,7 +161,7 @@ impl Desk {
                 if ids.iter().any(|id| id == CALCULATOR_ID) && !opened.contains('C') {
                     opened.push('C');
                 }
-                let changed = self.running.update(front, ids, cx);
+                let changed = self.running.update(front, ids, &opened, cx);
                 if (self.current, self.total, self.active, self.app.as_str())
                     == (index, total, active, name)
                     && !changed

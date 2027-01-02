@@ -178,12 +178,18 @@ fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
     .child(mark(glyph, n * 0.61))
 }
 
+mod drag;
+mod feedback;
 #[path = "running.rs"]
 mod running;
 pub use running::Running;
 const COUNT: usize = MAX_ITEMS;
 pub struct Dock {
     desk: Entity<Desk>,
+    drag: Option<drag::Drag>,
+    skip_click: bool,
+    shifts: [f32; COUNT],
+    departure: f32,
     hover: Option<usize>,
     pointer: Option<f32>,
     launch: Option<(usize, Instant)>,
@@ -265,9 +271,12 @@ impl Dock {
                 }) as i32
             })
             .unwrap_or(800);
-        let available = (extent - 2 * (PAD + END_INSET)).max(pitch(MIN_SIZE) * PINS.len() as i32);
-        let count =
-            (PINS.len() + desk.running.items.len()).min((available / pitch(MIN_SIZE)) as usize);
+        let available = extent.max(dock_layout::width(MIN_SIZE)) - 2 * (PAD + END_INSET);
+        let count = desk
+            .running
+            .items
+            .len()
+            .min((available / pitch(MIN_SIZE)) as usize);
         (
             p.edge,
             p.autohide,
@@ -323,6 +332,10 @@ impl Dock {
         .detach();
         Self {
             desk,
+            drag: None,
+            skip_click: false,
+            shifts: [0.; COUNT],
+            departure: 0.,
             hover: None,
             context: None,
             pointer: None,
@@ -409,8 +422,16 @@ impl Render for Dock {
             window.remove_window();
             return base();
         }
+        if self
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.revision != desk.running.revision)
+        {
+            self.drag = None;
+            self.skip_click = true;
+        }
         let vertical = edge != Edge::Bottom;
-        let visible = !auto || desk.dock_visible;
+        let visible = self.drag.is_some() || !auto || desk.dock_visible;
         let reduced = desk.prefs.reduce_motion;
         let peak = if desk.prefs.magnify {
             desk.prefs.peak.clamp(n as u8, 96) as f32
@@ -421,7 +442,7 @@ impl Render for Dock {
             self.pointer = None;
             self.levels.fill(0.);
         }
-        if !window.is_window_hovered() || !visible {
+        if !window.is_window_hovered() || !visible || self.drag.as_ref().is_some_and(|d| d.moving) {
             self.context = None;
             self.pointer = None;
             self.hover = None
@@ -489,7 +510,7 @@ impl Render for Dock {
                     .blur_radius(px(7.))
                     .spread_radius(px(-1.)),
             ]);
-        let mut stage = base().relative().child(tile);
+        let mut stage = base().relative().child(tile).child(self.capture(cx));
         // The first rectangle describes the shelf. Raised icons add their own
         // hit targets without blocking the transparent space between them.
         let shelf_bounds = Bounds::new(
@@ -505,13 +526,20 @@ impl Render for Dock {
         let mouse = window.mouse_position();
         let mut hovered = None;
         for i in 0..count {
-            let code = PINS.get(i).map_or('A', |p| p.0);
-            let external = i
-                .checked_sub(PINS.len())
-                .and_then(|idx| desk.running.items.get(idx));
-            let active = external.map_or_else(|| desk.opened.contains(code), |e| e.open);
-            let pinnable = external.is_some_and(|e| e.entry.is_some());
-            let center = first + i as f32 * step + displacement + extra[i] * 0.5;
+            let item = &desk.running.items[i];
+            let code = item.code;
+            let active = item.open;
+            let pinnable = item.can_pin();
+            let drag = self.drag.as_ref().filter(|d| d.moving);
+            let goal = drag.map_or(0., |d| d.offset(i)) * step;
+            let shift = &mut self.shifts[i];
+            if reduced || (*shift - goal).abs() < 0.25 {
+                *shift = goal
+            } else {
+                *shift += (goal - *shift) * self.step;
+                window.request_animation_frame()
+            }
+            let center = first + i as f32 * step + displacement + extra[i] * 0.5 + *shift;
             displacement += extra[i];
             let slot = step + extra[i];
             let size = face_size(n + extra[i]);
@@ -527,11 +555,14 @@ impl Render for Dock {
             } else {
                 (along, cross)
             };
-            let face = external
-                .and_then(|item| item.entry.as_ref())
+            let face = item
+                .entry
+                .as_ref()
                 .map_or_else(|| app_tile(code, size, true), |e| e.face(size));
-            stage = stage.child(face.absolute().left(px(x + dx)).top(px(y + dy)));
-            if active && desk.prefs.indicators {
+            if drag.is_none_or(|d| d.source != i) {
+                stage = stage.child(face.absolute().left(px(x + dx)).top(px(y + dy)));
+            }
+            if active && desk.prefs.indicators && drag.is_none_or(|d| d.source != i) {
                 let edge_pos = if edge == Edge::Left { 6. } else { depth - 6. };
                 let (dx, dy) = if vertical {
                     (edge_pos, center)
@@ -578,7 +609,20 @@ impl Render for Dock {
                     .w(bounds.size.width)
                     .h(bounds.size.height)
                     .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |s, e: &MouseDownEvent, _, cx| {
+                            s.context = None;
+                            s.skip_click = false;
+                            s.departure = 0.;
+                            s.drag = drag::Drag::begin(i, e.position, s.desk.read(cx));
+                            cx.notify()
+                        }),
+                    )
                     .on_mouse_move(cx.listener(move |s, _, w, cx| {
+                        if s.drag.is_some() {
+                            return;
+                        }
                         let pos = w.mouse_position();
                         let axis = f32::from(if vertical { pos.y } else { pos.x });
                         let pointer = (gain > 0. && !reduced)
@@ -599,12 +643,15 @@ impl Render for Dock {
                     )
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.context = None;
+                        if s.skip_click {
+                            return;
+                        }
                         if !active && bounce {
                             s.launch = Some((i, Instant::now()))
                         }
                         if code == 'A' {
                             s.desk.update(cx, |d, cx| {
-                                if let Some(item) = d.running.items.get(i - PINS.len()) {
+                                if let Some(item) = d.running.items.get(i) {
                                     item.select(cx);
                                 }
                             });
@@ -624,11 +671,57 @@ impl Render for Dock {
                     })),
             );
         }
-        if let Some(i) = self.context {
-            if let Some(item) = i
-                .checked_sub(PINS.len())
-                .and_then(|j| desk.running.items.get(j))
-            {
+        if let Some(drag) = self.drag.as_ref().filter(|d| d.moving) {
+            let item = &desk.running.items[drag.source];
+            let end = if drag.remove { 1. } else { 0. };
+            if reduced || (self.departure - end).abs() < 0.01 {
+                self.departure = end;
+            } else {
+                self.departure += (end - self.departure) * self.step;
+                window.request_animation_frame();
+            }
+            let side = face_size(n)
+                * if reduced {
+                    1.
+                } else {
+                    1.08 - self.departure * 0.32
+                };
+            let left = (f32::from(drag.at.x) - side / 2.).clamp(0., w as f32 - side);
+            let top = (f32::from(drag.at.y) - side / 2.).clamp(0., h as f32 - side);
+            let face = item
+                .entry
+                .as_ref()
+                .map_or_else(|| app_tile(item.code, side, true), |e| e.face(side));
+            stage = stage.child(
+                face.absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .opacity(1. - self.departure * 0.55),
+            );
+            if drag.remove {
+                let label = div()
+                    .absolute()
+                    .px(px(9.))
+                    .py(px(4.))
+                    .rounded(px(10.))
+                    .text_size(px(13.))
+                    .bg(rgba(0x22242aed))
+                    .text_color(white())
+                    .shadow_sm()
+                    .child(ui().remove_dock.as_str());
+                stage = stage.child(if vertical {
+                    label
+                        .top(px(top))
+                        .left(px((left + side + 5.).min(w as f32 - 145.)))
+                } else {
+                    label
+                        .left(px((left + side / 2. - 62.).clamp(0., w as f32 - 140.)))
+                        .top(px(top + side + 5.))
+                });
+            }
+        } else if let Some(i) = self.context {
+            if let Some(item) = desk.running.items.get(i).filter(|item| item.can_pin()) {
+                let pin = (!item.pinned).then_some(COUNT);
                 let id = item.id.clone();
                 let along = PAD as f32 + first + i as f32 * step;
                 let (mx, my) = match edge {
@@ -649,7 +742,6 @@ impl Render for Dock {
                     )
                 };
                 region_count += 1;
-                let entity = self.desk.clone();
                 stage = stage.child(
                     row()
                         .id("pin-toggle")
@@ -672,13 +764,7 @@ impl Render for Dock {
                             ui().keep_dock.as_str()
                         })
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            s.context = None;
-                            entity.update(cx, |d, cx| {
-                                if let Err(e) = d.running.toggle(&id, cx) {
-                                    eprintln!("Luma: {e}")
-                                }
-                            });
-                            cx.notify();
+                            s.change(&id, pin, cx);
                         })),
                 );
             }
@@ -696,11 +782,7 @@ impl Render for Dock {
                 .shadow_sm()
                 .max_w(px(160.))
                 .truncate()
-                .child(if let Some(pin) = PINS.get(i) {
-                    SharedString::from(label(pin.0))
-                } else {
-                    SharedString::from(desk.running.items[i - PINS.len()].label().to_owned())
-                });
+                .child(SharedString::from(desk.running.items[i].label().to_owned()));
             let slot = row().absolute();
             let slot = match edge {
                 Edge::Bottom => slot
