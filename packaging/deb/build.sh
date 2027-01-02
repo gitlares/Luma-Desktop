@@ -39,6 +39,7 @@ mkdir -p "$lib/experiments/compositor/target/cursors"
 cp -a experiments/compositor/target/cursors/Luma "$lib/experiments/compositor/target/cursors/"
 install -Dm644 experiments/extensions/wallpaper.svg -t "$lib/experiments/extensions"
 install -Dm755 "$deb/luma-session" -t "$root/usr/bin"
+install -Dm644 "$deb/luma-lock" -t "$root/etc/pam.d"
 install -Dm644 "$deb/luma.desktop" -t "$root/usr/share/wayland-sessions"
 doc=$root/usr/share/doc/luma-desktop
 install -Dm644 LICENSE "$doc/copyright"
@@ -54,6 +55,7 @@ depends=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info \
     "$lib/experiments/gpui/target/release/luma-calculator" \
     "$lib/experiments/gpui/target/release/luma-terminal" | sed 's/^shlibs:Depends=//')
 mkdir "$root/DEBIAN"
+echo /etc/pam.d/luma-lock > "$root/DEBIAN/conffiles"
 sed -e "s|@VERSION@|$LUMA_VERSION|" -e "s|@DEPENDS@|$depends|" \
     -e "s|@SIZE@|$(du -sk "$root/usr" | cut -f1)|" "$deb/control" > "$root/DEBIAN/control"
 cat "$root/DEBIAN/control"

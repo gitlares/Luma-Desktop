@@ -242,7 +242,6 @@ fn mark(data: &'static [u8], size: f32) -> impl IntoElement {
     svg().data(data).size(px(size)).text_color(white())
 }
 const PEN:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7M9 15l1-4 9-9 3 3-9 9zM17 4l3 3"/></svg>"#;
-const CALC:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="4"/><path d="M8 7h8m-8 5h.2m4 0h.2m4 0h.2M8 17h.2m4 0h.2m4 0h.2"/></svg>"#;
 const CLOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>"#;
 const LOGO: &[u8] = include_bytes!("../../../assets/brand/luma-symbolic.svg");
 

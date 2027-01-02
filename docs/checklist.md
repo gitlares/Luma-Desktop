@@ -18,7 +18,9 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 
 ## Session safety · required before daily use
 
-- [ ] L24 · Implement secure session locking and authenticated unlock. Cover every output before suspension and on hotplug. Test manual lock, inactivity, lid close, wake, user switching and locker failure. Keep inactive sessions isolated.
+- [x] L68 · Verify the [manual compositor lock](session-lock.md), failed authentication, helper termination and recovery entry on two virtual displays.
+- [ ] L69 · Add a Lock Screen pane to Settings with idle timeout, sleep policy and a manual lock action. Preserve settings across sessions. Keep account management in Users & Groups.
+- [ ] L24 · Validate the lock on physical hardware. Cover every output before suspension and on hotplug. Test manual lock, inactivity, lid close, wake, user switching and locker failure. Keep inactive sessions isolated.
 - [ ] L25 · Verify bounded panel and Dock recovery while independent applications and documents stay open. Test repeated failures and a safe fallback.
 - [ ] L60 · Recover the session after a compositor crash or interrupted login. Provide a safe route back to authenticated login, prevent restart loops and restore supported applications and workspaces with user consent.
 - [ ] L61 · Recover unsaved work in native apps. Test interrupted writes, drafts and explicit discard. Distinguish reopening a window from restoring its contents.
@@ -54,7 +56,7 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 
 - [ ] L21 · Use one Settings process, window and Dock entry across concurrent section requests.
 - [ ] L22 · Move signed updates, progress, errors and rollback into Settings. Keep privileged operations outside the UI.
-- [ ] L23 · Validate account creation, authorization and login recovery in a disposable installation.
+- [ ] L23 · Show the current account in Settings. Allow editing the display name without changing the login, UID or home folder. Validate account creation, authorization and login recovery in a disposable installation.
 - [ ] L26 · Verify window movement, popups, focus and Dock pinning with GTK, Qt, Electron, browsers and Blender.
 
 ## Performance, integration and delivery

@@ -10,6 +10,10 @@ pub(super) struct Canvas {
     pub period: Duration,
     #[cfg(not(feature = "vulkan-lab"))]
     first: bool,
+    #[cfg(not(feature = "vulkan-lab"))]
+    locked: bool,
+    #[cfg(not(feature = "vulkan-lab"))]
+    clear_mirror: u8,
     /// Virtual displays only. Physical ones have two buffers of their own.
     #[cfg(not(feature = "vulkan-lab"))]
     buffer: Option<GlesRenderbuffer>,
@@ -50,6 +54,8 @@ impl Canvas {
             next: Instant::now(),
             period: period(&look),
             first: true,
+            locked: false,
+            clear_mirror: 0,
             buffer: if direct {
                 None
             } else {
@@ -94,76 +100,88 @@ impl Canvas {
     pub fn draw(
         &mut self,
         app: &mut App,
-        view: &heads::View,
+        view: Option<&heads::View>,
         papers: &wallpaper::Papers,
         scanout: Option<(&mut Dmabuf, usize)>,
     ) -> Result<bool> {
         let (width, height) = self.size();
-        let mut extra: Vec<Draw> = Vec::new();
-        app.draw_cursor(view, &mut extra)?;
-        let sliding = app.slide.offset != 0.;
-        if !sliding && let Some(win) = app.full_in(view.rect).cloned() {
-            use smithay::backend::renderer::element::AsRenderElements;
-            let windows: Vec<_> = app.current.space.elements().rev().cloned().collect();
-            for w in windows {
-                if w != win && !dialogs::belongs(&w, &win) {
-                    continue;
-                }
-                let at = app.current.space.element_location(&w).unwrap()
-                    - w.geometry().loc
-                    - view.rect.loc;
-                let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = w.render_elements(
-                    &mut app.renderer,
-                    at.to_physical_precise_round(view.scale),
-                    view.scale.into(),
-                    1.,
-                );
-                extra.extend(elements.into_iter().map(Draw::from));
-            }
+        let mut extra: Vec<Draw>;
+        if let Some(lock) = &app.lock {
+            extra = lock.scene(self.size(), self.look.scale, papers);
         } else {
-            if sliding {
-                app.slide_scene(view, &mut extra);
+            let view = view.ok_or("Missing desktop view")?;
+            extra = Vec::new();
+            app.draw_cursor(view, &mut extra)?;
+            let sliding = app.slide.offset != 0.;
+            if !sliding && let Some(win) = app.full_in(view.rect).cloned() {
+                use smithay::backend::renderer::element::AsRenderElements;
+                let windows: Vec<_> = app.current.space.elements().rev().cloned().collect();
+                for w in windows {
+                    if w != win && !dialogs::belongs(&w, &win) {
+                        continue;
+                    }
+                    let at = app.current.space.element_location(&w).unwrap()
+                        - w.geometry().loc
+                        - view.rect.loc;
+                    let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = w
+                        .render_elements(
+                            &mut app.renderer,
+                            at.to_physical_precise_round(view.scale),
+                            view.scale.into(),
+                            1.,
+                        );
+                    extra.extend(elements.into_iter().map(Draw::from));
+                }
             } else {
-                let scene = space_render_elements(
-                    &mut app.renderer,
-                    [&app.current.space],
-                    &view.output,
-                    1.,
-                )?;
-                extra.extend(scene.into_iter().map(Draw::from));
-            }
-            if let Some(bg) = papers.best((width, height)) {
-                let [x, y, w, h] = wallpaper::cover(bg.size, (width, height));
-                let src = Rectangle::new((x, y).into(), (w, h).into());
-                extra.push(
-                    TextureRenderElement::from_texture_render_buffer(
-                        (0., 0.),
-                        &bg.texture,
-                        None,
-                        Some(src),
-                        Some(view.rect.size),
-                        Kind::Unspecified,
-                    )
-                    .into(),
-                );
-            }
-            if let Err(err) = self.effects.decorate(app, view, &mut extra) {
-                eprintln!("Disabling effects: {err}");
-                app.effects = mode::Mode::parse("off").unwrap();
-                app.notify_panel("glass-off");
-                app.dirty = true;
-                return Ok(false);
+                if sliding {
+                    app.slide_scene(view, &mut extra);
+                } else {
+                    let scene = space_render_elements(
+                        &mut app.renderer,
+                        [&app.current.space],
+                        &view.output,
+                        1.,
+                    )?;
+                    extra.extend(scene.into_iter().map(Draw::from));
+                }
+                if let Some(bg) = papers.best((width, height)) {
+                    let [x, y, w, h] = wallpaper::cover(bg.size, (width, height));
+                    let src = Rectangle::new((x, y).into(), (w, h).into());
+                    extra.push(
+                        TextureRenderElement::from_texture_render_buffer(
+                            (0., 0.),
+                            &bg.texture,
+                            None,
+                            Some(src),
+                            Some(view.rect.size),
+                            Kind::Unspecified,
+                        )
+                        .into(),
+                    );
+                }
+                if let Err(err) = self.effects.decorate(app, view, &mut extra) {
+                    eprintln!("Disabling effects: {err}");
+                    app.effects = mode::Mode::parse("off").unwrap();
+                    app.notify_panel("glass-off");
+                    app.dirty = true;
+                    return Ok(false);
+                }
             }
         }
+        // Mirrors normally bypass the damage tracker. Never trust pixels from
+        // their previous desktop, including when locking for a second time.
+        let transition = self.locked != app.lock.is_some();
+        self.locked = app.lock.is_some();
+        let renderer = &mut app.renderer;
         let (mut fb, age) = match (self.buffer.as_mut(), scanout) {
-            (Some(b), _) => (app.renderer.bind(b)?, usize::from(!self.first)),
-            (None, Some((b, age))) => (app.renderer.bind(b)?, age),
+            (Some(b), _) => (renderer.bind(b)?, usize::from(!self.first)),
+            (None, Some((b, age))) => (renderer.bind(b)?, age),
             (None, None) => return Err("Missing output buffer".into()),
         };
         let result = self.tracker.render_output(
-            &mut app.renderer,
+            renderer,
             &mut fb,
-            age,
+            if transition { 0 } else { age },
             &extra,
             [0.14, 0.12, 0.26, 1.],
         )?;
@@ -197,7 +215,12 @@ impl Canvas {
             (None, Some((b, age))) => (Bind::<Dmabuf>::bind(renderer, b)?, age == 0),
             (None, None) => return Err("Missing output buffer".into()),
         };
-        if fresh {
+        if self.locked {
+            // Both scanout buffers can still contain lock artwork in the margins.
+            self.clear_mirror = 2;
+        }
+        if fresh || self.clear_mirror > 0 {
+            self.clear_mirror = self.clear_mirror.saturating_sub(1);
             let area = Rectangle::from_size(output.into());
             let mut frame = renderer.render(&mut target, area.size, Transform::Normal)?;
             frame.clear([0., 0., 0., 1.].into(), &[area])?;
@@ -216,6 +239,7 @@ impl Canvas {
             },
         )?;
         drop((source, target));
+        self.locked = false;
         self.first = false;
         // The display waits for the work that has been handed to the driver.
         // SAFETY: no arguments, and the renderer makes its own context current.
@@ -260,9 +284,7 @@ pub(super) fn follow(
         let alike = |c: &Canvas| {
             let (a, b) = (&c.look, look);
             let mirror = |l: &Look| l.role == Role::Mirror;
-            a.name == b.name
-                && (a.mode, a.scale) == (b.mode, b.scale)
-                && mirror(a) == mirror(b)
+            a.name == b.name && (a.mode, a.scale) == (b.mode, b.scale) && mirror(a) == mirror(b)
         };
         let canvas = match old.iter().position(alike) {
             Some(i) => {

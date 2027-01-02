@@ -432,3 +432,25 @@ Each display now has its own [mode, scale, position and frame pacing](../experim
 The graphics driver's own simulation still cannot bring this monitor back, as recorded before, so a real cable remains untested. Two physical displays at once, a monitor on the MacBook and the cost in CPU, memory and graphics memory have not been measured either. Each display adds two full-size buffers, or one in a virtual session, and a wallpaper of its own size. The cursor probe was not repeated.
 
 Brightness, rotation, colour profiles and Night Shift are missing from the page because Luma cannot change them yet. [Captures](screenshots/README.md#2027-01-01--displays).
+
+## January 1, 2027 · Extended displays and clipboard
+
+The owner confirmed the BenQ image at 50 Hz and after switching back to 60 Hz. The running MacBookPro12,1 session later reported both outputs enabled. HDMI-A-2 was the main BenQ GW2780 at 1920 × 1080 and 60 Hz. The internal eDP-1 panel extended to the left at 2560 × 1600, 59.972 Hz and scale 1.75. This supersedes the first dark-screen observation. Repeated hotplug and suspend recovery remain open.
+
+On Magnolia, a GTK 4 selection pasted into Brave with Control+V while Command+V failed. Build 5ca361f uses [XDG roles and temporary client modifiers](external-windows.md#clipboard) for editing. The same round trip passed with Command+V, including the address bar and a fresh GTK client after the source exited. Virtual tests cover behavior only. No physical performance comparison was taken.
+
+## January 2, 2027 · Native application icons
+
+The Dock, switcher and application browser share [original vector artwork](../assets/brand/README.md#application-icons). Settings uses three gears. Notes uses a folded sticky note. The [Trazo pencil icon](../assets/brand/concepts/text-editor.svg) is reserved for TextEdit or another future Luma text editor. Finder keeps its monochrome folder glyph in file lists.
+
+The shell embeds six SVGs and shares each image source across sizes. Terminal and Calculator use the same files in the desktop package. The intended changes are limited to the application artwork. Existing screenshots remain historical. Physical session captures, resource measurements and a packaged deployment are pending.
+
+Local verification on Linux x86-64 under Docker emulation passed all 48 GPUI tests with notifications enabled, including both locale catalogs and SVG decoding. The license inventory matched 541 package versions. A review sheet showed the GPUI raster output at 104, 52 and 24 pixels. This was an isolated artwork check outside a running session.
+
+## 1 January 2027 · Manual lock and recovery
+
+[ADR 005](architecture.md#adr-005--compositor-lock-and-local-account-verification) records the Linux-PAM decision. [Testing instructions and captures](session-lock.md) cover the production GLES path in a disposable virtual session on Magnolia. Commit `28bd8c2` passed 44 compositor tests with one ignored. The input, focus, XKB, display and recovery probes passed. The recovery probe reopened applications and enforced a three-restart limit. It skipped the optional Notes text check. The lock probe passed in English and Spanish at 1920 × 1080 and 2560 × 1600 on two virtual outputs. Additional isolated negative checks rejected a denied account and a missing PAM service. An Ubuntu container with a disposable local user separately exercised empty, wrong and correct passwords.
+
+The Rust inventory still matches 541 package versions. The new Linux dependency is the system libpam.so.0. Ubuntu's libpam0g copyright file lists BSD-3-Clause or GPL for the general source. Luma uses the system library dynamically and ships its own PAM service file. No PAM implementation, Rust dependency, system daemon or login manager is bundled with this change. The artwork uses Luma's wallpaper, system fonts and an original avatar.
+
+Physical keyboard, real display changes, idle policy, suspension and independent security review remain open. These tests provide no physical performance measurement.

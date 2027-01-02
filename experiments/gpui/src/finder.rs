@@ -5,7 +5,7 @@ use std::{
     io::{self, Read},
     path::{Path, PathBuf},
 };
-const FOLDER: &[u8] = include_bytes!("../../../assets/brand/finder.svg");
+const FOLDER: &[u8] = include_bytes!("../../../assets/brand/folder-symbolic.svg");
 const FILE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="black" stroke-width="1.6" fill="none" stroke-linejoin="round"><path d="M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8m-8 4h6"/></svg>"#;
 
 struct Item {

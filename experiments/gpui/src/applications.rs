@@ -52,6 +52,11 @@ fn classify(values: &str) -> usize {
 }
 impl Entry {
     pub fn face(&self, n: f32) -> Div {
+        match self.id.as_str() {
+            "org.luma.Terminal" => return dock::icon_for('T', n),
+            CALCULATOR_ID => return dock::icon_for('C', n),
+            _ => {}
+        }
         if let Some(path) = &self.icon {
             div()
                 .size(px(n))
@@ -154,6 +159,15 @@ fn filters_and_translations() {
     let data =
         "[Desktop Entry]\nType=Application\nExec=example %U\nName=One\nName[es]=Uno\nIcon=test\n";
     assert_eq!(parse(data, "es").unwrap().0, "Uno");
+    let action = "[Desktop Action New]\nIcon=other";
+    assert_eq!(parse(&format!("{data}{action}"), "en").unwrap().1, "test");
+    let no_icon = data.replace("Icon=test\n", "");
+    assert!(
+        parse(&format!("{no_icon}{action}"), "en")
+            .unwrap()
+            .1
+            .is_empty()
+    );
     for field in [
         "Hidden=true",
         "NoDisplay=true",

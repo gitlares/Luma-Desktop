@@ -104,7 +104,7 @@ recover() {
         luma_prepare_wallpaper "$rt" "$size" || echo "Wallpaper unavailable." >&2
     fi
     sleep 0.3
-    export LUMA_RECOVERY=1
+    if [[ -n "${LUMA_DIRECT:-}" ]]; then export LUMA_RECOVERY=1; fi
     start_server
     echo "Compositor $server"
     start_panel
@@ -135,7 +135,9 @@ while :; do
             server=
             # A clean exit or a request to stop ends the session.
             case "$status" in 0|129|130|143) exit "$status" ;; esac
-            recover "$status" || exit "$status" ;;
+            # After the display was ready, a failure must go to the login manager.
+            # Never offer an interactive rollback prompt inside a failed lock.
+            recover "$status" || exit 125 ;;
         "$panel")
             panel=
             if (( ++panel_retries <= 3 )); then

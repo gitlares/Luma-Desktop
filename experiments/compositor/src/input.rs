@@ -17,6 +17,7 @@ pub(super) enum Shortcut {
     Cancel,
     NextWindow,
     Search,
+    Lock,
     Minimize,
     Close,
     Full,
@@ -26,6 +27,16 @@ pub(super) enum Shortcut {
 }
 #[allow(non_upper_case_globals)] // XKB names, e.g. KEY_Tab
 fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
+    if !cfg!(feature = "vulkan-lab")
+        && m.ctrl
+        && m.logo
+        && !m.alt
+        && !m.shift
+        && !m.iso_level3_shift
+        && matches!(sym, KEY_q | KEY_Q)
+    {
+        return Some(Shortcut::Lock);
+    }
     // XKB resolves Control + Option + F1-F12. The kernel ignores it while we own the seat.
     if m.ctrl && m.alt && (KEY_XF86Switch_VT_1..=KEY_XF86Switch_VT_12).contains(&sym) {
         return Some(Shortcut::Console((sym - KEY_XF86Switch_VT_1 + 1) as i32));
@@ -133,6 +144,10 @@ impl App {
         }
     }
     pub(super) fn execute(&mut self, action: Shortcut) {
+        if action == Shortcut::Lock {
+            self.lock_screen(0);
+            return;
+        }
         if let Shortcut::Switch(back) = action {
             self.step_cycle(back);
             return;
@@ -148,7 +163,8 @@ impl App {
         }
         let Some(w) = self.front() else { return };
         match action {
-            Shortcut::Search
+            Shortcut::Lock
+            | Shortcut::Search
             | Shortcut::Desktop(..)
             | Shortcut::Switch(_)
             | Shortcut::Console(_) => unreachable!(),
@@ -240,6 +256,9 @@ impl App {
     }
     /// Returns the virtual terminal requested by this key. Only the seat owner can switch.
     pub(super) fn key(&mut self, code: u32, pressed: bool, time: u32) -> Option<i32> {
+        if self.lock.is_some() {
+            return None;
+        }
         if !(8..=255).contains(&code) {
             return None;
         }
@@ -273,10 +292,13 @@ impl App {
                 }
                 if pressed {
                     // Leaving must work even while a popup or the switcher owns the keyboard.
-                    if let Some(action @ Shortcut::Console(_)) = shortcut(m, k.modified_sym().raw())
+                    if let Some(action @ (Shortcut::Console(_) | Shortcut::Lock)) =
+                        shortcut(m, k.modified_sym().raw())
                     {
                         app.down.push(code);
-                        return FilterResult::Intercept(Some(action));
+                        // Nobody has logged in yet, so there is nothing to lock.
+                        let idle = greeter() && action == Shortcut::Lock;
+                        return FilterResult::Intercept((!idle).then_some(action));
                     }
                     // The login screen has no windows to manage.
                     if greeter() {
@@ -418,6 +440,9 @@ impl App {
         (None, None)
     }
     pub(super) fn refresh_pointer(&mut self) {
+        if self.lock.is_some() {
+            return;
+        }
         let ptr = self.seat.get_pointer().unwrap();
         let event = MotionEvent {
             location: self.pointer,
@@ -670,7 +695,11 @@ impl App {
             }
             Some("key") => {
                 if let (Some(c), Some(v)) = (it.next().and_then(|v| v.parse().ok()), it.next()) {
-                    self.key(c, v == "1", time);
+                    if let Some(lock) = self.lock.as_mut() {
+                        lock.key(c, v == "1");
+                    } else {
+                        self.key(c, v == "1", time);
+                    }
                 }
             }
             // Virtual stand-ins for losing and regaining the seat.
@@ -818,4 +847,33 @@ fn console_switch_is_exact_and_covers_every_terminal() {
     }
     assert_eq!(shortcut(&mods, KEY_F1), None);
     assert_eq!(shortcut(&ModifiersState::default(), KEY_F1), None);
+}
+
+#[test]
+#[cfg(not(feature = "vulkan-lab"))]
+fn lock_requires_control_command_q() {
+    let lock = ModifiersState {
+        ctrl: true,
+        logo: true,
+        ..Default::default()
+    };
+    assert_eq!(shortcut(&lock, KEY_q), Some(Shortcut::Lock));
+    assert_eq!(shortcut(&lock, KEY_Q), Some(Shortcut::Lock));
+    for other in [
+        ModifiersState {
+            shift: true,
+            ..lock
+        },
+        ModifiersState { alt: true, ..lock },
+        ModifiersState {
+            logo: false,
+            ..lock
+        },
+        ModifiersState {
+            ctrl: false,
+            ..lock
+        },
+    ] {
+        assert_ne!(shortcut(&other, KEY_q), Some(Shortcut::Lock));
+    }
 }
