@@ -92,12 +92,7 @@ fn waiting(updater: &str, note: &str) -> Option<bool> {
 fn menus(d: &Desk) -> Vec<Menu> {
     use Run::*;
     let t = ui();
-    let about = if d.mac {
-        &t.about_mac
-    } else {
-        &t.about_computer
-    };
-    let mut system = vec![item(about, "", Do(Action::About))];
+    let mut system = vec![item(&t.about_luma, "", Do(Action::About))];
     if let Some(ready) = d.update {
         let note = if ready { t.update_ready.as_str() } else { "" };
         system.push(item(&t.software_update, note, Do(Action::Update)));

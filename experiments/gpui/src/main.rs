@@ -288,7 +288,6 @@ struct Desk {
     sound_busy: bool,
     /// Light menu bar text, or none when the wallpaper could not be sampled.
     light: Option<bool>,
-    mac: bool,
     /// Whether a newer version waits, or nothing without luma-update.
     update: Option<bool>,
     about: bool,
@@ -347,7 +346,6 @@ impl Desk {
             sound: None,
             sound_busy: false,
             light: None,
-            mac: false,
             update: None,
             about: false,
             review: None,
@@ -359,7 +357,6 @@ impl Desk {
         if role == Role::Notes {
             return d;
         }
-        d.mac = hardware::is_mac();
         d.light = status::light_text();
         if role == Role::Panel {
             Self::refresh_network(cx);
