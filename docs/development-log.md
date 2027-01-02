@@ -1,5 +1,9 @@
 # Development log
 
+## January 2, 2027 · Fluir
+
+System Settings now offers a [generative screen saver](screenshots/fluir-1ed8980/README.md). The compositor animates the current wallpaper with a fresh seed per activation. The saver uses the existing idle clock and keeps display sleep and password policy independent. It starts disabled. No additional process, dependency or wallpaper is required.
+
 ## January 2, 2027 · Native print jobs
 
 [Trazo and the shared API](luma-pdf.md#native-printing) use one immutable snapshot and deliver the last matching composition. [Virtual checks](screenshots/native-print-ce79218/README.md) covered unsaved edits, page ranges, landscape, multiple pages per sheet, saving and cancellation. Linux tests passed for the panel (88), Trazo (12) and Luma PDF (10 including the staged worker). Native GPUI parent export, physical printers and performance measurements remain open.

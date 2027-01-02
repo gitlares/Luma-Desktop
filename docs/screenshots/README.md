@@ -1,5 +1,9 @@
 # Luma screenshot history
 
+## Fluir · working tree based on 1ed8980
+
+[Native screen saver, two scales](fluir-1ed8980/README.md), January 2, 2027.
+
 ## Print sheet · working tree based on 3778cae
 
 [Printer capability and layout checks](print-3778cae/README.md), January 2, 2027.
