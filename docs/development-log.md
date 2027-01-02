@@ -565,6 +565,10 @@ Not checked: physical hardware, two displays with these changes, laptop batterie
 
 The Dock now ends with Downloads and the Trash, which open in Files. Their artwork is original. 81 GPUI tests passed on Magnolia and the Trash was seen opening from the Dock in a virtual session. The Trash icon does not yet show whether it is full.
 
+## January 2, 2027 · Standard folders and default applications
+
+The sidebar lists only folders that exist, and nothing created them for a new account, so the session now creates the missing ones where `user-dirs.dirs` places them. The package declared no default applications, so text files went to whatever editor the system had, if any: `luma-mimeapps.list` makes Trazo open text and rich text and Files open folders, and a personal choice still wins. Checked on Magnolia with 87 GPUI tests and `gio mime` over a temporary data directory. Not checked on an installed package or on the MacBook.
+
 ### Updates that need new Ubuntu packages
 
 On the MacBook Pro 12,1, started from the live drive with Alpha 4, Update Now downloaded Alpha 5 and installed nothing. Alpha 5 adds CUPS, the desktop portal, AccountsService and a font package. The drive had never downloaded Ubuntu's index, so the simulated installation failed, and the helper returned a general error before the step that asks for Ubuntu packages. Settings suggested checking the connection, at the top of the card and away from the button. The helper discarded apt's explanation.
