@@ -30,6 +30,7 @@ fn labels(locale: &str) -> [&'static str; 3] {
     }
 }
 struct View {
+    handle: gpui::AnyWindowHandle,
     tabs: Vec<Tab>,
     active: usize,
     next: usize,
@@ -44,66 +45,83 @@ struct View {
     labels: [&'static str; 3],
 }
 
-fn main() {
-    let (tx, rx) = tabs::channel();
-    let default = Profile::load();
-    let tab = Tab::open(1, default, geometry(WIDTH, HEIGHT), tx.clone()).unwrap_or_else(|e| {
-        eprintln!("Luma Terminal: {e}");
-        std::process::exit(1)
-    });
+fn main() -> std::io::Result<()> {
+    let Some(owner) = luma_app::activate("org.luma.Terminal", &vec![])? else {
+        return Ok(());
+    };
     gpui_platform::application().run(move |cx| {
-        cx.open_window(
-            WindowOptions {
-                app_id: Some("org.luma.Terminal".into()),
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(WIDTH), px(HEIGHT)),
-                    cx,
-                ))),
-                titlebar: None,
-                window_background: WindowBackgroundAppearance::Transparent,
-                ..Default::default()
-            },
-            move |w, cx| {
-                w.set_window_title("Terminal");
-                cx.new(|cx| {
-                    let focus = cx.focus_handle();
-                    w.focus(&focus, cx);
-                    let lang = ["LUMA_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
-                        .into_iter()
-                        .find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))
-                        .unwrap_or_default();
-                    cx.observe_window_activation(w, |_: &mut View, _, cx| cx.notify())
-                        .detach();
-                    View::listen(rx, cx);
-                    let view = cx.weak_entity();
-                    w.on_window_should_close(cx, move |_, cx| {
-                        let _ = view.update(cx, |v: &mut View, cx| v.close(true, cx));
-                        false
-                    });
-                    View {
-                        tabs: vec![tab],
-                        active: 0,
-                        next: 2,
-                        tx,
-                        default,
-                        overlay: None,
-                        query: String::new(),
-                        found: true,
-                        es: labels(&lang)[0] == "Cerrar",
-                        drag: None,
-                        focus,
-                        labels: labels(&lang),
-                    }
-                })
-            },
-        )
-        .detach_and_log_err(cx);
+        owner.listen(cx, |_, cx| open(cx));
+        open(cx);
         cx.activate(true);
     });
+    Ok(())
 }
-
+fn open(cx: &mut gpui::App) {
+    let (tx, rx) = tabs::channel();
+    let default = Profile::load();
+    let Ok(tab) = Tab::open(1, default, geometry(WIDTH, HEIGHT), tx.clone()) else {
+        eprintln!("Luma Terminal: PTY unavailable");
+        if cx.windows().is_empty() {
+            cx.quit()
+        }
+        return;
+    };
+    cx.open_window(
+        WindowOptions {
+            app_id: Some("org.luma.Terminal".into()),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(WIDTH), px(HEIGHT)),
+                cx,
+            ))),
+            titlebar: None,
+            window_background: WindowBackgroundAppearance::Transparent,
+            ..Default::default()
+        },
+        move |w, cx| {
+            w.set_window_title("Terminal");
+            cx.new(|cx| {
+                let focus = cx.focus_handle();
+                w.focus(&focus, cx);
+                let lang = ["LUMA_LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
+                    .into_iter()
+                    .find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))
+                    .unwrap_or_default();
+                cx.observe_window_activation(w, |_: &mut View, _, cx| cx.notify())
+                    .detach();
+                View::listen(rx, cx);
+                let view = cx.weak_entity();
+                w.on_window_should_close(cx, move |_, cx| {
+                    let _ = view.update(cx, |v: &mut View, cx| v.close(true, cx));
+                    false
+                });
+                View {
+                    handle: w.window_handle(),
+                    tabs: vec![tab],
+                    active: 0,
+                    next: 2,
+                    tx,
+                    default,
+                    overlay: None,
+                    query: String::new(),
+                    found: true,
+                    es: labels(&lang)[0] == "Cerrar",
+                    drag: None,
+                    focus,
+                    labels: labels(&lang),
+                }
+            })
+        },
+    )
+    .detach_and_log_err(cx);
+}
 impl View {
+    fn close_window(&self, cx: &mut Context<Self>) {
+        let h = self.handle;
+        cx.defer(move |cx| {
+            let _ = h.update(cx, |_, w, _| w.remove_window());
+        });
+    }
     fn tab(&mut self) -> &mut Tab {
         &mut self.tabs[self.active]
     }
@@ -117,7 +135,7 @@ impl View {
             self.overlay = Some(Overlay::Confirm(all));
             cx.notify();
         } else if all {
-            cx.quit()
+            self.close_window(cx)
         } else {
             self.remove(self.active, cx)
         }
@@ -167,7 +185,7 @@ impl View {
                 }
                 Overlay::Confirm(all) if !e.is_held && (name == "enter" || name == "return") => {
                     if all {
-                        cx.quit()
+                        self.close_window(cx)
                     } else {
                         self.remove(self.active, cx);
                     }
@@ -181,6 +199,7 @@ impl View {
         if (cmd || linux) && !e.is_held {
             match name {
                 "t" => return self.new_tab(w, cx),
+                "n" => return cx.defer(open),
                 "," => {
                     self.overlay = Some(Overlay::Profiles);
                     cx.notify();
@@ -219,7 +238,13 @@ impl View {
             }
             match action {
                 CommandAction::CloseWindow => self.close(false, cx),
-                CommandAction::QuitApplication => self.close(true, cx),
+                CommandAction::QuitApplication => cx.defer(|cx| {
+                    for h in cx.windows() {
+                        if let Some(h) = h.downcast::<View>() {
+                            let _ = h.update(cx, |v, _, cx| v.close(true, cx));
+                        }
+                    }
+                }),
                 CommandAction::Copy => {
                     let tab = self.tab();
                     if let Some(s) = tab.grid.selected(&tab.session.term) {
@@ -425,7 +450,7 @@ impl View {
                             MouseButton::Left,
                             cx.listener(move |v, _, _, cx| {
                                 if all {
-                                    cx.quit()
+                                    v.close_window(cx)
                                 } else {
                                     v.remove(v.active, cx)
                                 }

@@ -156,7 +156,7 @@ impl View {
     }
     pub fn remove(&mut self, i: usize, cx: &mut Context<Self>) {
         if self.tabs.len() == 1 {
-            cx.quit();
+            self.close_window(cx);
             return;
         }
         self.tabs.remove(i);
