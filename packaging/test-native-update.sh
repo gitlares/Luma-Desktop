@@ -79,8 +79,16 @@ code=0; "$helper" --install 3 >/dev/null || code=$?
 test "$code" = 11
 grep -q luma-test-extra /var/log/luma-update.log
 test "$(dpkg-query -W -f='${Version}' luma-desktop)" = 1
-"$helper" --with-dependencies 3 >/tmp/result
-test "$(sed -n '2p' /tmp/result)" = 3
+before=$(grep -c luma-desktop_3 /tmp/http.log)
+test "$before" -gt 0
+"$helper" --with-dependencies 3 --progress >/tmp/result
+test "$before" = "$(grep -c luma-desktop_3 /tmp/http.log)"
+grep '^progress ' /tmp/result | cut -d' ' -f2 >/tmp/percent
+sort -nc /tmp/percent
+test "$(tail -1 /tmp/percent)" = 99
+test "$(wc -l </tmp/percent)" -gt 5
+grep -q '^progress [0-9]* install$' /tmp/result
+test "$(grep -v '^progress ' /tmp/result | sed -n '2p')" = 3
 dpkg-query -W luma-test-extra >/dev/null
 kill "$server"
-echo "PASS signed channel switching, notes, version pin, new Ubuntu dependency, offline reason, upgrade (OS=${TEST_OS:-0}), failed signature and offline rollback"
+echo "PASS signed channel switching, notes, version pin, new Ubuntu dependency without a second download, progress, offline reason, upgrade (OS=${TEST_OS:-0}), failed signature and offline rollback"

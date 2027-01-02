@@ -1,6 +1,9 @@
 //! The desktop never parses terminal prompts. The package helper owns APT and rollback.
 use super::*;
-use std::{io::Write, process::Stdio};
+use std::{
+    io::{BufRead, BufReader, Write},
+    process::{Child, ChildStdout, Stdio},
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Job {
@@ -73,7 +76,73 @@ enum Failure {
     Download,
     Other,
 }
-fn run(job: Job, version: String, mut secret: Vec<u8>) -> Result<Report, Failure> {
+/// How much of the job is done, and whether it already installs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Progress {
+    percent: u8,
+    installing: bool,
+}
+impl Progress {
+    fn parse(line: &str) -> Option<Self> {
+        let (percent, stage) = line.strip_prefix("progress ")?.split_once(' ')?;
+        Some(Self {
+            percent: percent.parse::<u8>().ok()?.min(100),
+            installing: stage == "install",
+        })
+    }
+}
+/// A helper at work. Each step waits off the render thread for the next line that matters.
+struct Running {
+    job: Job,
+    child: Child,
+    out: BufReader<ChildStdout>,
+    text: String,
+}
+enum Step {
+    At(Progress, Running),
+    End(Result<Report, Failure>),
+}
+impl Running {
+    fn step(mut self) -> Step {
+        loop {
+            let mut line = String::new();
+            match self.out.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => match Progress::parse(line.trim_end()) {
+                    Some(at) => return Step::At(at, self),
+                    None => self.text.push_str(&line),
+                },
+            }
+        }
+        Step::End(self.finish())
+    }
+    fn finish(mut self) -> Result<Report, Failure> {
+        let status = self.child.wait().map_err(|_| Failure::Other)?;
+        match status.code() {
+            Some(0) => Report::parse(&self.text, locale::language() == "es").ok_or(Failure::Other),
+            Some(1) if self.job != Read => Err(Failure::Password),
+            Some(10) => Err(Failure::Busy),
+            Some(11) => Err(Failure::Dependencies),
+            Some(12) => Err(Failure::Download),
+            _ => Err(Failure::Other),
+        }
+    }
+}
+/// Open the new desktop. Only a live drive can log in again by itself, so anywhere else this
+/// returns to the login screen.
+fn restart() {
+    let restarted = Command::new("/usr/bin/sudo")
+        .args(["-n", "--", UPDATER, "--restart"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !restarted {
+        about::Power::LogOut.run();
+    }
+}
+fn run(job: Job, version: String, mut secret: Vec<u8>) -> Result<Running, Failure> {
     let mut cmd = if job == Read {
         Command::new(UPDATER)
     } else {
@@ -88,7 +157,7 @@ fn run(job: Job, version: String, mut secret: Vec<u8>) -> Result<Report, Failure
     };
     cmd.arg(job.flag());
     if job.changes_packages() {
-        cmd.arg(version);
+        cmd.args([version.as_str(), "--progress"]);
     }
     let child = cmd
         .stdout(Stdio::piped())
@@ -108,19 +177,13 @@ fn run(job: Job, version: String, mut secret: Vec<u8>) -> Result<Report, Failure
             .and_then(|_| stdin.write_all(b"\n"));
     }
     secret.fill(0);
-    let out = child.wait_with_output().map_err(|_| Failure::Other)?;
-    match out.status.code() {
-        Some(0) => Report::parse(
-            &String::from_utf8_lossy(&out.stdout),
-            locale::language() == "es",
-        )
-        .ok_or(Failure::Other),
-        Some(1) if job != Read => Err(Failure::Password),
-        Some(10) => Err(Failure::Busy),
-        Some(11) => Err(Failure::Dependencies),
-        Some(12) => Err(Failure::Download),
-        _ => Err(Failure::Other),
-    }
+    let out = BufReader::new(child.stdout.take().ok_or(Failure::Other)?);
+    Ok(Running {
+        job,
+        child,
+        out,
+        text: String::new(),
+    })
 }
 pub(super) struct State {
     pub(super) available: bool,
@@ -129,6 +192,9 @@ pub(super) struct State {
     confirm: Option<Job>,
     auth: Option<Job>,
     password: Vec<u8>,
+    progress: Option<Progress>,
+    /// A change finished and the desktop still runs the version before it.
+    restart: bool,
     message: Option<&'static str>,
     fresh: bool,
 }
@@ -141,6 +207,8 @@ impl Default for State {
             confirm: None,
             auth: None,
             password: Vec::new(),
+            progress: None,
+            restart: false,
             message: None,
             fresh: false,
         }
@@ -200,13 +268,31 @@ impl Settings {
         u.cancel();
         u.busy = Some(job);
         u.message = None;
+        u.progress = None;
         u.fresh = false;
         cx.notify();
         cx.spawn(async move |view, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { run(job, version, password) })
+            let work = cx.background_executor().clone();
+            let mut step = work
+                .spawn(async move {
+                    match run(job, version, password) {
+                        Ok(running) => running.step(),
+                        Err(failure) => Step::End(Err(failure)),
+                    }
+                })
                 .await;
+            let result = loop {
+                match step {
+                    Step::End(result) => break result,
+                    Step::At(at, running) => {
+                        let _ = view.update(cx, |s, cx| {
+                            s.updates.progress = Some(at);
+                            cx.notify()
+                        });
+                        step = work.spawn(async move { running.step() }).await;
+                    }
+                }
+            };
             let _ = view.update(cx, |s, cx| {
                 let u = &mut s.updates;
                 u.busy = None;
@@ -216,7 +302,8 @@ impl Settings {
                         u.report = report;
                         u.fresh = job != Read;
                         if job.changes_packages() {
-                            u.message = Some(&t.update_done)
+                            u.message = Some(&t.update_done);
+                            u.restart = true;
                         }
                     }
                     Err(Failure::Password) if s.page == Self::update_page() => {
@@ -314,11 +401,40 @@ impl Settings {
             );
         let actions = || row().gap(px(8.)).justify_end();
         if let Some(job) = u.busy {
-            return body.child(card.child(if job.changes_packages() {
-                t.update_working.as_str()
+            if !job.changes_packages() {
+                return body.child(card.child(t.loading.as_str()));
+            }
+            let at = u.progress.unwrap_or(Progress {
+                percent: 0,
+                installing: job == Restore,
+            });
+            let stage = if at.installing {
+                &t.update_working
             } else {
-                t.loading.as_str()
-            }));
+                &t.update_downloading
+            };
+            return body.child(
+                card.child(
+                    row()
+                        .justify_between()
+                        .child(stage.as_str())
+                        .child(div().text_color(c.muted).child(format!("{} %", at.percent))),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .h(px(6.))
+                        .rounded_full()
+                        .bg(c.selection)
+                        .child(
+                            div()
+                                .h_full()
+                                .w(relative(f32::from(at.percent) / 100.))
+                                .rounded_full()
+                                .bg(c.accent),
+                        ),
+                ),
+            );
         }
         if u.auth.is_some() {
             return body.child(
@@ -379,7 +495,24 @@ impl Settings {
         if let Some(message) = u.message {
             card = card.child(strong().child(message))
         }
-        if !r.next.is_empty() {
+        if u.restart {
+            card = card.child(
+                actions().child(
+                    div()
+                        .id("restart")
+                        .rounded(px(9.))
+                        .px(px(12.))
+                        .py(px(6.))
+                        .bg(c.accent)
+                        .text_color(white())
+                        .cursor_pointer()
+                        .child(t.update_restart.as_str())
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            cx.background_executor().spawn(async { restart() }).detach()
+                        })),
+                ),
+            )
+        } else if !r.next.is_empty() {
             card = card.child(actions().child(button(
                 "install",
                 t.update_install.clone(),
@@ -453,6 +586,19 @@ mod tests {
         );
         assert_eq!(version_label("1.0"), "1.0");
         assert_eq!(version_label(""), "");
+    }
+    #[::core::prelude::v1::test]
+    fn progress_lines() {
+        let at = |percent, installing| {
+            Some(Progress {
+                percent,
+                installing,
+            })
+        };
+        assert_eq!(Progress::parse("progress 7 download"), at(7, false));
+        assert_eq!(Progress::parse("progress 100 install"), at(100, true));
+        assert_eq!(Progress::parse("development"), None);
+        assert_eq!(Progress::parse("progress x install"), None);
     }
     #[::core::prelude::v1::test]
     fn reports() {

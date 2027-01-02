@@ -5,7 +5,7 @@
 # Options: --failed is for luma-session, after a new version could not start. --check is for
 # the daily timer. It leaves a note for the Luma menu and never installs anything.
 set -u
-mode=${1:-}
+mode=${1:-} progress=${3:-}
 lang=${LUMA_UPDATE_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
 if [ "$mode" != --status ] && [ "$(id -u)" != 0 ]; then
     exec sudo /usr/bin/env LUMA_UPDATE_LANG="$lang" "$0" "$@"
@@ -53,7 +53,9 @@ pretty() { sed -E 's/.*git(....)(..)(..)(..)(..)\.(.*)/\1-\2-\3 \4:\5 (\6)/' <<<
 settle() {
     local now; now=$(installed)
     if [ -d "$store/new" ]; then
-        if [ "$(stored new)" = "$now" ]; then promote; else rm -rf "$store/new"; fi
+        if [ "$(stored new)" = "$now" ]; then promote
+        # The user just allowed Ubuntu packages for this download. Keep it.
+        elif [ "$mode" != --with-dependencies ]; then rm -rf "$store/new"; fi
     fi
     if [ -d "$store/swap" ]; then
         [ -d "$store/current" ] || mv "$store/previous" "$store/current"
@@ -152,6 +154,26 @@ report() {
         printf '%s\n' "$(sed -n "s/^X-Luma-Notes-$lang: //Ip" <<<"$details" | head -1)"
     done
 }
+# With --progress as the third argument, print "progress PERCENT download|install" lines before
+# the report. Run a command and turn apt's own percentages into the part FROM-TO of one bar.
+meter() {
+    local stage=$1 from=$2 to=$3 last=-1 line at; shift 3
+    if [ "$progress" != --progress ]; then "$@" >&2; return; fi
+    echo "progress $from $stage"
+    "$@" -o APT::Status-Fd=3 3>&1 >&2 | while IFS= read -r line; do
+        [[ $line =~ ^(dl|pm)status:[^:]*(:[a-z0-9]+)?:([0-9]+)(\.[0-9]+)?: ]] || continue
+        at=$((from + (to - from) * BASH_REMATCH[3] / 100))
+        [ "$at" -gt "$last" ] || continue
+        last=$at; echo "progress $at $stage"
+    done
+    return "${PIPESTATUS[0]}"
+}
+complete() {
+    local pkg
+    for pkg in "${packages[@]}"; do
+        [ "$(dpkg-deb -f "$store/$1/$pkg"_*.deb Version 2>/dev/null)" = "$2" ] || return 1
+    done
+}
 # Download a complete, signed version before replacing anything. Never mix revisions.
 fetch_version() {
     local target=$1 version=$2 pkg
@@ -159,8 +181,8 @@ fetch_version() {
     for pkg in "${packages[@]}"; do exact+=("$pkg=$version"); done
     rm -rf "$store/$target"
     install -d -m755 -o _apt "$store/$target" || return 2
-    (cd "$store/$target" && apt-get "${luma[@]}" -q download "${exact[@]}") >&2 || return 2
-    [ "$(stored "$target")" = "$version" ]
+    (cd "$store/$target" && apt-get "${luma[@]}" -q download "${exact[@]}" "${@:3}") || return 2
+    complete "$target" "$version"
 }
 apply_version() {
     local which=new plan
@@ -169,7 +191,7 @@ apply_version() {
     now=$(installed) || return 2
     # A rollback must be possible even if the next installation is interrupted.
     if [ "$(stored current)" != "$now" ]; then
-        fetch_version seed "$now" || return 12
+        meter download 0 5 fetch_version seed "$now" || return 12
         rm -rf "$store/current"
         mv "$store/seed" "$store/current" || return 2
     fi
@@ -177,9 +199,11 @@ apply_version() {
         [ -n "$1" ] && [ "$1" = "$(stored previous)" ] || return 2
         which=previous
     else
-        apt-get "${luma[@]}" -qq update >&2 || return 12
+        meter download 5 10 apt-get "${luma[@]}" -qq update || return 12
         [ "$1" = "$(candidate)" ] && dpkg --compare-versions "$1" gt "$now" || return 2
-        fetch_version new "$1" || return 12
+        if [ "$mode" != --with-dependencies ] || ! complete new "$1"; then
+            meter download 10 60 fetch_version new "$1" || return 12
+        fi
     fi
     if [ "$mode" != --with-dependencies ]; then
         # Without Ubuntu's index, as on a new live drive, apt cannot find a new dependency and
@@ -193,9 +217,12 @@ apply_version() {
             return 11
         fi
     else
-        apt-get -qq update >&2 || return 12
+        meter download 10 30 apt-get -qq update || return 12
     fi
-    if put "$which" >&2 && [ "$(installed)" = "$1" ]; then
+    local from=60
+    case $mode in --restore) from=0 ;; --with-dependencies) from=30 ;; esac
+    # Triggers still run after apt's last percentage.
+    if meter install "$from" 99 put "$which" && [ "$(installed)" = "$1" ]; then
         if [ "$which" = previous ]; then swap; else promote; fi || return 2
         rm -f "$ready"
     else
@@ -208,6 +235,7 @@ apply_version() {
 # anything else. Keep what apt said during the last request.
 if [ "$mode" != --status ]; then
     exec 2>/var/log/luma-update.log
+    chmod 644 /var/log/luma-update.log
     if grep -qw boot=casper /proc/cmdline && ! saving; then
         echo "This drive is not saving changes, so Luma cannot be updated." >&2
         exit 2
@@ -227,6 +255,15 @@ case "$mode" in
         apt-get "${luma[@]}" -o "Dir::Etc::sourcelist=$tmp" -qq update >&2 || exit 12
         mv -f "$tmp" "$source" || exit 2
         mark_available ;;
+    --restart)
+        # A live drive logs in by itself once per start. Allow it again, so that the new desktop
+        # opens without a password screen. Elsewhere, or with another person's session open,
+        # Settings logs out instead.
+        grep -qw boot=casper /proc/cmdline && systemctl is-active -q greetd || exit 2
+        ! systemctl is-active -q 'luma-switch@*' || exit 2
+        rm -f /run/greetd.run
+        systemctl restart --no-block greetd || exit 2
+        exit 0 ;;
     --install|--restore|--with-dependencies)
         apply_version "${2:-}" || exit $? ;;
     *) exit 2 ;;

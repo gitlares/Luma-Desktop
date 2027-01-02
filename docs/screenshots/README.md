@@ -227,3 +227,7 @@ Magnolia, virtual session, 1920×1080 at scale 1, demo files.
 ## Updates that need Ubuntu packages · January 2, 2027
 
 QEMU with llvmpipe, 1280 × 800 at 1×, live image f436dd6, Alpha 4 packages with the fixed shell and updater, English. [Failed download](2027-01-02-update-dependencies/download-failed.png), [Ubuntu packages](2027-01-02-update-dependencies/ubuntu-packages.png), [done](2027-01-02-update-dependencies/done.png) and [Log Out after an update](2027-01-02-update-dependencies/log-out-after-update.png). Incomplete tiles belong to this virtual display. Demo data only.
+
+## Update progress and restart · January 2, 2027
+
+QEMU with llvmpipe, 1280 × 800 at 1×, live image f436dd6, English, with a local stand-in called Alpha 6 that was never published. [Downloading](2027-01-02-update-progress/downloading.png), [installing](2027-01-02-update-progress/installing.png) and [Restart Luma](2027-01-02-update-progress/restart.png). Incomplete tiles belong to this virtual display. Demo data only.
