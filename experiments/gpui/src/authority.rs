@@ -59,6 +59,7 @@ pub enum Failure {
     WrongPassword,
     WeakPassword,
     LastAdmin,
+    LoggedIn,
     Other,
 }
 /// A question from polkit. The reply says whether someone was authenticated.
@@ -393,6 +394,11 @@ async fn perform(bus: &Connection, polkit: &Proxy<'_>, change: Change) -> Result
             let all = accounts::list();
             if uid == accounts::me() || accounts::last_admin(&all, uid) {
                 return Err(Failure::LastAdmin);
+            }
+            // The programs of a deleted user would keep running, and a new account could get
+            // the same number. The system keeps this folder for as long as someone is logged in.
+            if std::path::Path::new(&format!("/run/user/{uid}")).exists() {
+                return Err(Failure::LoggedIn);
             }
             let _: () = manager.ask("DeleteUser", &(uid as i64, files))
                 .await

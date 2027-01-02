@@ -54,6 +54,7 @@ pub struct Text {
     pub exists: String,
     pub invalid: String,
     pub last_admin: String,
+    pub logged_in: String,
     pub failed: String,
     pub login_password: String,
     pub login_wrong: String,
@@ -273,6 +274,7 @@ impl Settings {
                             Failure::WrongPassword => Some(&t().wrong),
                             Failure::WeakPassword => Some(&t().weak),
                             Failure::LastAdmin => Some(&t().last_admin),
+                            Failure::LoggedIn => Some(&t().logged_in),
                             Failure::Other => Some(&t().failed),
                         };
                         if let Some(sheet) = &mut s.users.sheet {
