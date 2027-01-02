@@ -129,3 +129,14 @@ The Spanish Trackpad page was exercised with virtual devices on Magnolia at 1920
 - [ ] L57 · Complete Finder with macOS interaction parity. Check sidebar locations, mounted drives, search, view modes, tabs, Quick Look, drag and drop, keyboard navigation, file operations, conflict handling and undo.
 - [ ] L58 · Add Bluetooth management in Settings and the menu bar. Test discovery, pairing confirmation, connect, disconnect, forget, reconnect and unavailable adapters.
 - [ ] L59 · Handle stale repository metadata during updates. Reproduce an old InRelease paired with a new Packages index. Retry safely with fresh metadata, retain the last verified index on failure and preserve signature and digest verification.
+
+## Native application lifecycle
+
+- [ ] L70 · Enforce the [single-instance policy](application-architecture.md) across direct and desktop launches in two physical sessions.
+- [ ] L71 · Verify multi-document Trazo, staged quit, independent history and duplicate file handling on the physical desktop (L33).
+- [ ] L72 · Repeat the graphical process audit on a packaged session with the panel, plugins, Notes and transient shell utilities (L27, L47).
+- [ ] L73 · Check simultaneous activation, focus tokens, Settings sections (L21), Dock, search and file associations.
+- [ ] L74 · Validate draft recovery after disk exhaustion, interrupted saves, session loss and explicit discard (L60, L61).
+- [ ] L75 · Verify multi-window close and PTY independence with active jobs and separate Spaces on Magnolia.
+- [ ] L76 · Compare shared resource retention, GPU allocations, frame pacing, power and font coverage on physical hardware (L28, L29, L30).
+- [ ] L77 · Run [automated lifecycle probes](../benchmarks/application-lifecycle/README.md) in the release gate and verify against the installed build.

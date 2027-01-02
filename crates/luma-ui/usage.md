@@ -59,3 +59,7 @@ Before marking a component verified, record the target behavior, observed result
 | Panel, Dock and launcher | GPUI shell surfaces in the same package | Reuse applicable controls. Ordinary window buttons do not belong on these surfaces. |
 
 GNOME Calculator and Ptyxis are external clients. The compositor has no UI crate requirement. Current shared controls do not yet cover all native menus, appearance tokens, accessibility semantics or macOS window behaviors.
+
+## Application boundary
+
+Use this crate for shared window controls, toolbar actions, navigation, interaction patterns and tokens. Check existing controls before adding another. Use [luma-app](../luma-app/src/lib.rs) for session activation before graphics startup. Keep document registries, file policy, terminal sessions and application actions with the owner.
