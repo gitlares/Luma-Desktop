@@ -4,8 +4,11 @@ use super::*;
 use accounts::{Account, avatar};
 use field::Field;
 use greetd::Outcome;
+use sessions::Session;
 use std::{fs, path::PathBuf};
 
+/// luma-greeter ends without a text login after this.
+const LEFT: i32 = 10;
 const SESSION: &str = "/usr/bin/luma-session";
 /// The last person who logged in, kept in greetd's own folder.
 fn memory() -> Option<PathBuf> {
@@ -14,6 +17,8 @@ fn memory() -> Option<PathBuf> {
 struct Greeter {
     focus: FocusHandle,
     people: Vec<Account>,
+    /// Sessions that are still open, locked and on their own consoles.
+    inside: Vec<Session>,
     chosen: usize,
     password: Field,
     busy: bool,
@@ -66,10 +71,18 @@ impl Greeter {
     fn new(people: Vec<Account>, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
+        // Someone may have opened a session while this screen was hidden.
+        cx.observe_window_activation(w, |v, _, cx| {
+            v.inside = sessions::running();
+            cx.notify();
+        })
+        .detach();
+        let wanted = std::env::var("LUMA_PERSON").ok().and_then(|n| n.parse::<u32>().ok());
         let last = memory().and_then(|p| fs::read_to_string(p).ok());
         let chosen = people
             .iter()
-            .position(|a| last.as_deref().map(str::trim) == Some(&a.name))
+            .position(|a| Some(a.uid) == wanted)
+            .or_else(|| people.iter().position(|a| last.as_deref().map(str::trim) == Some(&a.name)))
             .unwrap_or(0);
         cx.spawn(async move |view, cx| {
             loop {
@@ -79,6 +92,7 @@ impl Greeter {
                     .await;
                 let alive = view.update(cx, |v, cx| {
                     v.battery = status::Battery::read();
+                    v.inside = sessions::running();
                     cx.notify()
                 });
                 if alive.is_err() {
@@ -90,6 +104,7 @@ impl Greeter {
         Self {
             focus,
             people,
+            inside: sessions::running(),
             chosen,
             password: Field::new(true),
             busy: false,
@@ -131,9 +146,33 @@ impl Greeter {
         }
         cx.notify();
     }
+    /// The console where this person already has a session.
+    fn console(&self, i: usize) -> Option<i32> {
+        let uid = self.people.get(i)?.uid;
+        self.inside.iter().find(|s| s.uid == uid).map(|s| s.console)
+    }
+    /// Shows that session, which asks for the password itself. Only the first login screen
+    /// stays for the next person.
+    fn enter(&mut self, console: i32, cx: &mut Context<Self>) {
+        switch::console(console);
+        let first = std::env::var("XDG_VTNR").is_ok_and(|n| n.parse() == Ok(sessions::FIRST));
+        if !first {
+            self.busy = true;
+            cx.spawn(async move |_, cx| {
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+                std::process::exit(LEFT);
+            })
+            .detach();
+        }
+        cx.notify();
+    }
     fn submit(&mut self, cx: &mut Context<Self>) {
         if self.busy {
             return;
+        }
+        self.inside = sessions::running();
+        if let Some(n) = self.console(self.chosen) {
+            return self.enter(n, cx);
         }
         let (name, uid) = {
             let a = &self.people[self.chosen];
@@ -238,6 +277,23 @@ impl Greeter {
                 .cursor_pointer()
                 .hover(|s| s.opacity(1.))
                 .on_click(cx.listener(move |v, _, _, cx| v.choose(i, cx)));
+        }
+        if self.console(i).is_some() {
+            return card.child(
+                row()
+                    .id("continue")
+                    .h(px(30.))
+                    .px(px(18.))
+                    .rounded_full()
+                    .text_size(px(13.))
+                    .bg(rgba(0xffffff38))
+                    .border_1()
+                    .border_color(rgba(0xffffff55))
+                    .cursor_pointer()
+                    .child(ui().users.login_open.as_str())
+                    .on_click(cx.listener(|v, _, _, cx| v.submit(cx))),
+            )
+            .child(div().h(px(34.)));
         }
         let go = row()
             .id("log-in")

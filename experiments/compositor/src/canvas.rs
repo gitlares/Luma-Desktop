@@ -106,8 +106,13 @@ impl Canvas {
     ) -> Result<bool> {
         let (width, height) = self.size();
         let mut extra: Vec<Draw>;
-        if let Some(lock) = &app.lock {
-            extra = lock.scene(self.size(), self.look.scale, papers);
+        if app.lock.is_some() {
+            extra = Vec::new();
+            if let Some(view) = view {
+                app.draw_cursor(view, &mut extra)?;
+            }
+            let lock = app.lock.as_ref().unwrap();
+            extra.extend(lock.scene(self.size(), self.look.scale, papers));
         } else {
             let view = view.ok_or("Missing desktop view")?;
             extra = Vec::new();

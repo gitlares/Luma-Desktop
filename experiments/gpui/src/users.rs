@@ -53,6 +53,7 @@ pub struct Text {
     pub mismatch: String,
     pub exists: String,
     pub invalid: String,
+    pub no_name: String,
     pub last_admin: String,
     pub logged_in: String,
     pub failed: String,
@@ -61,6 +62,7 @@ pub struct Text {
     pub login_hint: String,
     pub login_text: String,
     pub login_busy: String,
+    pub login_open: String,
     pub login_date: String,
     pub login_clock: String,
     pub login_days: [String; 7],
@@ -187,7 +189,11 @@ impl Settings {
     fn open_sheet(&mut self, kind: Kind, uid: u32, cx: &mut Context<Self>) {
         self.close_sheet();
         self.searching = false;
-        self.users.sheet = Some(Sheet::new(kind, uid));
+        let mut sheet = Sheet::new(kind, uid);
+        if kind == Kind::Info {
+            sheet.fields = self.users.find(uid).map(|a| Field::with(&a.full)).into_iter().collect();
+        }
+        self.users.sheet = Some(sheet);
         if kind == Kind::Picture {
             cx.spawn(async move |view, cx| {
                 let found = cx.background_executor().spawn(async { pictures() }).await;
@@ -257,6 +263,8 @@ impl Settings {
                 s.users.load();
                 match result {
                     Ok(()) => {
+                        // The menu bar lists the same people.
+                        window_command("preferences", "");
                         // The picture keeps its path, so drop the decoded copy.
                         if let Some(path) = photo {
                             ImageSource::from(path).remove_asset(cx);
@@ -351,7 +359,14 @@ impl Settings {
                 self.perform(Change::Delete { uid, files }, None, cx)
             }
             Kind::Info => {
-                self.close_sheet();
+                let full = f[0].as_str().trim().to_owned();
+                if self.users.find(uid).is_none_or(|a| a.full == full) {
+                    self.close_sheet();
+                } else if accounts::valid_full(&full) {
+                    self.perform(Change::Rename { uid, full }, None, cx);
+                } else {
+                    self.users.error = Some(&t().no_name);
+                }
                 cx.notify()
             }
             Kind::Picture => (),
@@ -764,7 +779,8 @@ impl Settings {
                             .child(strong().text_size(px(15.)).child(account.full.clone())),
                     )
                     .child(
-                        self.group()
+                        self.form(&[(&t().full, &t().full)], cx)
+                            .child(self.separator())
                             .child(
                                 line(&t().account).h(px(44.)).child(
                                     div().text_color(c.muted).child(account.name.clone()),
@@ -807,12 +823,7 @@ impl Settings {
                                 ))
                             }))
                             .child(self.pill("done", &t().done, true).on_click(cx.listener(
-                                |s, _, _, cx| {
-                                    if !s.users.busy {
-                                        s.close_sheet();
-                                        cx.notify()
-                                    }
-                                },
+                                |s, _, _, cx| s.submit_sheet(cx),
                             ))),
                     )
             }

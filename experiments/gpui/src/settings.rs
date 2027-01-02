@@ -4,6 +4,8 @@ use super::*;
 mod appearance;
 #[path = "displays.rs"]
 mod displays;
+#[path = "lockscreen.rs"]
+pub mod lockscreen;
 #[path = "mouse.rs"]
 mod mouse;
 #[path = "trackpad.rs"]
@@ -126,6 +128,7 @@ pub(super) struct Settings {
     password: String,
     net_message: Option<&'static str>,
     users: users::Users,
+    lock: lockscreen::Page,
 }
 pub fn run(network: bool) {
     gpui_platform::application().run(move |cx: &mut App| {
@@ -178,6 +181,7 @@ pub fn run(network: bool) {
                         password: String::new(),
                         net_message: None,
                         users: Default::default(),
+                        lock: lockscreen::Page::load(),
                     };
                     view.users.load();
                     if let Some(control) = std::env::var_os("LUMA_CONTROL")
@@ -475,7 +479,7 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 9] {
+    fn categories() -> [&'static str; 10] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
@@ -486,6 +490,7 @@ impl Settings {
             &ui().trackpad,
             &ui().mouse,
             &ui().users.title,
+            &ui().lock.title,
         ]
     }
     /// Pages about a device are only listed while there is one.
@@ -514,6 +519,11 @@ impl Settings {
                 &ui().users.password,
                 &ui().users.auto,
                 &ui().users.administrator,
+            ],
+            lockscreen::PAGE => [
+                &ui().lock.password,
+                &ui().lock.message,
+                &ui().lock_screen,
             ],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
@@ -549,6 +559,7 @@ impl Settings {
     fn show(&mut self, i: usize, cx: &mut Context<Self>) {
         self.cancel_join();
         self.users.load();
+        self.lock = lockscreen::Page::load();
         self.page = i;
         if i == wallpaper::PAGE {
             self.load_gallery(cx);
@@ -589,6 +600,9 @@ impl Settings {
                 _ => {}
             }
             cx.notify();
+            return;
+        }
+        if self.page == lockscreen::PAGE && !self.searching && self.lock_key(k, cx) {
             return;
         }
         if k.modifiers.platform {
@@ -814,6 +828,7 @@ impl Render for Settings {
             (displays::PAGE, displays::SYMBOL, 0x1e8bfa),
             (1, BAR, 0x929298),
             (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
+            (lockscreen::PAGE, lockscreen::SYMBOL, 0x1c1c1e),
             (users::PAGE, users::SYMBOL, 0x3f8cf4),
             (mouse::PAGE, mouse::SYMBOL, 0x8e8e93),
             (trackpad::PAGE, trackpad::SYMBOL, 0x6e6e73),
@@ -972,6 +987,7 @@ impl Render for Settings {
                 displays::PAGE => content = content.child(self.displays_view(cx)),
                 trackpad::PAGE => content = content.child(self.trackpad_view(cx)),
                 mouse::PAGE => content = content.child(self.mouse_view(cx)),
+                lockscreen::PAGE => content = content.child(self.lock_view(cx)),
                 users::PAGE => content = content.child(self.users_view(cx)),
                 _ => content = content.child(self.network_view(cx)),
             }

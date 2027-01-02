@@ -147,6 +147,18 @@ impl App {
         self.lock = Some(Lock::default());
         self.dirty = true;
     }
+    /// The only control besides the password. The panel, still running below, opens the
+    /// login screen on another console.
+    #[cfg(feature = "monitor")]
+    pub(super) fn lock_click(&mut self) {
+        #[cfg(not(feature = "vulkan-lab"))]
+        if let Some(view) = self.views().iter().find(|v| v.rect.to_f64().contains(self.pointer))
+            && self.lock.as_ref().is_some_and(|l| l.face.switch)
+            && face::button(view.rect).to_f64().contains(self.pointer)
+        {
+            self.notify_panel("switch-user");
+        }
+    }
     pub(super) fn check_lock(&mut self) {
         let Some(lock) = &mut self.lock else { return };
         let old = (lock.count, lock.status);

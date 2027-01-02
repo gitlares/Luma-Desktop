@@ -11,9 +11,14 @@ log=$LUMA_GREETER_STATE/greeter.log
 # No text cursor over the mark of the start screen.
 printf '\033[?25l'
 # luma.text on the kernel command line keeps the text login.
-if ! grep -qw luma.text /proc/cmdline &&
-    /usr/lib/luma/experiments/compositor/standalone.sh --greeter </dev/null >"$log" 2>&1; then
-    exit 0
+if ! grep -qw luma.text /proc/cmdline; then
+    status=0
+    /usr/lib/luma/experiments/compositor/standalone.sh --greeter </dev/null >"$log" 2>&1 || status=$?
+    case $status in
+    0) exit 0 ;;
+    # The person went back to a session on another console. Nobody needs a login here.
+    10) exit 1 ;;
+    esac
 fi
 printf '\033[?25h'
 exec tuigreet --time --remember --cmd /usr/bin/luma-session

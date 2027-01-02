@@ -38,6 +38,11 @@ pub enum Change {
         new: Secret,
         hint: String,
     },
+    /// The visible name. The account name, its number and its folder stay.
+    Rename {
+        uid: u32,
+        full: String,
+    },
     Admin {
         uid: u32,
         on: bool,
@@ -377,6 +382,14 @@ async fn perform(bus: &Connection, polkit: &Proxy<'_>, change: Change) -> Result
             let _: () = user(bus, accounts::me())
                 .await
                 .map_err(explain)?.ask("SetPasswordHint", &hint)
+                .await
+                .map_err(explain)?;
+        }
+        Change::Rename { uid, full } => {
+            let _: () = user(bus, uid)
+                .await
+                .map_err(explain)?
+                .ask("SetRealName", &full)
                 .await
                 .map_err(explain)?;
         }

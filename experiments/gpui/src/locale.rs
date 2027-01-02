@@ -12,6 +12,8 @@ pub struct Messages {
     pub restart_computer: String,
     pub shut_down: String,
     pub log_out: String,
+    pub lock_screen: String,
+    pub login_window: String,
     pub hide: String,
     pub quit: String,
     pub edit: String,
@@ -218,6 +220,7 @@ pub struct Messages {
     pub no_trackpad: String,
     pub no_mouse: String,
     pub users: crate::settings::users::Text,
+    pub lock: crate::settings::lockscreen::Text,
 }
 
 const EN: &str = include_str!("../locales/en.toml");

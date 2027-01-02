@@ -15,15 +15,22 @@ mod dock_layout;
 mod finder;
 mod hardware;
 mod launcher;
+#[path = "../../lock_rules.rs"]
+mod lock_rules;
 mod media;
 mod menubar;
 mod network;
 mod notifications;
+#[path = "../../people.rs"]
+mod people;
 mod session;
+#[path = "../../sessions.rs"]
+mod sessions;
 mod settings;
 mod status;
 #[path = "../../surfaces.rs"]
 mod surfaces;
+mod switch;
 mod terminal;
 mod wallpaper;
 #[path = "../../wallpapers.rs"]
@@ -260,6 +267,7 @@ enum Action {
     Calculator,
     About,
     Update,
+    Lock,
     Power(about::Power),
     New,
     Read,
@@ -273,6 +281,9 @@ struct Note {
     body: String,
 }
 struct Desk {
+    /// Accounts to change to, and those with a session of their own.
+    people: Vec<accounts::Account>,
+    inside: Vec<u32>,
     role: Role,
     current: usize,
     total: usize,
@@ -361,6 +372,8 @@ impl Desk {
             about: false,
             review: None,
             revision: 0,
+            people: Vec::new(),
+            inside: Vec::new(),
         };
         if role != Role::Combined {
             session::listen(role, cx);
@@ -370,6 +383,7 @@ impl Desk {
         }
         d.light = status::light_text();
         if role == Role::Panel {
+            d.people = switch::people();
             Self::refresh_network(cx);
             Self::refresh_sound(cx);
             #[cfg(feature = "notifications")]
@@ -556,6 +570,7 @@ impl Desk {
             Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_terminal(cx),
             Action::About => self.open_about(cx),
+            Action::Lock => window_command("lock", ""),
             Action::Update => {
                 cx.background_executor()
                     .spawn(async { applications::launch(UPDATER.into()) })

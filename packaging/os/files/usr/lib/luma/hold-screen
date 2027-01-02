@@ -32,7 +32,11 @@ draw() {
 prepare
 plymouth --wait
 draw
-tries=0
-while [ "$(cat /sys/class/tty/tty0/active)" != tty7 ] && [ $tries -lt 100 ]; do sleep 0.03; tries=$((tries + 1)); done
-draw
+# A slow disk can delay greetd for many seconds.
+tries=0 active=
+while read -r active </sys/class/tty/tty0/active && [ "$active" != tty7 ] && [ $tries -lt 600 ]; do
+    sleep 0.05
+    tries=$((tries + 1))
+done
+[ "$active" != tty7 ] || draw
 rm -f $strip

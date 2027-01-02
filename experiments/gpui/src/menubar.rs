@@ -5,6 +5,7 @@ use std::{cell::Cell, rc::Rc};
 pub const NETWORK: usize = 10;
 pub const SOUND: usize = 11;
 pub const BATTERY: usize = 12;
+pub const USERS: usize = 14;
 const BAR: f32 = surfaces::BAR as f32;
 /// Menu metrics measured with AppKit on macOS 27.3, in points.
 const ROW: f32 = 24.;
@@ -111,6 +112,7 @@ fn menus(d: &Desk) -> Vec<Menu> {
         ),
         item(&t.shut_down, "", Do(Action::Power(about::Power::ShutDown))),
         Entry::Line,
+        item(&t.lock_screen, "⌃⌘Q", Do(Action::Lock)),
         item(&t.log_out, "", Do(Action::Power(about::Power::LogOut))),
     ]);
     let mut list = vec![Menu::new("", system)];
@@ -225,6 +227,10 @@ impl Desk {
                 Self::refresh_network(cx);
                 self.list_networks(cx);
             }
+            Some(USERS) => {
+                self.people = switch::people();
+                self.inside = sessions::running().iter().map(|s| s.uid).collect();
+            }
             Some(SOUND) => Self::refresh_sound(cx),
             Some(BATTERY) => Self::refresh_battery(cx),
             Some(notifications::MENU) => self.center.unread = false,
@@ -318,7 +324,7 @@ pub struct MenuBar {
     /// Highlighted row and the menu it belongs to.
     hot: Option<(usize, usize)>,
     /// Left edges of Wi-Fi, sound and battery, as last painted.
-    spots: Rc<[Cell<f32>; 3]>,
+    spots: Rc<[Cell<f32>; 5]>,
 }
 
 const BLUE_TEXT: u32 = 0xffffff;
@@ -704,6 +710,35 @@ impl MenuBar {
                     })),
             )
     }
+    /// The same list as fast user switching on macOS. A check marks who has a session.
+    fn users(&self, d: &Desk, c: &settings::Colors, cx: &Context<Self>) -> Stateful<Div> {
+        let me = accounts::me();
+        let mut sheet = self.sheet(c, cx).w(px(260.));
+        for (i, account) in d.people.iter().enumerate() {
+            let (uid, on) = (account.uid, d.inside.contains(&account.uid));
+            let person = self
+                .choice((USERS, i), c, cx, move |d, cx| {
+                    d.set_menu(None, cx);
+                    if uid != me {
+                        Desk::switch_user(Some(uid), cx);
+                    }
+                })
+                .h(px(34.))
+                .gap(px(9.))
+                .child(accounts::avatar(account, 24.))
+                .child(div().flex_1().truncate().child(account.full.clone()))
+                .when(on, |r| r.child("✓"));
+            sheet = sheet.child(person);
+        }
+        let end = d.people.len();
+        sheet.child(line(c)).child(
+            self.choice((USERS, end), c, cx, |d, cx| {
+                d.set_menu(None, cx);
+                Desk::switch_user(None, cx);
+            })
+            .child(ui().login_window.as_str()),
+        )
+    }
     fn battery(
         &self,
         b: &status::Battery,
@@ -814,6 +849,7 @@ impl Render for MenuBar {
                     NETWORK => d.role == Role::Panel,
                     SOUND => d.sound.is_some(),
                     BATTERY => d.battery.is_some(),
+                    USERS => !d.people.is_empty(),
                     _ => i == notifications::MENU,
                 }
         });
@@ -825,7 +861,7 @@ impl Render for MenuBar {
                 None if d.media.hud.is_some() => BAR + 74.,
                 None => BAR,
                 Some(notifications::MENU) => display.clamp(160., 720.),
-                Some(NETWORK | SOUND | BATTERY) => display.clamp(160., 620.),
+                Some(NETWORK | SOUND | BATTERY | USERS) => display.clamp(160., 620.),
                 Some(_) => BAR + 40. + list.iter().map(Menu::height).fold(0., f32::max),
             }
         };
@@ -896,6 +932,12 @@ impl Render for MenuBar {
                 glyph(d.network.symbol(), 17., 17., ink).into_any_element(),
             ));
         }
+        if !d.people.is_empty() {
+            bar = bar.child(status(
+                USERS,
+                glyph(settings::users::SYMBOL, 17., 17., ink).into_any_element(),
+            ));
+        }
         let (date, time) = clock(Local::now(), d.prefs.day, d.prefs.date);
         bar = bar.child(
             self.cell(notifications::MENU, open, ink, cx)
@@ -932,11 +974,12 @@ impl Render for MenuBar {
         if id == notifications::MENU {
             return root.child(notifications::view(&self.desk, &d.center, height));
         }
-        let wide = if id == BATTERY { 260. } else { WIDE };
+        let wide = if matches!(id, BATTERY | USERS) { 260. } else { WIDE };
         let edge = f32::from(window.viewport_size().width) - wide - 8.;
         let left = self.spots[id - NETWORK].get().min(edge).max(8.);
         let sheet = match id {
             NETWORK => self.wifi(d, &c, cx),
+            USERS => self.users(d, &c, cx),
             SOUND => self.sound(d.sound.as_ref().unwrap(), left, &c, cx),
             _ => self.battery(d.battery.as_ref().unwrap(), &c, cx),
         };
