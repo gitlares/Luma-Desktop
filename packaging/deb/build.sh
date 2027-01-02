@@ -64,7 +64,7 @@ for name in os installer; do
     mkdir "$root/DEBIAN"
     if [ "$name" = os ]; then
         mkdir -p "$root/usr/share/luma"
-        sh packaging/os/boot/images.sh "$root/usr/share/plymouth/themes/luma" "$root/usr/share/luma/boot.png"
+        sh packaging/os/boot/images.sh "$root/usr/share/plymouth/themes/luma" "$root/usr/share/luma"
         install -m755 packaging/os/boot/postinst packaging/os/boot/prerm "$root/DEBIAN"
     fi
     sed "s|@VERSION@|$LUMA_VERSION|" "packaging/$name/control" > "$root/DEBIAN/control"

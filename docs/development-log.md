@@ -388,3 +388,22 @@ Luma now has a signed APT repository kept as files of a GitHub release and a `So
 | Package that needs Ubuntu components | Container | Asked first. |
 
 apt downloaded each package twice at first, because it prefers the repository over an identical local file. Pointing its cache at the stored copy fixed that. A session that hangs without failing is not detected. An update on the MacBook and the move from testing to stable have not been tried.
+
+## January 1, 2027 · Start screen
+
+The owner asked for a start like a Mac's, with Luma's mark instead of text, and approved the design from a sample. The live image now shows the mark from the boot menu to the desktop, with a bar that follows the copy to memory, and the mark alone while turning off. It uses Ubuntu's Plymouth with a small script theme. Nothing stays running after the desktop opens.
+
+| Check in QEMU, 1280 × 800 | Result |
+|---|---|
+| Start, bar during the copy, desktop | Passed |
+| Escape during the copy | Shows the messages and returns to the mark |
+| Hidden boot menu, entry with startup messages | Passed |
+| Mark kept until Luma draws | Passed, with a short black gap during the console change. It lasted seconds on the busy emulated processor and needs a check on the MacBook. |
+| Drive that cannot be written | The notice appears below the bar |
+| Restart and Shut Down | The mark appears until the machine stops |
+| New boot files with the image already on the owner's card | Passed |
+
+- Plymouth's script module crashes without `plymouth-label`, because it hides a console view that it never created. Both packages are needed.
+- `plymouth quit --retain-splash` leaves the console in graphics mode, and the kernel then ignores greetd's change to console 7. Luma did not open. `hold-screen` draws the mark again after the change instead.
+- The boot files grew from about 77 to 84 MB, mostly text rendering libraries and fonts. The time this adds on the card was not measured.
+- Not tested: the MacBook's retina display and its change from the firmware display to `i915`, an external monitor, and an installed system.

@@ -58,6 +58,10 @@ The first start applies them once. Later password changes are kept. Anyone with 
 
 The report leaves out serial numbers and MAC addresses. `luma-rescue-disk` erases one failing disk and looks for a healthy part. It runs only from a boot entry that names the computer model, the disk model and the exact size, so the image does not include one.
 
+### New boot files for an existing drive
+
+`luma-update` cannot change the kernel, the start screen or the boot menu, because they load before the saved changes. Copy `casper/initrd`, `boot/grub/luma.png`, `boot/grub/luma.pf2` and `boot/grub/grub.cfg` from a newer image to the `LUMA` volume. This keeps the files and settings on the drive, and works only while both images have the same kernel. Apply the kernel options that `write-usb-macos.sh` added to the old `grub.cfg` again, or the drive starts with another account. The mark appears while turning off once `plymouth` and `plymouth-label` are installed.
+
 ## Move a new build to an installed system
 
 Copy the new package and install it. Luma keeps the user's files.
