@@ -40,6 +40,15 @@ Aim for better efficiency than GNOME on Magnolia while preserving visual quality
 
 Write Luma's own applications in Rust. Follow Apple's macOS Human Interface Guidelines for placement, behavior and keyboard navigation while keeping Luma's artwork original. Measure launch cost, idle and active CPU, proportional memory and graphics work on Magnolia. Prefer on-demand tools. Clearly identify external application launchers and distinguish prototypes from complete replacements.
 
+### Native icon and window checks
+
+For each new native application or change to its icon, window chrome or renderer, complete the applicable checks before publishing the change.
+
+- Keep a single approved SVG for the package and the shell. Map the exact desktop and Wayland ID through the native artwork cache in `experiments/gpui/src/dock.rs` and the application catalog. Include apps outside the default pins. Never add a default pin just to make the renderer find an icon. Use the physical size at the current scale, including magnification and drag. Keep the generic image path for external apps.
+- Extend `native_icons_render_in_color_and_reuse_their_source` to cover the new ID and all cached sizes. Verify transparency, antialiasing and cache reuse. Inspect original captures of the installed desktop entry in the grid and in the Dock at rest and magnified. Reject jagged contours, white rims, double backgrounds and clipped artwork.
+- Use luma-ui controls and a consistent radius for floating window surfaces. Apply matching radii to opaque title bars, sidebars, bottom panels and other children that touch the perimeter. GPUI rectangular overflow clipping alone leaves square corners. Check all four corners over a contrasting background in normal, resized and alternate content states. Respect fullscreen and tiled geometry.
+- Check 1× and a fractional or high-density scale in Luma. For a light window over a dark background, run `python3 tools/check_window_corners.py FRAME.rgba FRAME_WIDTH X Y WIDTH HEIGHT RADIUS` on the raw preview using physical pixels. Compare before and after at native resolution. Archive evidence and identify any untested modes explicitly.
+
 ### Application process architecture
 
 Follow [application architecture](docs/application-architecture.md). Use GPUI, native Wayland and hardware acceleration with Smithay. Keep independent apps in independent failure domains. Normally use one primary graphical process per application per user graphical session. Modules and crates do not define process boundaries. Document security, stability, isolation or lifecycle exceptions.

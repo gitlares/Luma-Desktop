@@ -604,7 +604,10 @@ impl Render for TrazoWindow {
             w.set_window_title(&title)
         }
         let weak = cx.weak_entity();
+        // GPUI clips children to rectangular bounds. Round the painted title bar too.
+        let radius = px(13.);
         let top = row()
+            .rounded_t(radius)
             .w_full()
             .h(px(50.))
             .flex_shrink_0()
@@ -706,7 +709,7 @@ impl Render for TrazoWindow {
             return div()
                 .size_full()
                 .bg(white())
-                .rounded(px(13.))
+                .rounded(radius)
                 .overflow_hidden()
                 .child(top)
                 .child(bar);
@@ -716,7 +719,7 @@ impl Render for TrazoWindow {
             .flex()
             .flex_col()
             .bg(white())
-            .rounded(px(13.))
+            .rounded(radius)
             .overflow_hidden()
             .font_family("Inter")
             .text_color(rgb(0x242337))

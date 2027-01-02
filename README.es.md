@@ -33,7 +33,7 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 
 ## Estado del proyecto
 
-**Prototipo experimental.** Luma ya ha funcionado en una sesión física independiente de GNOME y Sway sobre Ubuntu LTS. Todavía no es adecuado para el trabajo diario. La sesión empaquetada permite [bloquear la pantalla](docs/screenshots/28bd8c2/lock-es.png) con Control+Command+Q y autenticación PAM. Todavía no se debe depender del bloqueo automático ni de la recuperación completa tras un fallo. Las notas de la demostración son temporales.
+**Prototipo experimental.** Luma ya ha funcionado en una sesión física independiente de GNOME y Sway sobre Ubuntu LTS. Todavía no es adecuado para el trabajo diario. La sesión empaquetada permite [bloquear la pantalla](docs/screenshots/28bd8c2/lock-es.png) con Control+Command+Q y autenticación PAM. Todavía no se debe depender del bloqueo automático ni de la recuperación completa tras un fallo. La aplicación Notas guarda los cambios localmente. Antes de salir, espera a que aparezca «Guardado en este equipo». Usa solo datos de prueba.
 
 | Área | Lo que funciona hoy | Siguiente objetivo |
 |---|---|---|

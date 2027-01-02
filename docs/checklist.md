@@ -24,6 +24,7 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 - [ ] L25 · Verify bounded panel and Dock recovery while independent applications and documents stay open. Test repeated failures and a safe fallback.
 - [ ] L60 · Recover the session after a compositor crash or interrupted login. Provide a safe route back to authenticated login, prevent restart loops and restore supported applications and workspaces with user consent.
 - [ ] L61 · Recover unsaved work in native apps. Test interrupted writes, drafts and explicit discard. Distinguish reopening a window from restoring its contents.
+  - [ ] Verify [Notes autosave](../experiments/gpui/notes.md) on the installed desktop after logout, reboot and disk exhaustion. Repeat with two sessions. Check the most recent confirmed save after forced termination.
 
 ## Quick fixes and verification
 

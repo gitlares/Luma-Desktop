@@ -2,6 +2,10 @@
 
 **Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
 
+## January 2, 2027 · Notes autosave
+
+The standalone Notes client now saves locally. A [disposable Magnolia test](screenshots/trazo-0f05026a/README.md) verified write failure, retry and restoration after forced process termination. See [storage behavior and limitations](../experiments/gpui/notes.md). Physical logout and power loss remain unverified. The same preview verified Trazo’s native icon rendering in the application grid and Dock, and checked all four window corners at 1× and 1.5×.
+
 ## 0.1.0 · Magnolia, 31 December 2026
 
 Magnolia is the minimum test machine. Ubuntu 26.04.1 LTS, Ryzen 5 5500, 8 GB RAM, Radeon RX 6500 XT and one HDMI monitor at 1920 × 1080, 75 Hz.
