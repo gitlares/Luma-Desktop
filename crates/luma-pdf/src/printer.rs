@@ -123,7 +123,13 @@ fn interactive(
     use std::time::Duration;
     socket.set_read_timeout(Some(Duration::from_secs(600)))?;
     socket.set_write_timeout(Some(Duration::from_secs(60)))?;
-    let name = title(name);
+    // A trailing space is impossible after title sanitization. Older panels
+    // trim it, updated panels can request a preview with opcode 3.
+    let mut name = title(name);
+    while name.len() >= 160 {
+        name.pop();
+    }
+    name.push(' ');
     let (size, mut reader): (u64, Box<dyn Read>) = match input {
         Some(file) => (file.metadata()?.len(), Box::new(file)),
         None => {
@@ -143,13 +149,16 @@ fn interactive(
     socket.write_all(&size.to_le_bytes())?;
     let mut status = [0];
     socket.read_exact(&mut status)?;
-    if status != [1] {
+    if status != [1] && status != [3] {
         return Err(ErrorKind::Interrupted.into());
     }
     if io::copy(&mut reader.by_ref().take(size), &mut socket)? != size {
         return Err(ErrorKind::UnexpectedEof.into());
     }
     socket.read_exact(&mut status)?;
+    if status == [0] {
+        return Err(ErrorKind::Interrupted.into());
+    }
     if status != [2] {
         return Err(ErrorKind::Other.into());
     }
@@ -208,21 +217,26 @@ mod tests {
         let path = env::temp_dir().join(format!("luma-spool-{}", std::process::id()));
         let pdf = b"%PDF-1.7\n%%EOF";
         fs::write(&path, pdf).unwrap();
-        for approve in [false, true] {
+        for (opcode, commit) in [(0u8, false), (1, true), (3, true), (3, false)] {
             let (client, mut panel) = UnixStream::pair().unwrap();
             let input = File::open(&path).unwrap();
             let worker = std::thread::spawn(move || interactive(client, "Office.pdf", Some(input)));
-            let mut msg = [0; 16];
+            let mut msg = [0; 17];
             panel.read_exact(&mut msg).unwrap();
-            assert_eq!(&msg[..8], b"\x06\x00Office");
-            assert_eq!(&msg[8..], &(pdf.len() as u64).to_le_bytes());
-            panel.write_all(&[approve as u8]).unwrap();
-            if approve {
+            assert_eq!(&msg[..9], b"\x07\x00Office ");
+            assert_eq!(&msg[9..], &(pdf.len() as u64).to_le_bytes());
+            panel.write_all(&[opcode]).unwrap();
+            if opcode != 0 {
                 let mut bytes = vec![0; pdf.len()];
                 panel.read_exact(&mut bytes).unwrap();
                 assert_eq!(&bytes, pdf);
-                panel.write_all(&[2]).unwrap();
-                worker.join().unwrap().unwrap();
+                panel.write_all(&[if commit { 2 } else { 0 }]).unwrap();
+                let result = worker.join().unwrap();
+                if commit {
+                    result.unwrap()
+                } else {
+                    assert_eq!(result.unwrap_err().kind(), ErrorKind::Interrupted)
+                }
             } else {
                 assert_eq!(
                     worker.join().unwrap().unwrap_err().kind(),

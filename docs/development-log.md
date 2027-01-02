@@ -2,6 +2,10 @@
 
 **Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
 
+## January 2, 2027 · Print options and parent windows
+
+[Print checks](screenshots/print-9d12f03/README.md) covered CUPS preview, cancellation, GTK layout and modal placement, and IPP job attributes with a simulated queue. Passed 84 panel tests, 49 compositor tests, 12 Trazo tests, 6 PDF library tests including native roundtrip and 4 backend tests. Skipped the privileged uinput test. No physical printer or installed package verification.
+
 ## January 2, 2027 · XDG print preview
 
 [Virtual session tests](screenshots/pdf-review-0b38cfa/README.md) cover direct Print cancellation and two-stage PDF preview using the shared viewer. An application must keep its portal request alive through the review.
