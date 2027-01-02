@@ -8,6 +8,8 @@ Reference build `921e766`. Check each item when its stated outcome is verified. 
 - [ ] L02 · Resize windows by dragging edges and corners. Verify the pointer shape, minimum sizes, release and cancellation in native and external apps at fractional scale.
 - [ ] L03 · Recheck the reported stuck window-control marks on a physical MacBook after updating. Leave upward slowly and in one motion, including through the top window edge.
 
+- [ ] L54 · Reproduce and fix Command–V in Brave. Test the address bar, web inputs and cross-app clipboard transfers on Wayland. Check Control–V separately, key release and terminal shortcuts.
+
 ## Quick fixes and verification
 
 - [x] L04 · Verify upward exit from the window controls in a virtual Wayland session. Physical verification stays open below.
@@ -84,6 +86,8 @@ The following original frames use the release compositor and compact GPUI client
 In [resized Settings](screenshots/921e766/small.png) at 1×, [scrolling](screenshots/921e766/scrolled.png) revealed the lower options. Cancelling a [three-finger swipe](screenshots/921e766/swipe.png) restored the [same frame](screenshots/921e766/returned.png) byte for byte.
 
 Build 4325681 passed 37 compositor tests and 47 panel tests on Magnolia. The virtual Wayland probes ran at 1920 × 1080, scale 1, with a release compositor and compact panel. Compare [idle](screenshots/4325681/buttons.png), [hover](screenshots/4325681/hover.png), [upward exit](screenshots/4325681/exit-up.png), [window exit](screenshots/4325681/exit-window.png) and [Settings](screenshots/4325681/settings.png). Both exit regions match idle exactly. The physical MacBook report remains open. The package uses the standalone launcher and does not include the experimental trackpad implementation.
+
+The Spanish Trackpad page was exercised with virtual devices on Magnolia at 1920 × 1080, scale 1, build 921e766. See [Point & Click](screenshots/921e766/page.png), [Scroll & Zoom](screenshots/921e766/scroll.png) and [More Gestures](screenshots/921e766/gestures.png).
 
 ## Application menus and switching
 
