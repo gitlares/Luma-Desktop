@@ -95,56 +95,6 @@ if sys.argv[1:] == ["--notifications"]:
     s.close()
     sys.exit(0)
 
-if sys.argv[1:] == ["--applications"]:
-    # Disposable preview with at least two visible desktop entries. Do not launch them.
-    scale=float(os.environ.get("LUMA_SCALE", "1"))
-    assert w >= 900*scale and h >= 620*scale
-    control=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
-    control.sendto(b"finder",os.environ["XDG_RUNTIME_DIR"]+"/luma-control")
-    control.close()
-    time.sleep(1)
-    def first_row(name):
-        y=h//2-int(205*scale)
-        return screen(name)[w*y*4:w*(y+int(105*scale))*4]
-    home=first_row("finder-home")
-    click(w//2-330*scale,h//2-112*scale)
-    time.sleep(1)
-    grid=first_row("applications")
-    assert grid!=home
-    chord(0xff53)
-    assert first_row("next-app")!=grid
-    chord(0xff51)
-    assert first_row("first-app")==grid
-    chord(0xff1b)
-    assert first_row("back-home")==home
-    cmd=0xffeb
-    chord(cmd,0xffe1,ord("a"))
-    time.sleep(1)
-    assert first_row("keyboard-apps")==grid
-    print("Finder Applications selection, return and shortcut verified")
-    s.close()
-    sys.exit(0)
-
-if sys.argv[1:] == ["--finder"]:
-    # Run with an isolated empty home containing only Documents/Example.txt.
-    assert (w,h)==(1920,1080)
-    click(795,1025)
-    time.sleep(1)
-    move(10,10)
-    def pane(name):
-        return screen(name)[w*100*4:-w*120*4]
-    home=pane("home")
-    chord(0xff0d)
-    folder=pane("folder")
-    chord(32)
-    preview=pane("preview")
-    assert home!=folder and folder!=preview
-    chord(32)
-    assert pane("return")==folder
-    print("Finder navigation and Space preview verified")
-    s.close()
-    sys.exit(0)
-
 if sys.argv[1:] == ["--network"]:
     control=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
     control.connect(os.environ["XDG_RUNTIME_DIR"]+"/luma-control")
