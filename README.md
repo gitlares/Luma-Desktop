@@ -10,6 +10,8 @@ Linux has sophisticated, capable desktops. Some of their workflows feel unfamili
 
 Luma is also for Macs that Apple no longer supports. Many of them still work well. We want to give them a second life on Linux, with a desktop where their owners feel at home.
 
+> **Luma is a desktop environment, not a Linux distribution.** Our Ubuntu-based image exists only so we can test comfortably and control the experience in our experiments. We do not intend to create another distribution or add to Linux fragmentation.
+
 ![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
 
 *Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
@@ -34,7 +36,7 @@ This is a goal, not a compatibility promise. We do not list any Mac as supported
 |---|---|---|
 | Compositor | Rust and Smithay, automatic single-output selection, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, multiple displays and seat recovery |
 | Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus and notification actions, global search and document recovery |
-| Applications | Finder with a read-only file browser, text previews and an Applications grid, Notes, Terminal via Ptyxis, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
+| Applications | Finder with a read-only file browser, text previews and an Applications grid, Notes, Luma Terminal with Ptyxis as the fallback, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly reading time example | Broader extension points, stronger isolation and resource limits |
 
 Ubuntu LTS is the first platform. We aim to remain independent of any specific init system. [Architecture and compatibility](docs/architecture.md) explains the tradeoffs. Our [measurements](docs/development-log.md) distinguish physical sessions from virtual tests and report graphics memory alongside CPU and PSS.

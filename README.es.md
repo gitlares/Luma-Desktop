@@ -17,6 +17,8 @@
 
 Estamos construyendo Luma para llevar a Linux la experiencia de uso que valoramos de macOS. Queremos que cambiar de aplicación, buscar una acción en el menú o editar un documento resulte familiar desde el primer día.
 
+> **Luma es un entorno de escritorio, no una distribución de Linux.** Nuestra imagen basada en Ubuntu existe solo para probar con comodidad y controlar la experiencia en nuestros experimentos. No pretendemos crear otra distribución ni sumar fragmentación a Linux.
+
 ![Luma Desktop con Notas, la barra de menús y el Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
 
 *Sesión física de Magnolia en inglés, por HDMI a 1920 × 1080, 75 Hz y escala del 100 %.* [Historial visual](docs/screenshots/README.md)
@@ -37,7 +39,7 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 |---|---|---|
 | Compositor | Rust y Smithay, selección automática de una pantalla, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y admitir más configuraciones de pantalla |
 | Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
-| Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, Terminal mediante Ptyxis y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
+| Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, la terminal de Luma con Ptyxis de reserva y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
 
 Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/es/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.

@@ -299,3 +299,11 @@ Resident memory is unchanged within the spread of the runs. Graphics memory drop
 Captures: [before](screenshots/2027-01-01-menubar/base1-desktop.png), [after](screenshots/2027-01-01-menubar/new1-desktop.png), [menu](screenshots/2027-01-01-menubar/new1-menu.png) and [About](screenshots/2027-01-01-menubar/new1-about.png).
 
 Joining a network, turning Wi-Fi off, sleep, restart and shutdown have not been exercised on hardware. Neither has the battery item, since Magnolia has no battery.
+
+## January 1, 2027 · Luma Terminal by default
+
+The Terminal icon now opens [Luma Terminal](../apps/terminal/experiment.md) when its executable is beside the panel or on PATH. The panel opens Ptyxis when the executable is missing, cannot start or fails within five seconds. `LUMA_NATIVE_TERMINAL=0` selects Ptyxis. A crash after that time does not open a second terminal.
+
+An independent review preceded the change. The first pass, on a67cbea in a virtual session with the Latin American layout, found an extra character before every accented letter, a window that stayed open after `exit` when a background job held the PTY, line breaks inside copied wrapped lines, selections lost on new output and a history view that moved. The second pass on 456abbf found all of them fixed. Full-screen programs were checked with htop and less. Vim was not installed on that system.
+
+Open items are closing without a warning when only background jobs remain, triple click, Command with the arrow and Delete keys, and the cursor shape requested by programs. It has not been tested on a MacBook.
