@@ -50,9 +50,12 @@ fn main() {
     let locale = labels(&lang);
     gpui_platform::application().run(move |cx| {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
+        // Wayland has no primary output. Before placement, fit any attached display.
         let display_height = cx
-            .primary_display()
+            .displays()
+            .iter()
             .map(|d| f32::from(d.bounds().size.height))
+            .reduce(f32::min)
             .unwrap_or(1080.);
         cx.open_window(
             WindowOptions {
