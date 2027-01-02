@@ -21,6 +21,8 @@ pub(super) struct Canvas {
     tracker: OutputDamageTracker,
     #[cfg(not(feature = "vulkan-lab"))]
     effects: effects::Effects,
+    #[cfg(not(feature = "vulkan-lab"))]
+    flow: flow::Flow,
     /// The processor draws the picture, so it has to be finished before it is shown.
     #[cfg(not(feature = "vulkan-lab"))]
     software: bool,
@@ -64,6 +66,7 @@ impl Canvas {
             },
             tracker: OutputDamageTracker::new(size, look.scale, Transform::Normal),
             effects,
+            flow: Default::default(),
             software: direct && software(&mut app.renderer),
             look,
         })
@@ -105,8 +108,17 @@ impl Canvas {
         scanout: Option<(&mut Dmabuf, usize)>,
     ) -> Result<bool> {
         let (width, height) = self.size();
+        let layers;
+        let sample = app.saver.sample(Instant::now());
+        if sample.is_some()
+            && app.lock.is_none()
+            && let Some(next) = app.saver.wake()
+        {
+            self.next = self.next.max(next);
+        }
         let mut extra: Vec<Draw>;
         if app.lock.is_some() {
+            self.flow.clear();
             extra = Vec::new();
             if let Some(view) = view {
                 app.draw_cursor(view, &mut extra)?;
@@ -116,60 +128,92 @@ impl Canvas {
         } else {
             let view = view.ok_or("Missing desktop view")?;
             extra = Vec::new();
-            app.draw_cursor(view, &mut extra)?;
-            let sliding = app.slide.offset != 0.;
-            if !sliding && let Some(win) = app.full_in(view.rect).cloned() {
-                use smithay::backend::renderer::element::AsRenderElements;
-                let windows: Vec<_> = app.current.space.elements().rev().cloned().collect();
-                for w in windows {
-                    if w != win && !dialogs::belongs(&w, &win) {
-                        continue;
+            if sample.is_none() {
+                self.flow.clear();
+                app.draw_cursor(view, &mut extra)?;
+            }
+            if sample.is_none_or(|s| self.flow.needs_scene(s)) {
+                let sliding = app.slide.offset != 0.;
+                if !sliding && let Some(win) = app.full_in(view.rect).cloned() {
+                    use smithay::backend::renderer::element::AsRenderElements;
+                    let windows: Vec<_> = app.current.space.elements().rev().cloned().collect();
+                    for w in windows {
+                        if w != win && !dialogs::belongs(&w, &win) {
+                            continue;
+                        }
+                        let at = app.current.space.element_location(&w).unwrap()
+                            - w.geometry().loc
+                            - view.rect.loc;
+                        let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = w
+                            .render_elements(
+                                &mut app.renderer,
+                                at.to_physical_precise_round(view.scale),
+                                view.scale.into(),
+                                1.,
+                            );
+                        extra.extend(elements.into_iter().map(Draw::from));
                     }
-                    let at = app.current.space.element_location(&w).unwrap()
-                        - w.geometry().loc
-                        - view.rect.loc;
-                    let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = w
-                        .render_elements(
-                            &mut app.renderer,
-                            at.to_physical_precise_round(view.scale),
-                            view.scale.into(),
-                            1.,
-                        );
-                    extra.extend(elements.into_iter().map(Draw::from));
-                }
-            } else {
-                if sliding {
-                    app.slide_scene(view, &mut extra);
                 } else {
-                    let scene = space_render_elements(
-                        &mut app.renderer,
-                        [&app.current.space],
-                        &view.output,
-                        1.,
-                    )?;
-                    extra.extend(scene.into_iter().map(Draw::from));
+                    if sliding {
+                        app.slide_scene(view, &mut extra);
+                    } else {
+                        let scene = space_render_elements(
+                            &mut app.renderer,
+                            [&app.current.space],
+                            &view.output,
+                            1.,
+                        )?;
+                        extra.extend(scene.into_iter().map(Draw::from));
+                    }
+                    if let Some(bg) = papers.best((width, height)) {
+                        let [x, y, w, h] = wallpaper::cover(bg.size, (width, height));
+                        let src = Rectangle::new((x, y).into(), (w, h).into());
+                        extra.push(
+                            TextureRenderElement::from_texture_render_buffer(
+                                (0., 0.),
+                                &bg.texture,
+                                None,
+                                Some(src),
+                                Some(view.rect.size),
+                                Kind::Unspecified,
+                            )
+                            .into(),
+                        );
+                    }
+                    if let Err(err) = self.effects.decorate(app, view, &mut extra) {
+                        eprintln!("Disabling effects: {err}");
+                        app.effects = mode::Mode::parse("off").unwrap();
+                        app.notify_panel("glass-off");
+                        app.dirty = true;
+                        return Ok(false);
+                    }
                 }
-                if let Some(bg) = papers.best((width, height)) {
-                    let [x, y, w, h] = wallpaper::cover(bg.size, (width, height));
-                    let src = Rectangle::new((x, y).into(), (w, h).into());
-                    extra.push(
-                        TextureRenderElement::from_texture_render_buffer(
-                            (0., 0.),
-                            &bg.texture,
-                            None,
-                            Some(src),
-                            Some(view.rect.size),
-                            Kind::Unspecified,
-                        )
-                        .into(),
-                    );
-                }
-                if let Err(err) = self.effects.decorate(app, view, &mut extra) {
-                    eprintln!("Disabling effects: {err}");
-                    app.effects = mode::Mode::parse("off").unwrap();
-                    app.notify_panel("glass-off");
-                    app.dirty = true;
-                    return Ok(false);
+            }
+            if let (Some(s), Some(bg)) = (sample, papers.best((width, height))) {
+                match self.flow.elements(
+                    &mut app.renderer,
+                    view,
+                    (width, height),
+                    bg,
+                    s,
+                    app.saver.prefs,
+                    &extra,
+                ) {
+                    Ok(parts) => {
+                        layers = parts;
+                        extra.clear();
+                        if let Some(overlay) = &layers.1 {
+                            extra.push(Draw::Glass(overlay))
+                        }
+                        extra.push(Draw::Glass(&layers.0));
+                    }
+                    Err(e) => {
+                        eprintln!("Screen saver unavailable: {e}");
+                        app.saver.failed = true;
+                        app.dirty = true;
+                        self.flow.clear();
+                        return Ok(false);
+                    }
                 }
             }
         }

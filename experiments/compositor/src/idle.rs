@@ -14,7 +14,7 @@ pub(super) struct Idle {
     /// Surfaces that play video or present.
     awake: Vec<WlSurface>,
     /// The key that turned the displays on. Its release does not reach anyone either.
-    dropped: Option<u32>,
+    dropped: Vec<u32>,
 }
 impl Idle {
     pub fn new(direct: bool) -> Self {
@@ -25,7 +25,7 @@ impl Idle {
             check: direct.then_some(now),
             dark: None,
             awake: vec![],
-            dropped: None,
+            dropped: Vec::new(),
         }
     }
     pub fn dark(&self) -> bool {
@@ -47,7 +47,7 @@ impl Idle {
         limit.into_iter().chain(other).min().or(Some(now + MINUTE * 60))
     }
 }
-fn on_battery() -> bool {
+pub(super) fn on_battery() -> bool {
     let read = |path: PathBuf, name| std::fs::read_to_string(path.join(name)).unwrap_or_default();
     let (mut battery, mut charger) = (false, false);
     for entry in std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten() {
@@ -65,25 +65,36 @@ impl App {
         let now = Instant::now();
         self.idle.last = now;
         let Some(since) = self.idle.dark.take() else {
+            if self.saver.dismiss(now) {
+                return true;
+            }
+            if self.saver.wake().is_none() {
+                self.saver.recheck()
+            }
             return false;
         };
         let wait = self.idle.rules.password.map(u64::from).map(Duration::from_secs);
         if wait.is_some_and(|w| now >= since + w) && !input::greeter() {
             self.lock_screen(time);
         }
+        self.saver.recheck();
         self.idle.check = Some(now);
         self.dirty = true;
         true
     }
     /// The same for a key. Both halves of the one that turns the displays on are dropped.
     pub(super) fn key_activity(&mut self, code: u32, pressed: bool, time: u32) -> bool {
-        if !pressed && self.idle.dropped == Some(code) {
-            self.idle.dropped = None;
+        if !pressed && let Some(i) = self.idle.dropped.iter().position(|&k| k == code) {
+            self.idle.dropped.swap_remove(i);
             return true;
         }
+        // Let the key that launched a preview finish without dismissing it.
+        if !pressed && self.saver.sample(Instant::now()).is_some() {
+            return false;
+        }
         let drop = self.activity(time);
-        if drop && pressed {
-            self.idle.dropped = Some(code);
+        if drop && pressed && !self.idle.dropped.contains(&code) {
+            self.idle.dropped.push(code);
         }
         drop
     }
@@ -101,6 +112,22 @@ impl App {
             None => self.idle.dark = Some(now),
         }
     }
+    pub(super) fn check_saver(&mut self, unavailable: bool) {
+        let blocked = unavailable || self.lock.is_some() || self.idle.dark() || input::greeter();
+        let now = Instant::now();
+        if self.saver.wake().is_some_and(|t| now >= t) {
+            self.idle.awake.retain(|s| s.is_alive());
+        }
+        let inhibited = !self.idle.awake.is_empty()
+            || self.buttons != 0
+            || (self.saver.wake().is_some_and(|t| now >= t)
+                && self.saver.sample(now).is_none()
+                && self
+                    .seat
+                    .get_keyboard()
+                    .is_some_and(|k| !k.pressed_keys().is_empty()));
+        self.dirty |= self.saver.tick(now, self.idle.last, blocked, inhibited);
+    }
     pub(super) fn reload_rules(&mut self) {
         self.idle.rules = Rules::load();
         self.idle.check = self.idle.check.map(|_| Instant::now());
@@ -109,12 +136,14 @@ impl App {
 impl IdleInhibitHandler for App {
     fn inhibit(&mut self, surface: WlSurface) {
         self.idle.awake.push(surface);
+        self.saver.recheck();
     }
     fn uninhibit(&mut self, surface: WlSurface) {
         if let Some(i) = self.idle.awake.iter().position(|s| *s == surface) {
             self.idle.awake.swap_remove(i);
         }
         self.idle.last = Instant::now();
+        self.saver.recheck();
     }
 }
 smithay::delegate_idle_inhibit!(App);

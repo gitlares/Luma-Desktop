@@ -8,6 +8,8 @@ mod displays;
 pub mod lockscreen;
 #[path = "mouse.rs"]
 mod mouse;
+#[path = "screensaver.rs"]
+pub mod screensaver;
 #[path = "trackpad.rs"]
 mod trackpad;
 #[path = "updates.rs"]
@@ -133,6 +135,7 @@ pub(super) struct Settings {
     net_message: Option<&'static str>,
     users: users::Users,
     lock: lockscreen::Page,
+    saver: saver_rules::SaverRules,
 }
 pub fn run(flag: &str) {
     let network = flag == "--settings-network";
@@ -232,6 +235,7 @@ pub fn run(flag: &str) {
                         net_message: None,
                         users: Default::default(),
                         lock: lockscreen::Page::load(),
+                        saver: saver_rules::SaverRules::load(),
                     };
                     view.users.load();
                     // Only the elected owner may replace a stale section endpoint.
@@ -538,7 +542,7 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 11] {
+    fn categories() -> [&'static str; 12] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
@@ -550,6 +554,7 @@ impl Settings {
             &ui().mouse,
             &ui().users.title,
             &ui().lock.title,
+            &ui().saver.title,
             ui().software_update.trim_end_matches('…'),
         ]
     }
@@ -583,6 +588,7 @@ impl Settings {
                 &ui().natural_scrolling,
                 &ui().secondary_click,
             ],
+            screensaver::PAGE => ["Fluir", &ui().saver.speed, &ui().saver.intensity],
             wallpaper::PAGE => [&ui().magnolia, &ui().eclipse, &ui().indigo],
             users::PAGE => [
                 &ui().users.password,
@@ -634,7 +640,7 @@ impl Settings {
         if i == Self::update_page() {
             self.read_updates(cx);
         }
-        if i == wallpaper::PAGE {
+        if matches!(i, wallpaper::PAGE | screensaver::PAGE) {
             self.load_gallery(cx);
         }
         if i == 2 {
@@ -699,6 +705,13 @@ impl Settings {
         }
         if !self.searching {
             if self.page == displays::PAGE && self.display_key(&k.key, cx) {
+                return;
+            }
+            if self.page == screensaver::PAGE
+                && !e.is_held
+                && matches!(k.key.as_str(), "enter" | "space")
+            {
+                self.preview_saver(cx);
                 return;
             }
             if self.page == wallpaper::PAGE {
@@ -806,23 +819,35 @@ impl Settings {
         cx: &Context<Self>,
     ) -> Div {
         let on = *field(&mut self.prefs.clone());
-        line(label).child(
-            row()
-                .id(label)
-                .w(px(38.))
-                .h(px(23.))
-                .p(px(2.))
-                .rounded_full()
-                .cursor_pointer()
-                .bg(if on {
-                    self.colors.accent
-                } else {
-                    rgb(0xc8c8cf)
-                })
-                .when(on, |s| s.justify_end())
-                .child(div().size(px(19.)).rounded_full().bg(white()).shadow_sm())
-                .on_click(cx.listener(move |s, _, _, cx| s.save(|p| *field(p) = !on, cx))),
-        )
+        line(label).child(self.switch_control(
+            label,
+            on,
+            move |s, cx| s.save(|p| *field(p) = !on, cx),
+            cx,
+        ))
+    }
+    fn switch_control(
+        &self,
+        label: &'static str,
+        on: bool,
+        toggle: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        row()
+            .id(label)
+            .w(px(38.))
+            .h(px(23.))
+            .p(px(2.))
+            .rounded_full()
+            .cursor_pointer()
+            .bg(if on {
+                self.colors.accent
+            } else {
+                rgb(0xc8c8cf)
+            })
+            .when(on, |s| s.justify_end())
+            .child(div().size(px(19.)).rounded_full().bg(white()).shadow_sm())
+            .on_click(cx.listener(move |s, _, _, cx| toggle(s, cx)))
     }
 }
 impl Render for Settings {
@@ -905,6 +930,7 @@ impl Render for Settings {
             (displays::PAGE, displays::SYMBOL, 0x1e8bfa),
             (1, BAR, 0x929298),
             (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
+            (screensaver::PAGE, screensaver::SYMBOL, 0x7551ce),
             (lockscreen::PAGE, lockscreen::SYMBOL, 0x1c1c1e),
             (users::PAGE, users::SYMBOL, 0x3f8cf4),
             (mouse::PAGE, mouse::SYMBOL, 0x8e8e93),
@@ -1064,6 +1090,7 @@ impl Render for Settings {
                 displays::PAGE => content = content.child(self.displays_view(cx)),
                 trackpad::PAGE => content = content.child(self.trackpad_view(cx)),
                 mouse::PAGE => content = content.child(self.mouse_view(cx)),
+                screensaver::PAGE => content = content.child(self.saver_view(cx)),
                 lockscreen::PAGE => content = content.child(self.lock_view(cx)),
                 users::PAGE => content = content.child(self.users_view(cx)),
                 page if page == Self::update_page() => {

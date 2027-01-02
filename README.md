@@ -97,7 +97,7 @@ Luma draws its own pointers, including a waiting ball for apps that stop respond
 
 The physical session opens on an empty desktop. Click Notes to start its independent document process. Hover over a Dock icon to magnify it and its neighbors. Running applications have indicators. **System Settings → Desktop & Dock → Reduce motion** disables the animation. The Dock, launcher and app switcher share Luma’s full-color application icons. External applications keep their installed artwork. The Wi-Fi menu lists networks and joins them. Changing networks on hardware still needs validation.
 
-Open **System Settings → Wallpaper** to change the background across desktops. The physical session remembers the selection. [Local image setup](experiments/compositor/README.md) explains how to add optional local images.
+Open **System Settings → Wallpaper** to change the background across desktops. Choose Luma, Magnolia at Dusk, Pastel Eclipse or Indigo Glass. The physical session remembers the selection. **System Settings → Screen Saver** lets you preview Fluir with that wallpaper in Gentle or Abstract mode. [Local image setup](experiments/compositor/README.md) explains how to add optional local images.
 
 Native windows share shaded controls. The Dock and sidebars sample the content behind them. The compositor caches these regions and keeps the editor text at output resolution. Enlarged Dock icons remain clickable above the shelf. [See the physical results](docs/physical-desktops.md#native-appearance).
 

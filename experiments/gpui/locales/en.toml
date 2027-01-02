@@ -287,6 +287,22 @@ login_date = "{day}, {month} {number}"
 login_clock = "%-I:%M"
 login_days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
+[saver]
+title = "Screen Saver"
+enable = "Enable screen saver"
+preview = "Preview"
+delay = "Start after"
+speed = "Speed"
+intensity = "Intensity"
+motion = "Motion"
+gentle = "Gentle"
+abstract_flow = "Abstract"
+battery = "Run on battery"
+description = "Animates your desktop wallpaper differently each time."
+sleep = "The display will turn off before the screen saver starts. Check the timers in Lock Screen."
+reduced = "Fluir is paused because Reduce motion is on."
+shared = "Choosing a wallpaper here also changes the desktop."
+
 [lock]
 title = "Lock Screen"
 battery = "Turn display off on battery when inactive"

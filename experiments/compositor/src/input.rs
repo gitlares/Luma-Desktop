@@ -735,6 +735,9 @@ impl App {
             }
             Some("key") => {
                 if let (Some(c), Some(v)) = (it.next().and_then(|v| v.parse().ok()), it.next()) {
+                    if self.key_activity(c, v == "1", time) {
+                        return;
+                    }
                     if let Some(lock) = self.lock.as_mut() {
                         lock.key(c, v == "1");
                     } else {
@@ -751,7 +754,9 @@ impl App {
                     it.next().and_then(|v| v.parse().ok()),
                     it.next().and_then(|v| v.parse().ok()),
                 ) {
-                    self.mouse_at(x, y, m, time)
+                    if !self.activity(time) {
+                        self.mouse_at(x, y, m, time)
+                    }
                 }
             }
             _ => {

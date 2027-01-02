@@ -43,6 +43,10 @@ python3 tools/build_cursors.py
 mkdir -p "$lib/experiments/compositor/target/cursors"
 cp -a experiments/compositor/target/cursors/Luma "$lib/experiments/compositor/target/cursors/"
 install -Dm644 experiments/extensions/wallpaper.svg -t "$lib/experiments/extensions"
+# Only ship the reviewed designs, even when building from a personal checkout.
+for design in magnolia eclipse indigo; do
+    install -Dm644 "assets/wallpapers/$design.png" -t "$lib/assets/wallpapers"
+done
 install -Dm755 "$deb/luma-session" -t "$root/usr/bin"
 install -Dm644 "$deb/luma-lock" -t "$root/etc/pam.d"
 install -Dm644 "$deb/luma.desktop" -t "$root/usr/share/wayland-sessions"

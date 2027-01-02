@@ -16,6 +16,9 @@ __pycache__/
 # Private icon source. The repository contains the Luma variants.
 /assets/brand/luma-original.png
 
-# Local wallpapers for evaluation
+# Keep local evaluation images private except for the three bundled designs.
 /assets/wallpapers/*.png
+!/assets/wallpapers/magnolia.png
+!/assets/wallpapers/eclipse.png
+!/assets/wallpapers/indigo.png
 /assets/wallpapers/*.heic

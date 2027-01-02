@@ -242,6 +242,7 @@ pub struct Messages {
     pub no_mouse: String,
     pub users: crate::settings::users::Text,
     pub lock: crate::settings::lockscreen::Text,
+    pub saver: crate::settings::screensaver::Text,
     pub files: Files,
 }
 

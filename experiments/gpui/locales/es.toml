@@ -287,6 +287,22 @@ login_date = "{day}, {number} de {month}"
 login_clock = "%-H:%M"
 login_days = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
+[saver]
+title = "Salvapantallas"
+enable = "Activar salvapantallas"
+preview = "Vista previa"
+delay = "Iniciar tras"
+speed = "Velocidad"
+intensity = "Intensidad"
+motion = "Movimiento"
+gentle = "Suave"
+abstract_flow = "Abstracto"
+battery = "Usar con batería"
+description = "Anima el fondo del escritorio de forma distinta cada vez."
+sleep = "La pantalla se apagará antes de que empiece el salvapantallas. Revisa los tiempos en Pantalla de bloqueo."
+reduced = "Fluir está en pausa porque Reducir movimiento está activado."
+shared = "Al cambiar el fondo aquí también cambia el escritorio."
+
 [lock]
 title = "Pantalla de bloqueo"
 battery = "Apagar la pantalla inactiva con batería"
