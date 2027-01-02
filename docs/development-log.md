@@ -432,3 +432,11 @@ Each display now has its own [mode, scale, position and frame pacing](../experim
 The graphics driver's own simulation still cannot bring this monitor back, as recorded before, so a real cable remains untested. Two physical displays at once, a monitor on the MacBook and the cost in CPU, memory and graphics memory have not been measured either. Each display adds two full-size buffers, or one in a virtual session, and a wallpaper of its own size. The cursor probe was not repeated.
 
 Brightness, rotation, colour profiles and Night Shift are missing from the page because Luma cannot change them yet. [Captures](screenshots/README.md#2027-01-01--displays).
+
+## January 2, 2027 · Native application icons
+
+The Dock, switcher and application browser share [original vector artwork](../assets/brand/README.md#application-icons). Settings uses three gears. Notes uses a folded sticky note. The [Trazo pencil icon](../assets/brand/concepts/text-editor.svg) is reserved for TextEdit or another future Luma text editor. Finder keeps its monochrome folder glyph in file lists.
+
+The shell embeds six SVGs and shares each image source across sizes. Terminal and Calculator use the same files in the desktop package. The intended changes are limited to the application artwork. Existing screenshots remain historical. Physical session captures, resource measurements and a packaged deployment are pending.
+
+Local verification on Linux x86-64 under Docker emulation passed all 48 GPUI tests with notifications enabled, including both locale catalogs and SVG decoding. The license inventory matched 541 package versions. A review sheet showed the GPUI raster output at 104, 52 and 24 pixels. This was an isolated artwork check outside a running session.

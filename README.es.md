@@ -39,7 +39,7 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 |---|---|---|
 | Compositor | Rust y Smithay, varias pantallas con su propio modo, escala y posición, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y probar varias pantallas físicas a la vez |
 | Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
-| Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, la terminal de Luma con Ptyxis de reserva y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
+| Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, la terminal de Luma con Ptyxis de reserva y Calculadora de Luma | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |
 
 Queremos que Luma sea uno de los escritorios más ligeros de Linux. Medimos memoria, CPU, consumo gráfico y respuesta del teclado. Una mejora de rendimiento debe conservar la calidad visual. Publicamos las [mediciones físicas y sus limitaciones](docs/es/investigacion/06-magnolia-hdmi.md) para que otras personas puedan repetirlas.
@@ -74,7 +74,7 @@ En **Ajustes del Sistema → Fondo de pantalla** puedes cambiar el fondo de todo
 
 Las ventanas propias comparten botones con relieve. El compositor reutiliza el fondo de la barra superior, el Dock y las barras laterales. El texto del editor conserva la resolución de la pantalla. Los iconos ampliados se pueden pulsar por encima de la bandeja. [Consulta las mediciones físicas](docs/physical-desktops.md#native-appearance).
 
-En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. La Calculadora usa su icono instalado. Finder y el acceso a Terminal usan iconos propios. Desde la barra puedes consultar redes Wi-Fi y Ethernet. Falta validar el cambio de red en el equipo.
+En **Ajustes del Sistema → Escritorio y Dock → Reducir movimiento** puedes desactivar la ampliación y el salto de apertura. El Dock, el lanzador y el selector de aplicaciones comparten los iconos a color de Luma. Las aplicaciones externas conservan sus iconos instalados. Desde la barra puedes consultar redes Wi-Fi y Ethernet. Falta validar el cambio de red en el equipo.
 
 En la misma pantalla HDMI, el compositor y el panel de la prueba anterior de animación usaron **77,89 MiB** de memoria proporcional al arrancar. GNOME Shell usó **158,76 MiB**. Al alternar la barra lateral de Notas, el núcleo de Luma usó el 0,200 % de un núcleo de CPU frente al 0,595 % de GNOME, pero necesitó más tiempo de GPU (12,88 frente a 8,76 ms cada diez segundos).
 
