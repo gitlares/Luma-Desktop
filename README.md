@@ -10,6 +10,8 @@ Linux has sophisticated, capable desktops. Some of their workflows feel unfamili
 
 Luma is also for Macs that Apple no longer supports. Many of them still work well. We want to give them a second life on Linux, with a desktop where their owners feel at home.
 
+> **Luma is a desktop environment, not a Linux distribution.** Our Ubuntu-based image exists only so we can test comfortably and control the experience in our experiments. We do not intend to create another distribution or add to Linux fragmentation.
+
 ![Luma Desktop with Notes, menu bar and Dock](docs/screenshots/2027-01-01-appearance/appsready-dock.png)
 
 *Magnolia running the standalone desktop on HDMI at 1920 × 1080, 75 Hz and 100% scale.* [Screenshot history](docs/screenshots/README.md)
