@@ -192,3 +192,14 @@ QEMU with llvmpipe, 1280 × 800 at 1×, package f436dd6 with the new menu and up
 Virtual Wayland on Magnolia, a simulated 2560 × 1600 laptop at 2× and a 1920 × 1080 monitor at 1×, original sky, working tree based on ee00eec. Spanish: [page](2027-01-01-displays/panel-es.png), [refresh rates](2027-01-01-displays/refresh-rates-es.png) and [confirmation](2027-01-01-displays/confirm-es.png). English: [built-in display](2027-01-01-displays/built-in-en.png) and [arrangement](2027-01-01-displays/arrange-en.png).
 
 Physical HDMI, 1920 × 1080, 75 Hz at 1×, English: [desktop after the monitor returned](2027-01-01-displays/hdmi-after-replug.png).
+
+## cde42a7 · Desktop icons and Dock
+
+Magnolia, virtual session, 1920×1080 at scale 1, demo files.
+
+- `cde42a7/dock-before.png`: Dock before this change.
+- `cde42a7/dock-after.png`: same pins with the new rim, sheen and shadow (captured before merging the login screen work).
+- `cde42a7/dock-separator.png`: a running, unpinned application past the separator.
+- `cde42a7/desktop-menu.png`: desktop icons and their menu.
+
+The Applications panel is not archived because it shows third party icons.
