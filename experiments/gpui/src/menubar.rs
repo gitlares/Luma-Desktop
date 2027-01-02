@@ -220,6 +220,7 @@ fn menus(d: &Desk) -> Vec<Menu> {
                     item(&t.applications, "⇧⌘A", Front("edit-A")),
                     item(&ui().computer, "⇧⌘C", Front("edit-C")),
                     item(&f.go_to_folder, "⇧⌘G", Front("edit-G")),
+                    item(&f.connect_server, "⌘K", Front("edit-k")),
                 ],
             ));
         }
