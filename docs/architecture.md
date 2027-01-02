@@ -38,7 +38,7 @@ The [wgpu Vulkan HAL](https://docs.rs/wgpu-hal/31.0.1/wgpu_hal/vulkan/struct.Dev
 
 ### ADR 006 · Accounts and the login screen
 
-Proposed on January 2, 2027. The owner asked for a graphical login screen and a Users & Groups pane. Merging it also needs approval for the `accountsservice` package.
+**Approved on January 2, 2027**, including the `accountsservice` package. The owner asked for a graphical login screen and a Users & Groups pane. Physical validation remains open.
 
 Luma keeps no account data or passwords. Ubuntu's own parts do the work, and Luma draws the windows.
 
