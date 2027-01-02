@@ -37,7 +37,7 @@ Un ejemplo resume el reto. En una terminal, **⌘C debe copiar y Ctrl+C debe con
 
 | Área | Lo que funciona hoy | Siguiente objetivo |
 |---|---|---|
-| Compositor | Rust y Smithay, selección automática de una pantalla, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y admitir más configuraciones de pantalla |
+| Compositor | Rust y Smithay, varias pantallas con su propio modo, escala y posición, HDMI a 60 y 75 Hz, teclado, mouse y dos escritorios virtuales | Recuperar la sesión y probar varias pantallas físicas a la vez |
 | Interfaz | Barra superior, Dock animado, Ajustes y Notas bajo demanda en Rust con GPUI | Integrar las acciones de otras aplicaciones en el menú global |
 | Aplicaciones | Finder con navegación de solo lectura, vista rápida de texto y cuadrícula de aplicaciones, la terminal de Luma con Ptyxis de reserva y Calculadora de GNOME | Probar navegadores, editores, terminales y aplicaciones X11 mediante XWayland |
 | Extensiones | Reloj y tiempo de lectura como módulos Rust y WebAssembly | Ampliar los puntos de extensión y comprobar el aislamiento ante fallos |

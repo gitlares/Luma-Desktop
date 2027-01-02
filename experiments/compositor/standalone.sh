@@ -46,10 +46,10 @@ if [ "${LUMA_PRIVATE_BUS:-0}" = 1 ]; then
     dbus-update-activation-environment XDG_RUNTIME_DIR WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
 fi
 output=$(target/release/luma-compositor --probe-output)
-read -r LUMA_RENDER_NODE LUMA_MODE <<<"$output"
-export LUMA_RENDER_NODE LUMA_MODE
+read -r LUMA_RENDER_NODE size <<<"$output"
+export LUMA_RENDER_NODE
 . ./wallpaper.sh
-luma_prepare_wallpaper "$rt" "$LUMA_MODE"
+luma_prepare_wallpaper "$rt" "$size"
 echo "Runtime $rt"
 if [ "$#" -eq 0 ]; then set -- --on-demand; fi
 exec bash ./session.sh "$@"

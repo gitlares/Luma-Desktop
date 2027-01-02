@@ -47,8 +47,13 @@ impl Effects {
         Ok(())
     }
 
-    pub fn decorate<'a>(&'a mut self, app: &mut App, scene: &mut Vec<Draw<'a>>) -> Result<()> {
-        let scale = app.scale.into();
+    pub fn decorate<'a>(
+        &'a mut self,
+        app: &mut App,
+        view: &heads::View,
+        scene: &mut Vec<Draw<'a>>,
+    ) -> Result<()> {
+        let scale = view.scale.into();
         if app.effects.shadows {
             let program = self.shadow.as_ref().unwrap();
             self.windows
@@ -74,7 +79,7 @@ impl Effects {
                 let mut rect = scene[i]
                     .geometry(scale)
                     .to_f64()
-                    .to_logical(app.scale)
+                    .to_logical(view.scale)
                     .to_i32_round::<i32>();
                 if let Some(bounds) = field {
                     rect.loc += bounds.loc;
@@ -138,7 +143,7 @@ impl Effects {
             let mut rect = scene[i]
                 .geometry(scale)
                 .to_f64()
-                .to_logical(app.scale)
+                .to_logical(view.scale)
                 .to_i32_round::<i32>();
             if rect.size.w < width || !(40..=1600).contains(&rect.size.h) {
                 *lens = Lens::default();
@@ -150,7 +155,7 @@ impl Effects {
             let glass = lens.update(
                 &mut app.renderer,
                 program,
-                app.scale,
+                view.scale,
                 rect,
                 if width == surfaces::APP_WIDTH {
                     24.
@@ -162,7 +167,7 @@ impl Effects {
             )?;
             scene.insert(i + 1, glass.into());
         }
-        let map = layer_map_for_output(&app.output);
+        let map = layer_map_for_output(&view.output);
         for (name, lens, radius) in [
             ("luma-dock", &mut self.dock, dock_layout::RADIUS),
         ] {
@@ -177,7 +182,7 @@ impl Effects {
             let mut rect = scene[i]
                 .geometry(scale)
                 .to_f64()
-                .to_logical(app.scale)
+                .to_logical(view.scale)
                 .to_i32_round::<i32>();
             let mut inset = (0, 0);
             {
@@ -217,7 +222,7 @@ impl Effects {
             let glass = lens.update(
                 &mut app.renderer,
                 program,
-                app.scale,
+                view.scale,
                 rect,
                 radius,
                 inset,

@@ -144,3 +144,9 @@ QEMU with llvmpipe, 1280 × 800 at 1×, package 2ffe812, English. The folder use
 Virtual Wayland on Magnolia, Radeon RX 6500 XT, main 6a99edd, 2880 × 1800 at 2×, English, original sky, lossless WebP. [Desktop](2027-01-01-tour/desktop.webp), [Terminal](2027-01-01-tour/terminal.webp), [Applications](2027-01-01-tour/launcher.webp), [Finder](2027-01-01-tour/finder.webp), [System Settings](2027-01-01-tour/settings.webp), [Luma menu](2027-01-01-tour/menu.webp) and [About](2027-01-01-tour/about.webp). The home folder, shell prompt and files are demo data. The application list was limited to Luma's apps and GNOME Calculator to keep other marks out. These captures make no performance claim.
 
 Terminal shows a bare glyph in the Applications grid because its installed icon lacks the tile that the Dock draws.
+
+## 2027-01-01 · Displays
+
+Virtual Wayland on Magnolia, a simulated 2560 × 1600 laptop at 2× and a 1920 × 1080 monitor at 1×, original sky, working tree based on 6a99edd. Spanish: [page](2027-01-01-displays/panel-es.png), [refresh rates](2027-01-01-displays/refresh-rates-es.png) and [confirmation](2027-01-01-displays/confirm-es.png). English: [built-in display](2027-01-01-displays/built-in-en.png) and [arrangement](2027-01-01-displays/arrange-en.png).
+
+Physical HDMI, 1920 × 1080, 75 Hz at 1×, English: [desktop after the monitor returned](2027-01-01-displays/hdmi-after-replug.png).

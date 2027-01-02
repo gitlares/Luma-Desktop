@@ -11,7 +11,6 @@ pub fn dimensions(s: &str) -> Result<(i32, i32)> {
     }
     Ok(size)
 }
-#[cfg(any(feature = "monitor", test))]
 pub fn automatic_scale(size: (i32, i32), mm: (i32, i32)) -> f64 {
     let (w, h) = size;
     if mm.0 <= 0 || mm.1 <= 0 {
@@ -23,15 +22,13 @@ pub fn automatic_scale(size: (i32, i32), mm: (i32, i32)) -> f64 {
         .find(|&scale| dpi >= scale * 93. && w as f64 / scale >= 1024. && h as f64 / scale >= 680.)
         .unwrap_or(1.)
 }
-#[cfg(any(feature = "monitor", test))]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Candidate {
     pub size: (i32, i32),
     pub mhz: i32,
     pub preferred: bool,
     pub progressive: bool,
 }
-#[cfg(any(feature = "monitor", test))]
 pub fn choose(
     modes: impl Iterator<Item = Candidate>,
     size: Option<(i32, i32)>,

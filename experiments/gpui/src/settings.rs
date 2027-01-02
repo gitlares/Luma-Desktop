@@ -2,6 +2,8 @@
 use super::*;
 #[path = "appearance.rs"]
 mod appearance;
+#[path = "displays.rs"]
+mod displays;
 pub use appearance::{Colors, Theme};
 
 use serde::{Deserialize, Serialize};
@@ -99,6 +101,7 @@ impl Preferences {
 }
 pub(super) struct Settings {
     pub(super) picker: wallpaper::Picker,
+    displays: displays::Page,
     focus: FocusHandle,
     page: usize,
     history: Vec<usize>,
@@ -148,6 +151,7 @@ pub fn run(network: bool) {
                     let page = if network { 2 } else { appearance::PAGE };
                     let mut view = Settings {
                         picker: wallpaper::Picker::default(),
+                        displays: Default::default(),
                         focus,
                         page,
                         history: vec![page],
@@ -176,8 +180,14 @@ pub fn run(network: bool) {
                                 s.searching = false;
                                 s.select(2, cx);
                             }
+                            match msg {
+                                "displays" => s.load_displays(cx),
+                                "display-failed" => s.display_failed(cx),
+                                _ => (),
+                            }
                         });
                     }
+                    view.load_displays(cx);
                     if network {
                         view.refresh(false, cx);
                     }
@@ -452,13 +462,14 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 5] {
+    fn categories() -> [&'static str; 6] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
             &ui().network,
             &ui().wallpaper,
             &ui().appearance,
+            &ui().displays,
         ]
     }
     fn matches(&self, i: usize) -> bool {
@@ -467,6 +478,7 @@ impl Settings {
             0 => [&ui().dock_size, &ui().reduce_motion, &ui().desktop_dock],
             1 => [&ui().clock, &ui().date, &ui().day],
             appearance::PAGE => [&ui().theme, &ui().glass_label, &ui().color],
+            displays::PAGE => [&ui().resolution, &ui().refresh_rate, &ui().arrange_displays],
             wallpaper::PAGE => [&ui().magnolia, &ui().eclipse, &ui().indigo],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
@@ -553,6 +565,9 @@ impl Settings {
             return;
         }
         if !self.searching {
+            if self.page == displays::PAGE && self.display_key(&k.key, cx) {
+                return;
+            }
             if self.page == wallpaper::PAGE {
                 self.gallery_key(&k.key, cx);
             }
@@ -731,6 +746,7 @@ impl Render for Settings {
             (2, network::WIFI, 0x078dff),
             (appearance::PAGE, appearance::SYMBOL, 0x151515),
             (0, MONITOR, 0x171719),
+            (displays::PAGE, displays::SYMBOL, 0x1e8bfa),
             (1, BAR, 0x929298),
             (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
         ] {
@@ -885,13 +901,18 @@ impl Render for Settings {
                 }
                 appearance::PAGE => content = content.child(self.appearance(cx)),
                 wallpaper::PAGE => content = content.child(self.gallery_view(cx)),
+                displays::PAGE => content = content.child(self.displays_view(cx)),
                 _ => content = content.child(self.network_view(cx)),
             }
         }
         if self.failed {
             content = content.child(div().text_color(rgb(0xac2222)).child(ui().failed.as_str()));
         }
+        let sheet = (found && self.page == displays::PAGE)
+            .then(|| self.display_sheet(cx))
+            .flatten();
         base()
+            .relative()
             .track_focus(&self.focus)
             .on_mouse_up(
                 MouseButton::Left,
@@ -937,6 +958,7 @@ impl Render for Settings {
                             .child(content),
                     ),
             )
+            .children(sheet)
     }
 }
 #[::core::prelude::v1::test]

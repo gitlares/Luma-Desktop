@@ -417,16 +417,25 @@ impl App {
         }
     }
     #[cfg(not(feature = "vulkan-lab"))]
-    pub(super) fn draw_cursor(&mut self, out: &mut Vec<Draw<'_>>) -> Result<()> {
+    pub(super) fn draw_cursor(&mut self, view: &heads::View, out: &mut Vec<Draw<'_>>) -> Result<()> {
         use smithay::{
             backend::renderer::element::surface::render_elements_from_surface_tree,
             input::pointer::CursorImageSurfaceData,
         };
-        if !self.cursor.drawn {
+        let inside = view.rect.to_f64().contains(self.pointer);
+        let reach = view.rect.size.to_f64() + (600., 600.).into();
+        let near = Rectangle::new(view.rect.loc.to_f64() - Point::from((300., 300.)), reach);
+        if !self.cursor.drawn || !near.contains(self.pointer) {
             return Ok(());
         }
+        // Images are chosen for the display the pointer is on.
+        if inside && self.cursor.scale != view.scale {
+            self.cursor.scale = view.scale;
+            self.cursor.images.clear();
+        }
         let now = Instant::now();
-        let at = self.pointer.to_physical(self.scale);
+        let scale = view.scale;
+        let at = (self.pointer - view.rect.loc.to_f64()).to_physical(scale);
         self.cursor.next = self.cursor.zoom.advance(now);
         let level = self.cursor.zoom.level;
         if let Some(s) = self.cursor_surface().cloned() {
@@ -441,8 +450,8 @@ impl App {
                 render_elements_from_surface_tree(
                     &mut self.renderer,
                     &s,
-                    (at - hot.to_f64().to_physical(self.scale)).to_i32_round(),
-                    self.scale,
+                    (at - hot.to_f64().to_physical(scale)).to_i32_round(),
+                    scale,
                     1.,
                     Kind::Cursor,
                 );
@@ -483,8 +492,8 @@ impl App {
             let side = |n: i32| (n as f64 * level).round() as i32;
             let logical = (side(image.logical.0), side(image.logical.1));
             let hot = Point::<f64, smithay::utils::Physical>::from((
-                image.hot.0 as f64 * logical.0 as f64 * self.scale / w,
-                image.hot.1 as f64 * logical.1 as f64 * self.scale / h,
+                image.hot.0 as f64 * logical.0 as f64 * scale / w,
+                image.hot.1 as f64 * logical.1 as f64 * scale / h,
             ));
             out.push(
                 MemoryRenderBufferRenderElement::from_buffer(

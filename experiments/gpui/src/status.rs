@@ -81,23 +81,12 @@ fn runtime() -> Option<std::path::PathBuf> {
 }
 const TOP: &str = "wall-top.raw";
 const ROWS: usize = 32;
-fn wallpaper_width() -> Option<usize> {
-    let size = std::env::var("LUMA_WALLPAPER_SIZE").ok()?;
-    size.split_once('x')?.0.parse().ok()
-}
 /// Light text suits the wallpaper behind the menu bar. None when it cannot be sampled.
-/// The launcher and Settings keep only the top rows of each rendered wallpaper.
+/// The launcher and the compositor keep only the top rows of the wallpaper on screen.
 pub fn light_text() -> Option<bool> {
-    sample_rows(&runtime()?.join(TOP), wallpaper_width()?)
-}
-/// Keep the top rows of a wallpaper that is now on screen.
-pub fn keep_top(source: &Path) -> std::io::Result<()> {
-    let (Some(dir), Some(width)) = (runtime(), wallpaper_width()) else {
-        return Err(std::io::ErrorKind::NotFound.into());
-    };
-    let mut top = vec![0; width * ROWS * 4];
-    fs::File::open(source)?.read_exact(&mut top)?;
-    fs::write(dir.join(TOP), top)
+    let path = runtime()?.join(TOP);
+    let width = fs::metadata(&path).ok()?.len() as usize / (ROWS * 4);
+    sample_rows(&path, width)
 }
 fn sample_rows(path: &Path, width: usize) -> Option<bool> {
     let mut file = fs::File::open(path).ok()?;

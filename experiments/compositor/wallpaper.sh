@@ -60,6 +60,20 @@ case "${1:-}" in
         ;;
     --luma-prepare)
         set -eu
-        luma_render "$2" "$LUMA_WALLPAPER_SIZE" "$XDG_RUNTIME_DIR/next-$2.rgba"
+        # The compositor keeps the current size here.
+        size=$LUMA_WALLPAPER_SIZE
+        if [ -s "$XDG_RUNTIME_DIR/output-size" ]; then size=$(cat "$XDG_RUNTIME_DIR/output-size"); fi
+        luma_render "$2" "$size" "$XDG_RUNTIME_DIR/next-$2.rgba"
+        ;;
+    --luma-resize)
+        set -eu
+        if [ "$2" = default ]; then
+            # Draw the vector again instead of enlarging its pixels.
+            tmp="$XDG_RUNTIME_DIR/sized-$3.png"
+            GIO_USE_VFS=local rsvg-convert -w "${3%x*}" -h "${3#*x}" \
+                "$(dirname "$0")/../extensions/wallpaper.svg" -o "$tmp"
+            mv "$tmp" "$XDG_RUNTIME_DIR/wall.png"
+        fi
+        luma_render "$2" "$3" "$XDG_RUNTIME_DIR/sized-$3.rgba"
         ;;
 esac

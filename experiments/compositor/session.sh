@@ -21,8 +21,8 @@ stop_children() {
 cleanup() {
     trap - EXIT INT TERM HUP
     stop_children
-    rm -f "$rt"/{wall.png,wall.rgba,"$display","$display.lock",luma-control,lab-input,luma-panel,luma-notes,luma-settings,start-notes,open-apps,wall-top.raw,join-network,notes-text,notes-text.tmp,systemd}
-    rm -f "$rt"/{wall-active,wall-active.tmp,wall-reply,preview-*.png,next-*.rgba}
+    rm -f "$rt"/{wall.png,wall.rgba,"$display","$display.lock",luma-control,lab-input,luma-panel,luma-notes,luma-settings,start-notes,open-apps,wall-top.raw,join-network,notes-text,notes-text.tmp,systemd,displays,displays.tmp,output-size}
+    rm -f "$rt"/{wall-active,wall-active.tmp,wall-reply,preview-*.png,next-*.rgba,sized-*.rgba}
     if [[ -n "${LUMA_SOCKET:-}" ]]; then
         # Another compositor may already have taken over the released name.
         flock -n "$LUMA_SOCKET.lock" rm -f "$LUMA_SOCKET" "$LUMA_SOCKET.lock" || :
@@ -98,7 +98,10 @@ recover() {
     rm -f "${LUMA_SOCKET:-$rt/$display}"
     rm -f "$rt"/{luma-control,lab-input,luma-settings,start-notes,open-apps}
     if [[ -n "${LUMA_WALLPAPER_SIZE:-}" ]]; then
-        luma_prepare_wallpaper "$rt" "$LUMA_WALLPAPER_SIZE" || echo "Wallpaper unavailable." >&2
+        # The display may have changed since the session began.
+        size=$LUMA_WALLPAPER_SIZE
+        if [[ -s "$rt/output-size" ]]; then size=$(<"$rt/output-size"); fi
+        luma_prepare_wallpaper "$rt" "$size" || echo "Wallpaper unavailable." >&2
     fi
     sleep 0.3
     export LUMA_RECOVERY=1

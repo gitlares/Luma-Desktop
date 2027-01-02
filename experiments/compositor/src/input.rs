@@ -347,7 +347,7 @@ impl App {
     }
     fn hit(&self) -> (Option<(WlSurface, Point<f64, Logical>)>, Option<Window>) {
         let p = self.pointer;
-        if let Some((w, _, _)) = &self.current.full {
+        if let Some(w) = self.full_in(self.under_pointer()) {
             let space = &self.current.space;
             for o in space.elements().rev() {
                 if o != w && !dialogs::belongs(o, w) {
@@ -432,7 +432,8 @@ impl App {
         let held = self.desktops.dock_visible
             && layer.surface_under(local, WindowSurfaceType::ALL).is_some();
         let near = distance <= threshold && (0.0..long as f64).contains(&along);
-        let show = self.current.full.is_none() && (near || held);
+        let free = self.full_in(self.rects()[0]).is_none();
+        let show = free && (near || held);
         if show != self.desktops.dock_visible {
             self.desktops.dock_visible = show;
             self.notify_panel(if show { "dock-show" } else { "dock-hide" });
@@ -448,15 +449,33 @@ impl App {
     fn move_drag(&mut self) {
         if let Some((w, delta)) = self.drag.clone() {
             let mut loc = self.pointer.to_i32_round() + delta;
-            loc.y = loc.y.clamp(surfaces::BAR, self.extent().h - 50);
-            loc.x = loc.x.clamp(40 - w.geometry().size.w, self.extent().w - 40);
+            let room = self.under_pointer();
+            let (x, y) = (room.loc.x, room.loc.y);
+            let top = if (x, y) == (0, 0) { surfaces::BAR } else { y };
+            loc.y = loc.y.clamp(top, y + room.size.h - 50);
+            loc.x = loc.x.clamp(x + 40 - w.geometry().size.w, x + room.size.w - 40);
             self.current.space.map_element(w.clone(), loc, true);
             self.current.raise(&w);
             self.dirty = true;
         }
     }
-    pub(super) fn mouse(&mut self, x: u16, y: u16, mask: u8, time: u32) {
-        self.pointer = (f64::from(x) / self.scale, f64::from(y) / self.scale).into();
+    /// A position in pixels of the main display, from a viewer or a test.
+    pub(super) fn mouse_at(&mut self, x: u16, y: u16, mask: u8, time: u32) {
+        let at = (f64::from(x) / self.scale, f64::from(y) / self.scale);
+        self.mouse(at.into(), mask, time);
+    }
+    /// Movement of a physical pointer, in pixels of the display it is on.
+    #[cfg(feature = "monitor")]
+    pub(super) fn move_pointer(&mut self, dx: f64, dy: f64) {
+        let views = self.views();
+        let on = views.iter().find(|v| v.rect.to_f64().contains(self.pointer));
+        let scale = on.map_or(self.scale, |v| v.scale);
+        let rects: Vec<_> = views.iter().map(|v| v.rect).collect();
+        let to = self.pointer + Point::from((dx / scale, dy / scale));
+        self.pointer = heads::confine(to, &rects);
+    }
+    pub(super) fn mouse(&mut self, at: Point<f64, Logical>, mask: u8, time: u32) {
+        self.pointer = at;
         self.pointer_moved();
         let ptr = self.seat.get_pointer().unwrap();
         if self.drag.is_some() {
@@ -570,7 +589,7 @@ impl App {
                 for key in self.seat.get_keyboard().unwrap().pressed_keys() {
                     self.key(key.raw(), false, time);
                 }
-                self.mouse(0, 0, 0, time);
+                self.mouse_at(0, 0, 0, time);
             }
             Some("key") => {
                 if let (Some(c), Some(v)) = (it.next().and_then(|v| v.parse().ok()), it.next()) {
@@ -586,7 +605,7 @@ impl App {
                     it.next().and_then(|v| v.parse().ok()),
                     it.next().and_then(|v| v.parse().ok()),
                 ) {
-                    self.mouse(x, y, m, time)
+                    self.mouse_at(x, y, m, time)
                 }
             }
             _ => self.control(s),

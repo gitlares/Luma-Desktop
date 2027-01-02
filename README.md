@@ -34,7 +34,7 @@ This is a goal, not a compatibility promise. We do not list any Mac as supported
 
 | Area | Demonstrated | Still needed |
 |---|---|---|
-| Compositor | Rust and Smithay, automatic single-output selection, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, multiple displays and seat recovery |
+| Compositor | Rust and Smithay, several displays with their own mode, scale and position, HDMI at 60 and 75 Hz, keyboard, mouse and two virtual desktops | Nested popup validation, several physical displays at once and seat recovery |
 | Shell | GPUI panel with bounded restarts, animated Dock, on-demand Notes, System Settings and English/Spanish catalogs | Third-party menus and notification actions, global search and document recovery |
 | Applications | Finder with a read-only file browser, text previews and an Applications grid, Notes, Luma Terminal with Ptyxis as the fallback, GNOME Calculator and System Settings | Real workflows in editors, browsers and terminals, plus XWayland |
 | Extensions | Rust/WebAssembly reading time example | Broader extension points, stronger isolation and resource limits |
