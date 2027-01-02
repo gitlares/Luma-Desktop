@@ -138,3 +138,9 @@ Physical HDMI captures at 1920 × 1080, 75 Hz, 100% scale and Spanish, from a lo
 ## 2027-01-02 · Power commands on the live image
 
 QEMU with llvmpipe, 1280 × 800 at 1×, package 2ffe812, English. The folder uses the guest clock, which is UTC. [Log Out](2027-01-02-power/log-out.png), [login](2027-01-02-power/login.png), [Restart](2027-01-02-power/restart.png) and [Shut Down](2027-01-02-power/shut-down.png). Incomplete tiles in the bar come from the virtual display.
+
+## 2027-01-01 · README tour
+
+Virtual Wayland on Magnolia, Radeon RX 6500 XT, main 6a99edd, 2880 × 1800 at 2×, English, original sky, lossless WebP. [Desktop](2027-01-01-tour/desktop.webp), [Terminal](2027-01-01-tour/terminal.webp), [Applications](2027-01-01-tour/launcher.webp), [Finder](2027-01-01-tour/finder.webp), [System Settings](2027-01-01-tour/settings.webp), [Luma menu](2027-01-01-tour/menu.webp) and [About](2027-01-01-tour/about.webp). The home folder, shell prompt and files are demo data. The application list was limited to Luma's apps and GNOME Calculator to keep other marks out. These captures make no performance claim.
+
+Terminal shows a bare glyph in the Applications grid because its installed icon lacks the tile that the Dock draws.
