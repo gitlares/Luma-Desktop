@@ -2,6 +2,24 @@
 
 **Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
 
+## January 2, 2027 · Luma PDF local printing
+
+The [local printer](luma-pdf.md#printing-from-other-applications) receives PDF jobs using Ubuntu CUPS and saves the original job bytes under the authenticated user's PDF directory. The [two-user probe](../packaging/test-luma-pdf.sh) passed without Ghostscript or cups-filters. Test package assembly used debug application builds and an optimized worker and printer. No channel publication. The GPUI suite ran with the packaged notifications feature. The default feature set on the integrated main revision has unresolved account module imports.
+
+## January 2, 2027 · First Luma PDF clients
+
+[Trazo and Files](luma-pdf.md#using-luma-pdf) share a Rust library for new PDF export and isolated read-only previews. Krilla and PDFium were selected after the investigation below. See [Magnolia results](screenshots/pdfkit-c4beb379/README.md). The license inventory covers 564 Linux Rust package versions. Package staging includes the native helper, pinned library and notices. Installed-package testing, physical session measurements and fidelity tests are still open.
+
+## January 2, 2027 · Shared PDF framework
+
+The [PDF workflow rules](luma-pdf.md#required-pdf-workflows) require a shared viewer, isolated on-demand processing and memory limits. Existing PDFs must use a preservation-aware editing path with signature checks before modification. New document generation cannot serve as a fallback. Files migration and acceptance tests were pending at this point.
+
+The [engineering review](luma-pdf.md) compares four readers, two writers and the Files PNG workflow. The [Magnolia lab](../benchmarks/pdf-kit/README.md) includes timing, memory, multilingual text checks and reproducible inputs. PDFium and Krilla are candidates for a full evaluation. Hayro led the vector and scan workloads. Verify real-world fidelity, licensing and process isolation before choosing. No application dependencies changed.
+
+## January 2, 2027 · Trazo export review
+
+[PDF export options](../apps/trazo/pdf-options.md) compare the existing system graphics libraries, a Rust writer and Ghostscript. Dependency selection and license review remain open. No PDF backend was integrated.
+
 ## January 2, 2027 · Notes autosave
 
 The standalone Notes client now saves locally. A [disposable Magnolia test](screenshots/trazo-0f05026a/README.md) verified write failure, retry and restoration after forced process termination. See [storage behavior and limitations](../experiments/gpui/notes.md). Physical logout and power loss remain unverified. The same preview verified Trazo’s native icon rendering in the application grid and Dock, and checked all four window corners at 1× and 1.5×.

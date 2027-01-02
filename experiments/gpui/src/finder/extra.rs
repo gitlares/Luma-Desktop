@@ -307,13 +307,11 @@ pub fn set_default(path: &Path, desktop: &str) -> bool {
     })
 }
 
-/// Pictures of a PDF's first pages or a still of a video, made by the system's
-/// own tools. Nothing when a tool is missing or the file is something else.
+/// A still from a video, if the system thumbnailer is installed.
 pub fn pictures(path: &Path) -> Option<Vec<PathBuf>> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    let pdf = extension == "pdf";
-    if !pdf && !["mp4", "m4v", "mov", "mkv", "webm", "avi"].contains(&extension.as_str()) {
+    if !["mp4", "m4v", "mov", "mkv", "webm", "avi"].contains(&extension.as_str()) {
         return None;
     }
     let root = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?)
@@ -324,17 +322,11 @@ pub fn pictures(path: &Path) -> Option<Vec<PathBuf>> {
     // Only the latest preview is kept on disk.
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&dir).ok()?;
-    let mut command = if pdf {
-        let mut command = Command::new("pdftoppm");
-        command.args(["-png", "-r", "72", "-f", "1", "-l", "10"]);
-        command.arg(path).arg(dir.join("page"));
-        command
-    } else {
-        let mut command = Command::new("totem-video-thumbnailer");
-        command.args(["-s", "960"]).arg(path);
-        command.arg(dir.join("frame.png"));
-        command
-    };
+    let mut command = Command::new("totem-video-thumbnailer");
+    command
+        .args(["-s", "960"])
+        .arg(path)
+        .arg(dir.join("frame.png"));
     command.stdin(Stdio::null()).status().ok()?;
     let mut made: Vec<PathBuf> = std::fs::read_dir(&dir)
         .ok()?

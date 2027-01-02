@@ -40,7 +40,7 @@ No item here has been checked on a physical display or compared side by side wit
 | Info | Comments | Probe |
 | Info | Lock, custom icon | Pending |
 | Quick Look | Images and text | Probe (text) |
-| Quick Look | PDF (first ten pages) and a still of videos, with system tools | Probe |
+| Quick Look | PDF pages on demand through Luma PDF and video stills through the system thumbnailer | Probe |
 | Quick Look | Audio and video playback, office files | Pending |
 | Sidebar | Favorites, add and remove, locations, tags, saved searches | Built |
 | Sidebar | Reordering, choosing which sections show | Pending |
@@ -74,7 +74,7 @@ Proposal, not approved: keep walking folders for now. Measure `localsearch` on M
 
 - Tags use the `user.xdg.tags` attribute through `gio`. Copies to another volume drop them.
 - One file operation runs at a time.
-- Quick Look uses `pdftoppm` and `totem-video-thumbnailer` when installed. The package does not declare them; without them the preview shows file details.
+- Quick Look uses the [shared PDF viewer](luma-pdf.md) with one page at a time. Video stills require the optional `totem-video-thumbnailer`; missing video support falls back to file details.
 - The window does not watch the folder. It refreshes on activation and after its own changes.
 - Image previews decode the whole file. Memory in photo folders is not measured.
 

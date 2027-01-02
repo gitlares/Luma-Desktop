@@ -5,3 +5,6 @@ source=/etc/apt/sources.list.d/luma.sources
 if [ "$1" = configure ] && [ ! -e "$source" ]; then
     install -Dm644 /usr/lib/luma/stable.sources "$source"
 fi
+if [ "$1" = configure ] && [ -x /usr/lib/luma/setup-pdf ]; then
+    /usr/lib/luma/setup-pdf || echo "Luma PDF registration deferred until CUPS starts." >&2
+fi

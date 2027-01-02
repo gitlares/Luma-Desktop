@@ -1,0 +1,8 @@
+[Unit]
+Description=Register Luma PDF on the local CUPS scheduler
+After=cups.service
+ConditionPathExists=!/var/lib/luma/pdf-queue
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/luma/setup-pdf

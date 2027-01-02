@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+if [ "$1" = remove ] && [ -x /usr/lib/luma/setup-pdf ]; then
+    /usr/lib/luma/setup-pdf remove || echo "Luma PDF queue cleanup deferred." >&2
+fi

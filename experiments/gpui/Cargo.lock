@@ -2876,12 +2876,22 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "luma-app",
+ "luma-pdf",
  "luma-ui",
  "serde",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
  "wasmi",
  "zbus 6.12.0",
+]
+
+[[package]]
+name = "luma-pdf"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "image",
+ "luma-ui",
 ]
 
 [[package]]

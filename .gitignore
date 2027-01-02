@@ -9,6 +9,7 @@ __pycache__/
 .venv/
 
 /experiments/gpui/target/
+/crates/luma-pdf/target/
 
 /experiments/compositor/target/
 

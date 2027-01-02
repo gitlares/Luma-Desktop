@@ -1,0 +1,6 @@
+[package]
+name="krillabench"
+version="0.0.1"
+edition="2024"
+[dependencies]
+krilla={version="=0.8.2",default-features=false,features=["simple-text"]}
