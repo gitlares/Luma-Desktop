@@ -4,7 +4,7 @@
 
 <p align="center"><strong>A Wayland desktop for Linux, built for people coming from macOS.</strong></p>
 
-<p align="center"><a href="README.es.md">Español</a> · <a href="experiments/compositor/README.md">Try Luma</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+<p align="center"><a href="README.es.md">Español</a> · <a href="#try-it-and-contribute">Try Luma</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 Linux has sophisticated, capable desktops. Some of their workflows feel unfamiliar to those of us who spend our days on macOS. We started Luma to see how much of that everyday experience we can bring to Linux while preserving the behavior of Linux applications and UNIX tools.
 
@@ -98,7 +98,16 @@ That Luma test session used 98.75 MiB at startup and 119.33 MiB with Notes. The 
 
 ## Try it and contribute
 
-Start with the [virtual lab](experiments/compositor/README.md). It leaves the default desktop in place. Use `LUMA_LANGUAGE=en` or `LUMA_LANGUAGE=es` to override the session language.
+**Ubuntu 26.04 LTS · amd64 (64-bit Intel or AMD).** Use a test machine. Luma is experimental even on Stable.
+
+1. **Already running Ubuntu?** From [Stable → Assets](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-stable), save only the newest `luma-desktop_…_amd64.deb` in an empty folder. Open a terminal there and run `sudo apt install ./luma-desktop_*_amd64.deb`. Sign out and choose **Luma** in the session menu. Choose **GNOME** to return. Skip `luma-os` to keep your login manager.
+2. **Want to try it without installing?** [Build the ISO locally](packaging/README.md) and [boot it in a VM](packaging/README.md#testing). Choose **Try Luma** for a temporary session. There is no public ISO download.
+3. **Testing the installer?** Choose **Install Luma** in a VM with a blank virtual disk. [We tested Calamares through user setup](docs/screenshots/live-0b798ed/verification.md). Full installation and booting from the installed disk still need verification.
+4. **Already using Luma?** Open **System Settings → Software Update** for release notes, updates, rollback when available and switching between Stable and Development. Returning to Stable does not downgrade your installation.
+
+[How updates reach your computer](packaging/deb/updates.md#release-procedure) · Stable and Development are update channels. Merging code into `main` publishes neither.
+
+For development, use the [virtual lab](experiments/compositor/README.md#virtual-output). Set `LUMA_LANGUAGE=en` or `LUMA_LANGUAGE=es` to override the session language.
 
 **We need contributors to write code, design features and test Luma on more hardware.** Bring a specific workflow, a small patch or a reproducible result.
 

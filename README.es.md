@@ -104,7 +104,16 @@ En esa prueba, la sesión completa de Luma usó 98,75 MiB al arrancar y 119,33 M
 
 ## Probar Luma
 
-Empieza por la [guía del compositor y el laboratorio virtual](experiments/compositor/README.md). Incluye requisitos, compilación y pruebas de teclado. El laboratorio permite experimentar sin sustituir tu escritorio. Usa datos de prueba y evita introducir credenciales.
+**Ubuntu 26.04 LTS · amd64 (Intel o AMD de 64 bits).** Usa un equipo de pruebas. El proyecto sigue en fase experimental, incluso en Stable.
+
+1. **Ya tengo Ubuntu.** En [Stable → Assets](https://github.com/gitlares/Luma-Desktop/releases/tag/apt-stable), guarda únicamente el último archivo `luma-desktop_…_amd64.deb` en una carpeta vacía. Abre una terminal en esa carpeta y ejecuta `sudo apt install ./luma-desktop_*_amd64.deb`. Cierra sesión y elige **Luma** en el selector de sesiones. Para volver, elige **GNOME**. Omite `luma-os` para conservar tu gestor de inicio de sesión.
+2. **Quiero probar sin instalar.** [Genera la ISO localmente](packaging/README.md) y [pruébala en una máquina virtual](packaging/README.md#testing). Elige **Try Luma** para una sesión temporal. No distribuimos una ISO precompilada.
+3. **Quiero probar el instalador.** En una máquina virtual con disco vacío, elige **Install Luma**. [Probamos Calamares hasta la creación del usuario](docs/screenshots/live-0b798ed/verification.md). La instalación completa y el arranque desde el disco siguen pendientes de validación.
+4. **Ya uso Luma.** En **Ajustes del Sistema → Actualización de software** puedes consultar novedades, actualizar, volver a una versión disponible o cambiar de Stable a Development. Volver al canal Stable no baja la versión instalada.
+
+[Cómo llegan las actualizaciones](packaging/deb/updates.md#release-procedure) · Stable y Development son canales de actualización. Integrar código en `main` no publica en ninguno de ellos.
+
+Para desarrollar, abre el [laboratorio virtual](experiments/compositor/README.md#virtual-output).
 
 Para conocer el diseño del proyecto, consulta la [arquitectura de sesión y teclado](docs/es/investigacion/05-sesion-y-teclado.md), los [experimentos de extensiones](docs/es/investigacion/02-extensiones.md) y la [bitácora](docs/es/bitacora.md).
 

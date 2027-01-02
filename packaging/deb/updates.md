@@ -11,6 +11,13 @@ Open System Settings → Software Update or choose Software Update in the Luma m
 
 ## Release procedure
 
+Git tracks source changes. APT delivers packages. Feature branches merge into `main` after review. The separate `gh-pages` branch hosts the website. Neither merge publishes desktop packages.
+
+1. Build a specific reviewed revision locally. Record the commit, package version, release notes and hashes for both packages. Run the affected tests.
+2. After approval, publish to Development. Verify the signed index and package hashes against the built files. Test the candidate on a disposable system, including startup, upgrade and rollback. Record hardware checks separately.
+3. Before Stable promotion, compare the newest pair in the local `packaging/out/apt-testing` directory with the exact approved Development release. The script selects the last filename in sort order from that directory. It does not validate test results or choose an approved revision automatically. Stop on a mismatch or a blocking regression.
+4. After Stable approval, promote that pair unchanged and verify both published package hashes against Development. If a fix is needed, build a new Development candidate and repeat the checks. Users can stay on their chosen channel throughout.
+
 Write short English and Spanish notes in packaging/deb/notes.en and notes.es for every build. Use one line per language with items separated by a space, a vertical bar and a space. The build embeds both fields in the desktop package. APT includes them in Packages, authenticated by InRelease. The page shows candidate notes when available and installed notes otherwise. Older builds may have no notes.
 
 After testing and obtaining publication approval, publish with `packaging/publish.sh development --push`. To promote the tested version, use `packaging/publish.sh stable --push` in the same workspace. Verify that the desktop and OS package SHA-256 values match across both channels. Never rebuild for promotion.
