@@ -85,6 +85,7 @@ mod input;
 mod media;
 #[cfg(feature = "menu-lab")]
 mod menu;
+mod resize;
 mod workspaces;
 use workspaces::{Desktops, Workspace};
 mod display;
@@ -96,9 +97,9 @@ mod heads;
 #[cfg(feature = "monitor")]
 mod hotplug;
 mod mode;
-mod outputs;
 #[cfg(feature = "monitor")]
 mod monitor;
+mod outputs;
 #[cfg(not(feature = "vulkan-lab"))]
 mod preview;
 #[cfg(feature = "monitor")]
@@ -165,6 +166,8 @@ struct App {
     dirty: bool,
     pointer: Point<f64, Logical>,
     cursor: cursor::Cursor,
+    resize: Option<resize::Resize>,
+    resize_edge: u32,
     drag: Option<(Window, Pt)>,
     move_button: bool,
     buttons: u8,
@@ -261,7 +264,14 @@ impl App {
             if !top(&w).is_initial_configure_sent() {
                 top(&w).send_configure();
             }
-            if refresh_shown(&w) {
+            let visibility_changed = refresh_shown(&w);
+            if shown(&w) {
+                self.resize_commit(&w);
+            } else if self.resize.as_ref().is_some_and(|r| r.window == w) {
+                self.resize = None;
+                self.resize_edge = 0;
+            }
+            if visibility_changed {
                 if shown(&w) {
                     let rooms = self.rects();
                     self.current.place(&w, &rooms);
@@ -315,6 +325,7 @@ impl App {
             .to_i32_round()
     }
     fn fullscreen(&mut self, w: Window, on: bool) {
+        self.cancel_resize();
         if on && self.current.full.is_none() {
             let Some(loc) = self.current.space.element_location(&w) else {
                 return;
@@ -421,7 +432,10 @@ impl XdgShellHandler for App {
         if let Some(w) = self.find(s.wl_surface()) {
             let size = self.extent();
             let pos = match app_id(&w).as_str() {
-                "org.luma.Notes" => (((size.w - 844) / 2).max(0), ((size.h - 556) / 2).max(surfaces::BAR)),
+                "org.luma.Notes" => (
+                    ((size.w - 844) / 2).max(0),
+                    ((size.h - 556) / 2).max(surfaces::BAR),
+                ),
                 "org.luma.Settings" => (
                     ((size.w - surfaces::WIDTH) / 2).max(0),
                     ((size.h - surfaces::settings_height(size.h)) / 2).max(surfaces::BAR),
@@ -430,7 +444,10 @@ impl XdgShellHandler for App {
                     ((size.w - surfaces::APP_WIDTH) / 2).max(0),
                     ((size.h - surfaces::app_height(size.h)) / 2).max(surfaces::BAR),
                 ),
-                "org.luma.Finder" => (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(surfaces::BAR)),
+                "org.luma.Finder" => (
+                    ((size.w - 842) / 2).max(0),
+                    ((size.h - 528) / 2).max(surfaces::BAR),
+                ),
                 "org.luma.About" | "org.luma.Alert" => {
                     let (w, h) = if app_id(&w) == "org.luma.About" {
                         surfaces::ABOUT
@@ -464,6 +481,14 @@ impl XdgShellHandler for App {
     }
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.forget_inactive(&surface);
+        if self
+            .resize
+            .as_ref()
+            .is_some_and(|r| top(&r.window) == &surface)
+        {
+            self.resize = None;
+            self.resize_edge = 0;
+        }
         if let Some(w) = self.find(surface.wl_surface()) {
             self.current.space.unmap_elem(&w);
             if self.current.full.as_ref().is_some_and(|f| f.0 == w) {
@@ -479,30 +504,19 @@ impl XdgShellHandler for App {
         self.dirty = true;
     }
     fn move_request(&mut self, s: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
-        let ptr = self.seat.get_pointer().unwrap();
-        if !self.seat.owns(&seat)
-            || self.current.full.is_some()
-            || !ptr.has_grab(serial)
-            || self.desktops.grab.is_some()
-            || self.buttons & 1 == 0
-        {
-            return;
+        if let Some((w, start)) = self.drag_start(&s, &seat, serial) {
+            self.begin_move(w, start);
         }
-        let Some(start) = ptr.grab_start_data() else {
-            return;
-        };
-        let Some((mut origin, _)) = start.focus else {
-            return;
-        };
-        // A decoration may live on a subsurface. Never move a sibling toplevel.
-        while let Some(parent) = smithay::wayland::compositor::get_parent(&origin) {
-            origin = parent;
-        }
-        if start.button == 272
-            && origin == *s.wl_surface()
-            && let Some(w) = self.find(&origin)
-        {
-            self.begin_move(w, start.location.to_i32_round());
+    }
+    fn resize_request(
+        &mut self,
+        s: ToplevelSurface,
+        seat: wl_seat::WlSeat,
+        serial: Serial,
+        edge: xdg_toplevel::ResizeEdge,
+    ) {
+        if let Some((w, start)) = self.drag_start(&s, &seat, serial) {
+            self.begin_resize(w, start, edge as u32);
         }
     }
     fn fullscreen_request(&mut self, s: ToplevelSurface, _: Option<WlOutput>) {
@@ -803,6 +817,8 @@ fn main() -> Result<()> {
         popups: Default::default(),
         dirty: true,
 
+        resize: None,
+        resize_edge: 0,
         drag: None,
         move_button: false,
         pointer: (width as f64 / (2. * scale), height as f64 / (2. * scale)).into(),
@@ -1049,7 +1065,10 @@ fn main() -> Result<()> {
                     );
                 }
                 let main = looks[0].mode.size;
-                std::fs::write(runtime.join("output-size"), format!("{}x{}", main.w, main.h))?;
+                std::fs::write(
+                    runtime.join("output-size"),
+                    format!("{}x{}", main.w, main.h),
+                )?;
                 state.arrange(&looks);
                 canvas::follow(&mut canvases, &looks, &mut state, direct)?;
                 watched = watched.min(canvases.len() - 1);

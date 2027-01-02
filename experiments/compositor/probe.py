@@ -199,6 +199,41 @@ if sys.argv[1:] == ["--running"]:
     s.close()
     sys.exit(0)
 
+if sys.argv[1:] == ["--resize"]:
+    # Notes starts centered in its 844 x 556 placement slot.
+    scale = float(os.environ.get("LUMA_SCALE", "1"))
+    x = (int(w / scale) - 844) // 2
+    y = (int(h / scale) - 556) // 2
+
+    def drag_corner(a, b, dx, dy, cancel=False):
+        for i in range(6):
+            s.sendall(struct.pack('!BBHH', 5, 1, round((a + dx*i/5)*scale), round((b + dy*i/5)*scale)))
+            time.sleep(.05)
+        if cancel:
+            chord(0xff1b)
+        move(round((a+dx)*scale), round((b+dy)*scale))
+        move(15, 300)
+
+    def white_at(frame, a, b):
+        i = (round(b*scale)*w + round(a*scale))*4
+        return min(frame[i:i+3]) > 245
+
+    before = screen('original')
+    assert not white_at(before, x+880, y+545)
+    drag_corner(x+842, y+512, 88, 64)
+    after = screen('resized')
+    assert white_at(after, x+880, y+545)
+    drag_corner(x+2, y+2, -46, -40)
+    anchored = screen('anchored')
+    assert white_at(anchored, x+880, y+545)
+    assert white_at(anchored, x+500, y-10)
+    assert not white_at(anchored, x+940, y+545)
+    drag_corner(x+930, y+576, -110, -86, True)
+    assert white_at(screen('cancelled'), x+880, y+545)
+    print("Notes resized, opposite corner anchored and Escape restored size", scale)
+    s.close()
+    sys.exit(0)
+
 if sys.argv[1:] == ["--drag"]:
     # Control + Command on the PC profile. The client must not receive a click.
     assert (w,h)==(1920,1080)

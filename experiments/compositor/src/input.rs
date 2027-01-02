@@ -274,6 +274,11 @@ impl App {
                         app.down.push(code);
                         return FilterResult::Intercept(Some(action));
                     }
+                    if app.resizing() && k.modified_sym().raw() == KEY_Escape {
+                        app.abort_resize();
+                        app.down.push(code);
+                        return FilterResult::Intercept(None);
+                    }
                     if app.cycle.is_some() && k.modified_sym().raw() == KEY_Escape {
                         app.down.push(code);
                         return FilterResult::Intercept(Some(Shortcut::Cancel));
@@ -322,6 +327,7 @@ impl App {
         self.cancel_gestures(time);
         self.cancel_cycle();
         self.dismiss_popups();
+        self.cancel_resize();
         self.drag = None;
         self.move_button = false;
         let keyboard = self.seat.get_keyboard().unwrap();
@@ -405,7 +411,13 @@ impl App {
             serial: SERIAL_COUNTER.next_serial(),
             time: 0,
         };
-        ptr.motion(self, self.hit().0, &event);
+        let (target, window) = self.hit();
+        if !self.resizing() {
+            self.resize_edge = window
+                .as_ref()
+                .map_or(0, |w| self.border(w, target.as_ref().map(|t| &t.0)));
+        }
+        ptr.motion(self, target, &event);
         ptr.frame(self);
     }
     fn reveal_dock(&mut self) {
@@ -453,6 +465,7 @@ impl App {
     }
     pub(super) fn begin_move(&mut self, w: Window, start: Pt) {
         if let Some(loc) = self.current.space.element_location(&w) {
+            self.cancel_resize();
             self.drag = Some((w, loc - start));
             self.move_drag();
         }
@@ -464,7 +477,9 @@ impl App {
             let (x, y) = (room.loc.x, room.loc.y);
             let top = if (x, y) == (0, 0) { surfaces::BAR } else { y };
             loc.y = loc.y.clamp(top, y + room.size.h - 50);
-            loc.x = loc.x.clamp(x + 40 - w.geometry().size.w, x + room.size.w - 40);
+            loc.x = loc
+                .x
+                .clamp(x + 40 - w.geometry().size.w, x + room.size.w - 40);
             self.current.space.map_element(w.clone(), loc, true);
             self.current.raise(&w);
             self.dirty = true;
@@ -479,7 +494,9 @@ impl App {
     #[cfg(feature = "monitor")]
     pub(super) fn move_pointer(&mut self, dx: f64, dy: f64) {
         let views = self.views();
-        let on = views.iter().find(|v| v.rect.to_f64().contains(self.pointer));
+        let on = views
+            .iter()
+            .find(|v| v.rect.to_f64().contains(self.pointer));
         let scale = on.map_or(self.scale, |v| v.scale);
         let rects: Vec<_> = views.iter().map(|v| v.rect).collect();
         let to = self.pointer + Point::from((dx / scale, dy / scale));
@@ -495,6 +512,7 @@ impl App {
                 self.drag = None;
             }
         }
+        self.update_resize(mask & 1 == 0);
         // Keep both halves of a compositor-owned drag out of the client.
         if self.move_button {
             self.buttons = mask;
@@ -505,7 +523,25 @@ impl App {
             return;
         }
         self.reveal_dock();
-        let (target, window) = self.hit();
+        let (target, mut window) = self.hit();
+        if !self.resizing() {
+            if target.is_none() && window.is_none() && mask & 7 <= 1 {
+                window = self
+                    .current
+                    .space
+                    .elements()
+                    .rev()
+                    .find(|w| self.border(w, None) != 0)
+                    .cloned();
+            }
+            self.resize_edge = if ptr.is_grabbed() {
+                0
+            } else {
+                window
+                    .as_ref()
+                    .map_or(0, |w| self.border(w, target.as_ref().map(|t| &t.0)))
+            };
+        }
         if let Some(w) = &window {
             self.expect_reply(w);
         }
@@ -536,6 +572,20 @@ impl App {
             }
             if let Some(w) = window {
                 let mods = self.seat.get_keyboard().unwrap().modifier_state();
+                if mask == 1
+                    && self.resize_edge != 0
+                    && !mods.logo
+                    && !mods.ctrl
+                    && !mods.alt
+                    && !mods.shift
+                    && self.begin_resize(w.clone(), self.pointer.to_i32_round(), self.resize_edge)
+                {
+                    self.focus(Some(w));
+                    self.buttons = mask;
+                    self.move_button = true;
+                    ptr.frame(self);
+                    return;
+                }
                 if mask == 1
                     && mods.logo
                     && mods.ctrl
@@ -602,6 +652,7 @@ impl App {
                 for key in self.seat.get_keyboard().unwrap().pressed_keys() {
                     self.key(key.raw(), false, time);
                 }
+                self.cancel_resize();
                 self.mouse_at(0, 0, 0, time);
             }
             Some("key") => {
@@ -742,7 +793,14 @@ fn console_switch_is_exact_and_covers_every_terminal() {
         shortcut(&mods, KEY_XF86Switch_VT_12),
         Some(Shortcut::Console(12))
     );
-    for m in [ModifiersState::default(), ModifiersState { alt: false, ..mods }, ModifiersState { ctrl: false, ..mods }] {
+    for m in [
+        ModifiersState::default(),
+        ModifiersState { alt: false, ..mods },
+        ModifiersState {
+            ctrl: false,
+            ..mods
+        },
+    ] {
         assert_eq!(shortcut(&m, KEY_XF86Switch_VT_7), None);
     }
     assert_eq!(shortcut(&mods, KEY_F1), None);

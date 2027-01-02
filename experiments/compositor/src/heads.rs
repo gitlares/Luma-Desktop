@@ -95,11 +95,7 @@ impl Workspace {
         let moved = |at: Pt, size: Area| {
             let (name, from) = &old[holding(&rects, Rect::new(at, size))];
             let to = new.iter().find(|n| n.0 == *name).unwrap_or(&new[0]).1;
-            let size: Area = (
-                size.w.min(to.size.w),
-                size.h.min(to.size.h - surfaces::BAR),
-            )
-                .into();
+            let size: Area = (size.w.min(to.size.w), size.h.min(to.size.h - surfaces::BAR)).into();
             (reachable(at - from.loc + to.loc, size, to), size, to)
         };
         let full = self.full.as_ref().map(|f| f.0.clone());
@@ -239,6 +235,7 @@ impl App {
         let old: Vec<_> = self.views().into_iter().map(|v| (v.name, v.rect)).collect();
         self.dismiss_popups();
         self.cancel_cycle();
+        self.cancel_resize();
         self.drag = None;
         for g in self.leaving.drain(..) {
             self.dh.remove_global::<App>(g);

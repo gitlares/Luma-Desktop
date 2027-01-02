@@ -398,6 +398,9 @@ impl App {
     }
     /// The client surface used as a pointer, unless the ball replaces it.
     fn cursor_surface(&self) -> Option<&WlSurface> {
+        if self.resize_cursor().is_some() {
+            return None;
+        }
         match &self.cursor.status {
             CursorImageStatus::Surface(s) if s.is_alive() && !self.waiting() => Some(s),
             _ => None,
@@ -417,7 +420,11 @@ impl App {
         }
     }
     #[cfg(not(feature = "vulkan-lab"))]
-    pub(super) fn draw_cursor(&mut self, view: &heads::View, out: &mut Vec<Draw<'_>>) -> Result<()> {
+    pub(super) fn draw_cursor(
+        &mut self,
+        view: &heads::View,
+        out: &mut Vec<Draw<'_>>,
+    ) -> Result<()> {
         use smithay::{
             backend::renderer::element::surface::render_elements_from_surface_tree,
             input::pointer::CursorImageSurfaceData,
@@ -464,14 +471,18 @@ impl App {
             }));
             return Ok(());
         }
-        let icon = match &self.cursor.status {
-            _ if self.waiting() => CursorIcon::Wait,
-            CursorImageStatus::Hidden => {
-                self.cursor.show(None, now);
-                return Ok(());
+        let icon = if let Some(icon) = self.resize_cursor() {
+            icon
+        } else {
+            match &self.cursor.status {
+                _ if self.waiting() => CursorIcon::Wait,
+                CursorImageStatus::Hidden => {
+                    self.cursor.show(None, now);
+                    return Ok(());
+                }
+                CursorImageStatus::Named(icon) => *icon,
+                CursorImageStatus::Surface(_) => CursorIcon::Default,
             }
-            CursorImageStatus::Named(icon) => *icon,
-            CursorImageStatus::Surface(_) => CursorIcon::Default,
         };
         let c = &mut self.cursor;
         let nominal = c.show(Some(icon), now);

@@ -131,7 +131,7 @@ impl App {
         self.send_scroll(scroll, self.pointing.config.natural, time);
     }
     pub(super) fn send_scroll(&mut self, scroll: Scroll, inverted: bool, time: u32) {
-        if self.move_button || self.drag.is_some() {
+        if self.move_button || self.drag.is_some() || self.resizing() {
             return;
         }
         self.aim(time);

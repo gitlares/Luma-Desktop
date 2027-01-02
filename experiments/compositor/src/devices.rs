@@ -195,7 +195,7 @@ pub fn is_mouse(device: &::input::Device) -> bool {
 /// Options a device does not have are left alone.
 #[cfg(feature = "monitor")]
 pub fn apply(config: &Config, device: &mut ::input::Device) {
-    use ::input::{ClickMethod, TapButtonMap};
+    use ::input::{ClickMethod, ScrollMethod, TapButtonMap};
     let trackpad = is_trackpad(device);
     if !trackpad && !is_mouse(device) {
         return;
@@ -214,6 +214,9 @@ pub fn apply(config: &Config, device: &mut ::input::Device) {
         results.push(("natural scrolling", natural));
     }
     if trackpad {
+        if device.config_scroll_methods().contains(&ScrollMethod::TwoFinger) {
+            results.push(("two-finger scrolling", device.config_scroll_set_method(ScrollMethod::TwoFinger)));
+        }
         results.push(("tap button map", device.config_tap_set_button_map(TapButtonMap::LeftRightMiddle)));
         results.push(("tap to click", device.config_tap_set_enabled(config.tap)));
         let method = if config.corner {
