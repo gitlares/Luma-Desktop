@@ -1,6 +1,6 @@
-//! Optional address discovery only. Never trust a client's D-Bus claims.
-//! Keep local menus visible and avoid any bus calls from the compositor.
-use super::App;
+//! Menu addresses of client windows, relayed to the panel. The compositor never
+//! calls D-Bus, and the panel reads the menu outside the input path.
+use super::{App, app_id, top};
 use smithay::wayland::compositor::with_states;
 use std::sync::Mutex;
 use wayland_protocols_plasma::appmenu::server::{
@@ -28,7 +28,11 @@ use gtk::{
     gtk_surface1::{self as surface, GtkSurface1},
 };
 
+/// The panel only reads menus on Luma's private bus. Elsewhere clients keep theirs.
 pub fn register(dh: &DisplayHandle) {
+    if std::env::var("LUMA_PRIVATE_BUS").as_deref() != Ok("1") {
+        return;
+    }
     dh.create_global::<App, GtkShell1, _>(1, ());
     dh.create_global::<App, KdeManager, _>(2, ());
 }
@@ -93,19 +97,44 @@ fn update(surface: &Weak<WlSurface>, owner: ObjectId, gtk: bool, next: Option<Ex
             return;
         }
         *slot = next;
-        if let Some(e) = slot.as_ref() {
-            // No service names, paths or document metadata in logs.
-            eprintln!(
-                "Menu lab {} bus={} menu={} bar={} app_actions={} window_actions={}",
-                if gtk { "GTK" } else { "KDE" },
-                !e.bus.is_empty(),
-                e.menu.is_some(),
-                e.bar.is_some(),
-                e.app_actions.is_some(),
-                e.window_actions.is_some()
-            );
-        }
     });
+}
+
+/// The panel's description of a window's menu. Addresses hold no spaces.
+fn describe(surface: &WlSurface) -> Option<String> {
+    with_states(surface, |data| {
+        let exports = data.data_map.get::<Mutex<Exports>>()?.lock().unwrap();
+        if let Some((e, menu)) = exports.kde.as_ref().and_then(|e| Some((e, e.menu.as_ref()?))) {
+            return Some(format!("kde {} {menu}", e.bus));
+        }
+        let e = exports.gtk.as_ref()?;
+        let or = |p: &Option<String>| p.clone().unwrap_or_else(|| "-".into());
+        Some(format!(
+            "gtk {} {} {} {}",
+            e.bus,
+            e.bar.as_ref()?,
+            or(&e.app_actions),
+            or(&e.window_actions)
+        ))
+    })
+}
+
+impl App {
+    /// A dialog without a menu keeps the one of its application.
+    pub(super) fn publish_menu(&self) {
+        let line = self.front().and_then(|front| {
+            describe(top(&front).wl_surface()).or_else(|| {
+                let id = app_id(&front);
+                self.current
+                    .space
+                    .elements()
+                    .rev()
+                    .filter(|w| app_id(w) == id)
+                    .find_map(|w| describe(top(w).wl_surface()))
+            })
+        });
+        self.notify_panel(&format!("menu {}", line.as_deref().unwrap_or("none")));
+    }
 }
 
 impl GlobalDispatch<GtkShell1, ()> for App {
@@ -117,7 +146,8 @@ impl GlobalDispatch<GtkShell1, ()> for App {
         _: &(),
         init: &mut DataInit<'_, Self>,
     ) {
-        init.init(new, ()).capabilities(0);
+        // GTK_SHELL1_CAPABILITY_GLOBAL_MENU_BAR: GTK hides its own menubar.
+        init.init(new, ()).capabilities(2);
     }
 }
 
@@ -139,7 +169,7 @@ impl Dispatch<GtkShell1, ()> for App {
 
 impl Dispatch<GtkSurface1, Weak<WlSurface>> for App {
     fn request(
-        _: &mut Self,
+        state: &mut Self,
         _: &Client,
         obj: &GtkSurface1,
         request: surface::Request,
@@ -165,10 +195,12 @@ impl Dispatch<GtkSurface1, Weak<WlSurface>> for App {
                 window_actions: path(window),
             });
             update(s, obj.id(), true, next);
+            state.publish_menu();
         }
     }
-    fn destroyed(_: &mut Self, _: ClientId, obj: &GtkSurface1, s: &Weak<WlSurface>) {
+    fn destroyed(state: &mut Self, _: ClientId, obj: &GtkSurface1, s: &Weak<WlSurface>) {
         update(s, obj.id(), true, None);
+        state.publish_menu();
     }
 }
 
@@ -203,7 +235,7 @@ impl Dispatch<KdeManager, ()> for App {
 
 impl Dispatch<KdeMenu, Weak<WlSurface>> for App {
     fn request(
-        _: &mut Self,
+        state: &mut Self,
         _: &Client,
         obj: &KdeMenu,
         request: kde::Request,
@@ -227,10 +259,12 @@ impl Dispatch<KdeMenu, Weak<WlSurface>> for App {
                     window_actions: None,
                 });
             update(s, obj.id(), false, next);
+            state.publish_menu();
         }
     }
-    fn destroyed(_: &mut Self, _: ClientId, obj: &KdeMenu, s: &Weak<WlSurface>) {
+    fn destroyed(state: &mut Self, _: ClientId, obj: &KdeMenu, s: &Weak<WlSurface>) {
         update(s, obj.id(), false, None);
+        state.publish_menu();
     }
 }
 

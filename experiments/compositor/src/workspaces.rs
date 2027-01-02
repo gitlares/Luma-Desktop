@@ -36,6 +36,8 @@ pub(super) struct Desktops {
     pub grab: Option<PopupGrab<App>>,
     pub last_press: Option<Serial>,
     pub panel_menu: bool,
+    /// The menu bar's search field takes typing while it is open.
+    pub menu_search: bool,
     pub dock_visible: bool,
     /// Pinned apps last written for the launcher to reopen after a failure.
     saved: Option<String>,
@@ -48,6 +50,7 @@ impl Default for Desktops {
             grab: None,
             last_press: None,
             panel_menu: false,
+            menu_search: false,
             dock_visible: false,
             saved: None,
         }
@@ -133,6 +136,7 @@ impl App {
             self.desktops.slots.len(),
             others.join(" ")
         ));
+        self.publish_menu();
     }
     pub(super) fn dismiss_popups(&mut self) {
         if let Some(mut grab) = self.desktops.grab.take() {
@@ -330,6 +334,8 @@ impl App {
             }
             "menu-open" => self.desktops.panel_menu = true,
             "menu-close" => self.desktops.panel_menu = false,
+            "menu-search" => self.desktops.menu_search = true,
+            "menu-search-end" => self.desktops.menu_search = false,
             "desktop-add" => self.add_desktop(),
             "desktop-remove" => self.remove_desktop(),
             "desktop-left" => self.adjacent(-1, false),

@@ -128,6 +128,10 @@ impl Desk {
             "glass-on" => self.glass = true,
             "glass-off" => self.glass = false,
             "dismiss" => self.menu = None,
+            msg if msg.starts_with("menu-key ") => return self.search_key(&msg[9..], cx),
+            msg if msg.starts_with("menu ") => {
+                return self.external_menu(appmenu::Source::parse(&msg[5..]), cx);
+            }
             "network-changed" => Self::refresh_network(cx),
             "network-connected" | "network-failed" => {
                 self.center.post(

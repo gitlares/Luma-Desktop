@@ -90,7 +90,6 @@ mod lock;
 #[path = "../../lock_rules.rs"]
 mod lock_rules;
 mod media;
-#[cfg(feature = "menu-lab")]
 mod menu;
 mod resize;
 mod workspaces;
@@ -726,7 +725,6 @@ fn main() -> Result<()> {
     }
     let mut display = Display::<App>::new()?;
     let dh = display.handle();
-    #[cfg(feature = "menu-lab")]
     menu::register(&dh);
     let runtime = PathBuf::from(std::env::var("XDG_RUNTIME_DIR")?);
     // Confined apps may only reach wayland-N directly in the user's runtime directory.

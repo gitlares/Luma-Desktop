@@ -33,7 +33,7 @@ This queue sets the order of work. Existing test results below remain scoped to 
 
 ## Application compatibility
 
-- [ ] L31 · Integrate global menus from GTK and KDE with the focused application. Reuse native actions, keep local menus accessible, expose window actions for clients without exports and include L48 and L49.
+- [ ] L31 · Integrate global menus from GTK and KDE with the focused application. Reuse native actions, keep local menus accessible, expose window actions for clients without exports and include L48 and L49. Exported menus and Help search work in virtual tests ([results](gtk-bridge.md#implementation)). Physical checks, window actions and L48 remain.
 - [ ] L62 · Support legacy X11 clients through on-demand XWayland. Verify lifecycle, focus, keyboard, clipboard, drag and drop, scaling and window integration.
 - [ ] L63 · Review Brave frame integration separately on native Wayland. Compare browser decorations, shadows, corners, hit regions and scaling with native windows and check for double borders.
 

@@ -5,6 +5,7 @@ mod about;
 mod accounts;
 #[cfg(feature = "notifications")]
 mod authority;
+mod appmenu;
 mod applications;
 mod chrome;
 mod field;
@@ -352,6 +353,10 @@ struct Desk {
     index: usize,
     sidebar: bool,
     menu: Option<usize>,
+    external: appmenu::External,
+    /// Text in the Help menu's search field and the highlighted result.
+    query: String,
+    pick: usize,
     active: bool,
     open: bool,
     hidden: bool,
@@ -413,6 +418,9 @@ impl Desk {
             index: 0,
             sidebar: true,
             menu: None,
+            external: Default::default(),
+            query: String::new(),
+            pick: 0,
             active: false,
             open: false,
             hidden: false,
@@ -448,6 +456,7 @@ impl Desk {
             #[cfg(feature = "notifications")]
             {
                 notifications::bus::start(cx);
+                appmenu::start();
                 print::start(cx);
                 status::watch(cx);
             }

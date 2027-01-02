@@ -42,6 +42,7 @@ pub struct Messages {
     pub paste: String,
     pub select_all: String,
     pub go: String,
+    pub help: String,
     pub new_finder: String,
     pub wifi_settings: String,
     pub known_networks: String,

@@ -13,26 +13,34 @@ const LINE: f32 = 11.;
 const PAD: f32 = 5.;
 const WIDE: f32 = 300.;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 enum Run {
     Do(Action),
     /// An operation on the front window, checked by the compositor against its owner.
     Front(&'static str),
+    /// A command inside the focused application's own menu.
+    App(appmenu::Click),
 }
+
 #[derive(Clone, Debug)]
 enum Entry {
     Line,
     Item(String, &'static str, Run),
+    /// A row exported by the focused application.
+    App(appmenu::Node),
 }
 struct Menu {
     title: String,
     entries: Vec<Entry>,
+    /// Help carries the search field for every command in the bar.
+    help: bool,
 }
 impl Menu {
     fn new(title: impl Into<String>, entries: Vec<Entry>) -> Self {
         Self {
             title: title.into(),
             entries,
+            help: false,
         }
     }
     fn height(&self) -> f32 {
@@ -95,6 +103,18 @@ pub(super) fn waiting(updater: &str, note: &str) -> Option<bool> {
     exists(updater).then(|| exists(note))
 }
 fn menus(d: &Desk) -> Vec<Menu> {
+    let mut list = titles(d);
+    let help = &ui().help;
+    // Help closes the bar, after Window, also when the application exports it.
+    let mut menu = match list.iter().skip(1).position(|m| &m.title == help) {
+        Some(i) => list.remove(i + 1),
+        None => Menu::new(help, Vec::new()),
+    };
+    menu.help = true;
+    list.push(menu);
+    list
+}
+fn titles(d: &Desk) -> Vec<Menu> {
     use Run::*;
     let t = ui();
     let mut system = vec![item(&t.about_luma, "", Do(Action::About))];
@@ -140,7 +160,20 @@ fn menus(d: &Desk) -> Vec<Menu> {
     ));
     let close = item(&t.close_window, "⌘W", Front("close"));
     let full = item(&t.fullscreen, "⌃⌘F", Front("fullscreen"));
+    // A menu exported by the application replaces the generic File and View.
+    let exported = if d.app == "other" {
+        d.external.menus.as_slice()
+    } else {
+        &[]
+    };
+    for node in exported {
+        if let appmenu::Kind::Sub { rows, .. } = &node.kind {
+            let rows = rows.iter().cloned().map(Entry::App).collect();
+            list.push(Menu::new(&node.label, rows));
+        }
+    }
     match d.app.as_str() {
+        _ if !exported.is_empty() => (),
         "notes" => {
             list.push(Menu::new(
                 &t.file,
@@ -229,14 +262,94 @@ fn menus(d: &Desk) -> Vec<Menu> {
         }
         _ => {
             list.push(Menu::new(&t.file, vec![close]));
+            // Applications without an exported menu still answer the usual shortcuts.
+            list.push(Menu::new(
+                &t.edit,
+                vec![
+                    item(&t.undo, "⌘Z", Front("edit-z")),
+                    item(&t.redo, "⇧⌘Z", Front("edit-Z")),
+                    Entry::Line,
+                    item(&t.cut, "⌘X", Front("edit-x")),
+                    item(&t.copy, "⌘C", Front("edit-c")),
+                    item(&t.paste, "⌘V", Front("edit-v")),
+                    item(&t.select_all, "⌘A", Front("edit-a")),
+                ],
+            ));
             list.push(Menu::new(&t.view, vec![full]));
         }
     }
-    list.push(Menu::new(
-        &t.window,
-        vec![item(&t.minimize, "⌘M", Front("minimize"))],
-    ));
+    if !exported.iter().any(|n| n.label == t.window) {
+        list.push(Menu::new(
+            &t.window,
+            vec![item(&t.minimize, "⌘M", Front("minimize"))],
+        ));
+    }
     list
+}
+/// A command found by the Help search.
+struct Found {
+    place: String,
+    label: String,
+    run: Run,
+}
+/// Typing without accents still matches.
+fn fold(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'ä' => 'a',
+            'é' | 'è' | 'ë' => 'e',
+            'í' | 'ì' | 'ï' => 'i',
+            'ó' | 'ò' | 'ö' => 'o',
+            'ú' | 'ù' | 'ü' => 'u',
+            'ñ' => 'n',
+            c => c,
+        })
+        .collect()
+}
+const RESULTS: usize = 8;
+/// Every enabled command whose name holds all the typed words.
+fn search(list: &[Menu], query: &str) -> Vec<Found> {
+    fn nodes(at: &str, rows: &[appmenu::Node], out: &mut Vec<Found>) {
+        for node in rows.iter().filter(|n| n.enabled) {
+            match &node.kind {
+                appmenu::Kind::Sub { rows, .. } => {
+                    nodes(&format!("{at} › {}", node.label), rows, out)
+                }
+                appmenu::Kind::Click(click) => out.push(Found {
+                    place: at.into(),
+                    label: node.label.clone(),
+                    run: Run::App(click.clone()),
+                }),
+                appmenu::Kind::Line => (),
+            }
+        }
+    }
+    let words: Vec<String> = fold(query).split_whitespace().map(str::to_owned).collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut all = Vec::new();
+    // The system menu is not part of the application.
+    for menu in list.iter().skip(1) {
+        for entry in &menu.entries {
+            match entry {
+                Entry::Item(label, _, run) => all.push(Found {
+                    place: menu.title.clone(),
+                    label: label.clone(),
+                    run: run.clone(),
+                }),
+                Entry::App(node) => nodes(&menu.title, std::slice::from_ref(node), &mut all),
+                Entry::Line => (),
+            }
+        }
+    }
+    all.retain(|f| {
+        let text = fold(&f.label);
+        words.iter().all(|w| text.contains(w.as_str()))
+    });
+    all.truncate(RESULTS);
+    all
 }
 fn go() -> Vec<Entry> {
     vec![item(&ui().applications, "", Run::Do(Action::Applications))]
@@ -272,7 +385,16 @@ impl Desk {
                 "",
             );
         }
+        let was = self.searching();
         self.menu = next;
+        if self.role == Role::Panel && was != self.searching() {
+            self.query.clear();
+            self.pick = 0;
+            window_command(
+                if was { "menu-search-end" } else { "menu-search" },
+                "",
+            );
+        }
         match next {
             // Two file checks when the menu opens, so nothing has to watch for updates.
             Some(0) => {
@@ -289,14 +411,120 @@ impl Desk {
             Some(SOUND) => Self::refresh_sound(cx),
             Some(BATTERY) => Self::refresh_battery(cx),
             Some(notifications::MENU) => self.center.unread = false,
+            Some(i) if i >= 2 => {
+                // Applications change items and enabled states while in the background.
+                let title = menus(self).get(i).map(|m| m.title.clone());
+                let open = self
+                    .external
+                    .menus
+                    .iter()
+                    .find(|n| Some(&n.label) == title.as_ref())
+                    .and_then(|n| match n.kind {
+                        appmenu::Kind::Sub { id, .. } => Some(id),
+                        _ => None,
+                    });
+                if open.is_some() {
+                    self.load_menu(open, cx);
+                }
+            }
             _ => (),
         }
         cx.notify();
+    }
+    fn searching(&self) -> bool {
+        self.menu
+            .is_some_and(|i| menus(self).get(i).is_some_and(|m| m.help))
+    }
+    /// A key that the compositor forwarded while Help is open.
+    pub fn search_key(&mut self, key: &str, cx: &mut Context<Self>) {
+        if !self.searching() {
+            return;
+        }
+        let found = search(&menus(self), &self.query);
+        match key {
+            "Up" => self.pick = self.pick.saturating_sub(1),
+            "Down" => self.pick = (self.pick + 1).min(found.len().saturating_sub(1)),
+            "Return" => {
+                if let Some(f) = found.into_iter().nth(self.pick) {
+                    self.run(f.run, cx);
+                }
+            }
+            _ => {
+                if key == "BackSpace" {
+                    self.query.pop();
+                } else if self.query.chars().count() < 40 {
+                    self.query.push_str(key);
+                }
+                self.pick = 0;
+            }
+        }
+        cx.notify();
+    }
+    /// The compositor reports the focused window's menu, or none.
+    pub fn external_menu(&mut self, source: Option<appmenu::Source>, cx: &mut Context<Self>) {
+        if self.external.source == source {
+            return;
+        }
+        self.external.source = source;
+        self.external.menus.clear();
+        self.external.generation += 1;
+        self.set_menu(None, cx);
+        self.load_menu(None, cx);
+        cx.notify();
+    }
+    fn load_menu(&mut self, open: Option<i32>, cx: &mut Context<Self>) {
+        #[cfg(feature = "notifications")]
+        {
+            let Some(source) = self.external.source.clone() else {
+                return;
+            };
+            let generation = self.external.generation;
+            cx.spawn(async move |desk, cx| {
+                // A new window can send its address before the menu is filled.
+                for wait in [0, 400, 1500] {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(wait))
+                        .await;
+                    let from = source.clone();
+                    let menus = cx
+                        .background_executor()
+                        .spawn(async move { zbus::block_on(appmenu::load(from, open)) })
+                        .await;
+                    let done = desk.update(cx, |d, cx| {
+                        if d.external.generation != generation {
+                            return true;
+                        }
+                        if menus.is_empty() {
+                            return false;
+                        }
+                        d.external.menus = menus;
+                        cx.notify();
+                        true
+                    });
+                    if done.unwrap_or(true) {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+        #[cfg(not(feature = "notifications"))]
+        let _ = (open, cx);
     }
     fn run(&mut self, run: Run, cx: &mut Context<Self>) {
         self.set_menu(None, cx);
         match run {
             Run::Do(action) => self.action(action, cx),
+            Run::App(click) => {
+                #[cfg(feature = "notifications")]
+                if let Some(source) = self.external.source.clone() {
+                    cx.background_executor()
+                        .spawn(async move { zbus::block_on(appmenu::activate(source, click)) })
+                        .detach();
+                }
+                #[cfg(not(feature = "notifications"))]
+                let _ = click;
+            }
             Run::Front(op) => {
                 for id in owners(&self.app, &self.running.front) {
                     window_command(&format!("focused {op} {id}"), "");
@@ -378,6 +606,8 @@ pub struct MenuBar {
     desk: Entity<Desk>,
     /// Highlighted row and the menu it belongs to.
     hot: Option<(usize, usize)>,
+    /// Row under the pointer in an application's menu, through its submenus.
+    trail: Vec<usize>,
     /// Left edges of Wi-Fi, sound and battery, as last painted.
     spots: Rc<[Cell<f32>; 5]>,
 }
@@ -471,6 +701,7 @@ impl MenuBar {
         Self {
             desk,
             hot: None,
+            trail: Vec::new(),
             spots: Default::default(),
         }
     }
@@ -497,6 +728,7 @@ impl MenuBar {
                 cx.listener(move |v, _, _, cx| {
                     cx.stop_propagation();
                     v.hot = None;
+                    v.trail.clear();
                     v.desk.update(cx, |d, cx| {
                         d.set_menu((d.menu != Some(id)).then_some(id), cx);
                     });
@@ -505,6 +737,7 @@ impl MenuBar {
             .when(open.is_some_and(|o| o != id), |b| {
                 b.on_mouse_move(cx.listener(move |v, _, _, cx| {
                     v.hot = None;
+                    v.trail.clear();
                     v.desk.update(cx, |d, cx| d.set_menu(Some(id), cx));
                 }))
             })
@@ -566,11 +799,185 @@ impl MenuBar {
                 }
             }))
     }
+    /// Rows of an application's menu. A hovered submenu opens beside its row.
+    fn exported(
+        &self,
+        id: usize,
+        nodes: Vec<&appmenu::Node>,
+        path: &[usize],
+        c: &settings::Colors,
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
+        use appmenu::Kind;
+        let gutter = nodes.iter().any(|n| n.checked);
+        let mut out = Vec::with_capacity(nodes.len());
+        for (i, node) in nodes.into_iter().enumerate() {
+            if matches!(node.kind, Kind::Line) {
+                out.push(line(c).into_any_element());
+                continue;
+            }
+            let mut at = path.to_vec();
+            at.push(i);
+            let hot = node.enabled && self.trail.starts_with(&at);
+            let hover = at.clone();
+            let lazy = match &node.kind {
+                Kind::Sub { id, rows } if rows.is_empty() => Some(*id),
+                _ => None,
+            };
+            let mut entry = row()
+                .relative()
+                .w_full()
+                .h(px(ROW))
+                .flex_none()
+                .px(px(11.))
+                .rounded(px(7.))
+                .justify_between()
+                .gap(px(28.))
+                .whitespace_nowrap()
+                .when(!node.enabled, |r| r.text_color(c.muted).opacity(0.6))
+                .when(hot, |r| r.bg(c.accent).text_color(rgb(BLUE_TEXT)))
+                .on_mouse_move(cx.listener(move |v, _, _, cx| {
+                    if v.trail != hover {
+                        v.trail = hover.clone();
+                        if let Some(sub) = lazy {
+                            v.desk.update(cx, |d, cx| d.load_menu(Some(sub), cx));
+                        }
+                        cx.notify();
+                    }
+                }))
+                .child(
+                    row()
+                        .when(gutter, |r| {
+                            r.child(div().w(px(16.)).child(if node.checked { "✓" } else { "" }))
+                        })
+                        .child(node.label.clone()),
+                );
+            entry = match &node.kind {
+                Kind::Sub { rows, .. } => entry.child("›").when(hot && !rows.is_empty(), |r| {
+                    let inner = self.exported(id, rows.iter().collect(), &at, c, cx);
+                    r.child(
+                        div().absolute().top(px(-PAD - BAR)).left(relative(1.)).child(
+                            self.sheet(c, cx).left_0().min_w(px(200.)).children(inner),
+                        ),
+                    )
+                }),
+                _ => entry.child(
+                    div()
+                        .when(!hot, |k| k.text_color(c.muted))
+                        .child(node.keys.clone()),
+                ),
+            };
+            if let Kind::Click(click) = &node.kind
+                && node.enabled
+            {
+                let click = click.clone();
+                entry = entry.on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(move |v, _, _, cx| {
+                        v.trail.clear();
+                        v.desk
+                            .update(cx, |d, cx| d.run(Run::App(click.clone()), cx));
+                    }),
+                );
+            }
+            out.push(entry.into_any_element());
+        }
+        out
+    }
+    /// The search field, then either matches or the application's own Help rows.
+    fn help(
+        &self,
+        id: usize,
+        menu: &Menu,
+        c: &settings::Colors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let d = self.desk.read(cx);
+        let mut sheet = self.sheet(c, cx).w(px(WIDE)).child(
+            row()
+                .h(px(ROW + 2.))
+                .flex_none()
+                .px(px(9.))
+                .mb(px(3.))
+                .rounded(px(7.))
+                .bg(c.selection)
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(d.query.clone())
+                .child(div().w(px(1.5)).h(px(15.)).bg(c.accent))
+                .when(d.query.is_empty(), |r| {
+                    r.child(div().pl(px(3.)).text_color(c.muted).child(ui().search.as_str()))
+                }),
+        );
+        if d.query.is_empty() {
+            let own = menu.entries.iter().filter_map(|e| match e {
+                Entry::App(node) => Some(node),
+                _ => None,
+            });
+            return sheet.children(self.exported(id, own.collect(), &[], c, cx));
+        }
+        for (i, found) in search(&menus(d), &d.query).into_iter().enumerate() {
+            let hot = d.pick == i;
+            let run = found.run.clone();
+            sheet = sheet.child(
+                row()
+                    .w_full()
+                    .h(px(ROW))
+                    .flex_none()
+                    .px(px(11.))
+                    .rounded(px(7.))
+                    .justify_between()
+                    .gap(px(12.))
+                    .whitespace_nowrap()
+                    .when(hot, |r| r.bg(c.accent).text_color(rgb(BLUE_TEXT)))
+                    .on_mouse_move(cx.listener(move |v, _, _, cx| {
+                        v.desk.update(cx, |d, cx| {
+                            if d.pick != i {
+                                d.pick = i;
+                                cx.notify();
+                            }
+                        })
+                    }))
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(move |v, _, _, cx| {
+                            v.desk.update(cx, |d, cx| d.run(run.clone(), cx))
+                        }),
+                    )
+                    .child(div().flex_none().child(found.label))
+                    .child(
+                        div()
+                            .truncate()
+                            .when(!hot, |p| p.text_color(c.muted))
+                            .child(found.place),
+                    ),
+            );
+        }
+        sheet
+    }
     fn menu(&self, id: usize, menu: &Menu, c: &settings::Colors, cx: &Context<Self>) -> Div {
+        if menu.help {
+            let sheet = self.help(id, menu, c, cx).left_0();
+            return div().absolute().top_0().left_0().child(sheet);
+        }
+        let exported: Vec<_> = menu
+            .entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::App(node) => Some(node),
+                _ => None,
+            })
+            .collect();
+        if !exported.is_empty() {
+            let rows = self.exported(id, exported, &[], c, cx);
+            let sheet = self.sheet(c, cx).left_0().min_w(px(200.)).children(rows);
+            return div().absolute().top_0().left_0().child(sheet);
+        }
         let mut sheet = self.sheet(c, cx).left_0().min_w(px(200.));
         for (i, entry) in menu.entries.iter().enumerate() {
             sheet = match entry {
                 Entry::Line => sheet.child(line(c)),
+                Entry::App(_) => sheet,
                 Entry::Item(label, keys, run) => {
                     let run = run.clone();
                     let hot = self.hot == Some((id, i));
@@ -917,6 +1324,11 @@ impl Render for MenuBar {
                 None => BAR,
                 Some(notifications::MENU) => display.clamp(160., 720.),
                 Some(NETWORK | SOUND | BATTERY | USERS) => display.clamp(160., 620.),
+                Some(i) if list.get(i).is_some_and(|m| m.help) => display.clamp(160., 900.),
+                Some(i) if list[i].entries.iter().any(|e| matches!(e, Entry::App(_))) => {
+                    // Submenus can be taller than the menu they come from.
+                    display.clamp(160., 900.)
+                }
                 Some(_) => BAR + 40. + list.iter().map(Menu::height).fold(0., f32::max),
             }
         };
@@ -1054,6 +1466,33 @@ mod tests {
         for front in ["", "-", "org.luma.About", "org.luma.Alert"] {
             assert!(owners("other", front).is_empty());
         }
+    }
+    #[::core::prelude::v1::test]
+    fn help_search() {
+        let sub = appmenu::Node {
+            label: "Export".into(),
+            keys: String::new(),
+            enabled: true,
+            checked: false,
+            kind: appmenu::Kind::Sub {
+                id: 1,
+                rows: vec![appmenu::Node {
+                    label: "Página como PDF".into(),
+                    keys: String::new(),
+                    enabled: true,
+                    checked: false,
+                    kind: appmenu::Kind::Click(appmenu::Click::Dbus(2)),
+                }],
+            },
+        };
+        let list = [
+            Menu::new("", vec![item("pagina", "", Run::Front("x"))]),
+            Menu::new("File", vec![Entry::App(sub)]),
+        ];
+        let found = search(&list, "pagina pdf");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].place, "File › Export");
+        assert!(search(&list, " ").is_empty());
     }
     #[::core::prelude::v1::test]
     fn update_note() {
