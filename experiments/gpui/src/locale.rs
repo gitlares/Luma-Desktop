@@ -10,6 +10,7 @@ pub struct Messages {
     pub update_detail: String,
     pub update_channel: String,
     pub update_notes: String,
+    pub update_ids: String,
     pub update_installed: String,
     pub update_install: String,
     pub update_back: String,

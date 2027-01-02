@@ -129,6 +129,7 @@ pub(super) struct State {
     password: Vec<u8>,
     message: Option<&'static str>,
     fresh: bool,
+    show_ids: bool,
 }
 impl Default for State {
     fn default() -> Self {
@@ -141,6 +142,7 @@ impl Default for State {
             password: Vec::new(),
             message: None,
             fresh: false,
+            show_ids: false,
         }
     }
 }
@@ -157,6 +159,31 @@ impl Drop for State {
         self.cancel()
     }
 }
+// Keep APT identifiers intact for transactions and diagnostics.
+fn build_time(version: &str) -> Option<chrono::NaiveDateTime> {
+    let (_, build) = version
+        .split_once("+git")
+        .or_else(|| version.split_once(".git"))?;
+    let (stamp, revision) = build.split_once('.')?;
+    if stamp.len() != 12 || revision.len() < 7 || !revision.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d%H%M").ok()
+}
+
+fn version_label(version: &str, ids: bool) -> String {
+    use chrono::Datelike;
+    let Some(time) = build_time(version).filter(|_| !ids) else {
+        return version.to_owned();
+    };
+    let t = ui();
+    let date = t
+        .date_format
+        .replace("{month}", &t.short_months[time.month0() as usize])
+        .replace("{day}", &time.day().to_string());
+    format!("{date} {} · {} UTC", time.year(), time.format("%H:%M"))
+}
+
 impl Settings {
     pub(super) fn read_updates(&mut self, cx: &mut Context<Self>) {
         self.start_update(Read, cx)
@@ -281,11 +308,11 @@ impl Settings {
                 row()
                     .justify_between()
                     .child(strong().child("Luma Desktop"))
-                    .child(
-                        div()
-                            .text_color(c.muted)
-                            .child(format!("{}  {}", t.update_installed, r.installed)),
-                    ),
+                    .child(div().text_color(c.muted).child(format!(
+                        "{}  {}",
+                        t.update_installed,
+                        version_label(&r.installed, u.show_ids)
+                    ))),
             );
         let actions = || row().gap(px(8.)).justify_end();
         if let Some(job) = u.busy {
@@ -313,9 +340,17 @@ impl Settings {
         }
         if let Some(job) = u.confirm {
             let target = if job == Restore {
-                format!("{}  {}", t.update_back, r.previous)
+                format!(
+                    "{}  {}",
+                    t.update_back,
+                    version_label(&r.previous, u.show_ids)
+                )
             } else {
-                format!("{}  {}", t.update_install, r.next)
+                format!(
+                    "{}  {}",
+                    t.update_install,
+                    version_label(&r.next, u.show_ids)
+                )
             };
             return body.child(
                 card.child(target)
@@ -335,7 +370,7 @@ impl Settings {
             card = card.child(message)
         }
         let status = if !r.next.is_empty() {
-            format!("{}  {}", t.update_ready, r.next)
+            format!("{}  {}", t.update_ready, version_label(&r.next, u.show_ids))
         } else if u.fresh {
             t.update_current.clone()
         } else {
@@ -399,17 +434,50 @@ impl Settings {
                 self.group().py(px(12.)).child(
                     row()
                         .justify_between()
-                        .child(r.previous.clone())
+                        .child(version_label(&r.previous, u.show_ids))
                         .child(button("back", t.update_back.clone(), false, Some(Restore))),
                 ),
             )
         }
-        body
+        body.child(
+            row().justify_end().child(
+                div()
+                    .id("update-ids")
+                    .cursor_pointer()
+                    .py(px(4.))
+                    .text_color(c.ink)
+                    .child(format!(
+                        "{} {}",
+                        if u.show_ids { "✓" } else { "+" },
+                        t.update_ids
+                    ))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.updates.show_ids = !s.updates.show_ids;
+                        cx.notify();
+                    })),
+            ),
+        )
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[::core::prelude::v1::test]
+    fn build_dates() {
+        for separator in ["+git", ".git"] {
+            let raw = format!("0.1.0{separator}202701020632.0b798ed");
+            assert_eq!(build_time(&raw).unwrap().to_string(), "2027-01-02 06:32:00");
+            assert_eq!(version_label(&raw, true), raw);
+        }
+        for raw in [
+            "",
+            "1.0",
+            "1+git202702300632.abcdef0",
+            "1+git202701020632.x",
+        ] {
+            assert_eq!(version_label(raw, false), raw);
+        }
+    }
     #[::core::prelude::v1::test]
     fn reports() {
         let raw = "development\n1\n2\n0\nChanges\nCambios\n";
