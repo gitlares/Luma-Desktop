@@ -1,0 +1,86 @@
+# The Luma mark in the middle of a black screen, with a thin bar below while starting.
+# packaging/os/boot/images.sh draws the images in three sizes, so nothing is scaled here.
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+starting = Plymouth.GetMode() == "boot";
+frame = 0;
+value = 0;      # shown, 0 to 1
+copied = -1;    # percent copied to memory, or -1 when the system runs from the drive
+notice = "";
+width = 0;
+
+logo.sprite = Sprite();
+track.sprite = Sprite();
+fill.sprite = Sprite();
+note.sprite = Sprite();
+fill.sprite.SetZ(1);
+
+# Runs again when the graphics driver replaces the firmware screen.
+fun layout() {
+    global.width = Window.GetWidth();
+    global.height = Window.GetHeight();
+    size = 96;
+    if (height >= 1000) size = 128;
+    if (height >= 1300) size = 192;
+    logo.image = Image("logo-" + size + ".png");
+    logo.sprite.SetImage(logo.image);
+    logo.sprite.SetPosition(Math.Int((width - logo.image.GetWidth()) / 2), Math.Int((height - logo.image.GetHeight()) / 2), 0);
+    if (starting) {
+        track.image = Image("track-" + size + ".png");
+        fill.image = Image("fill-" + size + ".png");
+        x = Math.Int((width - track.image.GetWidth()) / 2);
+        y = Math.Int(height / 2 + size * 1.4);
+        track.sprite.SetImage(track.image);
+        track.sprite.SetPosition(x, y, 0);
+        fill.sprite.SetPosition(x, y, 1);
+        fill.pixels = 0;
+    }
+    if (notice != "") {
+        note.image = Image.Text(notice, 0.82, 0.82, 0.84, 1, "Ubuntu " + Math.Int(size / 7));
+        note.sprite.SetImage(note.image);
+        note.sprite.SetPosition(Math.Int((width - note.image.GetWidth()) / 2), Math.Int(height * 0.8), 2);
+    }
+}
+
+fun refresh() {
+    if (Window.GetWidth() != width || Window.GetHeight() != height) layout();
+    if (!starting) return;
+    global.frame++;
+    # Copying to memory is measured and takes most of the time. The rest has no known
+    # length, so the bar slows down as it approaches the end of its part.
+    if (copied < 0) {
+        global.value += (0.95 - value) * 0.0025;
+    } else if (copied < 100) {
+        target = 0.03 + copied / 100 * 0.77;
+        if (target > value) global.value += (target - value) * 0.04;
+    } else {
+        global.value += (0.98 - value) * 0.004;
+    }
+    pixels = Math.Int(fill.image.GetWidth() * value);
+    if (pixels > fill.pixels) {
+        fill.pixels = pixels;
+        fill.sprite.SetImage(fill.image.Crop(0, 0, pixels, fill.image.GetHeight()));
+    }
+    # A slow drive moves the bar less than a pixel per second. Breathing shows it is alive.
+    if (frame % 3 == 0) fill.sprite.SetOpacity(0.8 + 0.2 * Math.Cos(frame * 0.05));
+}
+
+# 90luma reports the copy. systemd sends unit names here too, which are ignored.
+fun status(text) {
+    if (text.SubString(0, 10) != "luma-copy-") return;
+    for (i = 0; i <= 100; i++) {
+        if (text == "luma-copy-" + i) global.copied = i;
+    }
+}
+
+# For example, that a locked drive will not save changes.
+fun message(text) {
+    global.notice = text;
+    layout();
+}
+
+layout();
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetUpdateStatusFunction(status);
+Plymouth.SetDisplayMessageFunction(message);

@@ -21,11 +21,14 @@ Luma is a desktop for Ubuntu, not a new distribution. The image exists only to t
 
 ## Start the live drive
 
-UEFI only. Choose `EFI Boot` on a Mac. The menu waits five seconds and offers:
+UEFI only. Choose `EFI Boot` on a Mac. Luma's mark appears while it loads, with a bar that follows the copy to memory. Escape switches between the mark and the startup messages.
+
+Press Escape during the first three seconds, before the bar appears, for the menu:
 
 | Entry | Use |
 |---|---|
 | Luma | The desktop, with `Install Luma` and `Wi-Fi` in the launcher. Loads into memory and keeps changes on the drive. |
+| Luma, showing startup messages | The same start with text only, to see where a problem occurs. |
 | Luma from the drive, without saving | For computers with little memory. |
 | Automatic check | Identifies the hardware, samples the internal disks without writing to them, saves a report in `luma-reports` on the drive and turns the machine off. |
 | Console and disk tools | Text console with large type. |
@@ -54,6 +57,10 @@ The first start applies them once. Later password changes are kept. Anyone with 
 `LUMA_BROWSER=brave-origin ./packaging/build-image.sh` installs Brave Origin from Brave's repository, makes it the default browser and adds it to the Dock. It is off by default, because the terms for redistributing Brave in a public image have not been reviewed.
 
 The report leaves out serial numbers and MAC addresses. `luma-rescue-disk` erases one failing disk and looks for a healthy part. It runs only from a boot entry that names the computer model, the disk model and the exact size, so the image does not include one.
+
+### New boot files for an existing drive
+
+`luma-update` cannot change the kernel, the start screen or the boot menu, because they load before the saved changes. Copy `casper/initrd`, `boot/grub/luma.png`, `boot/grub/luma.pf2` and `boot/grub/grub.cfg` from a newer image to the `LUMA` volume. This keeps the files and settings on the drive, and works only while both images have the same kernel. Apply the kernel options that `write-usb-macos.sh` added to the old `grub.cfg` again, or the drive starts with another account. The mark appears while turning off once `plymouth` and `plymouth-label` are installed.
 
 ## Move a new build to an installed system
 
@@ -89,10 +96,11 @@ Apple used the same number for two earlier machines, MacBookPro11,1 from 2013 an
 
 ## Updates
 
-`Software Update` in the launcher runs `luma-update`. It checks Luma's own signed APT repository, shows the download size and installs `luma-desktop` and `luma-os`. An update is about 9 MB. It never touches the kernel, which the live drive loads from outside the saved changes, and asks before downloading anything from Ubuntu. Ubuntu's security updates are separate.
+`Software Update…` in the Luma menu and `Software Update` in the launcher run `luma-update`. It checks Luma's own signed APT repository, shows the download size and installs `luma-desktop` and `luma-os`. An update is about 9 MB. It never touches the kernel, which the live drive loads from outside the saved changes, and asks before downloading anything from Ubuntu. Ubuntu's security updates are separate.
 
 - The previous packages stay in `/var/lib/luma/packages`, so going back needs no network. The image includes its own packages there.
 - Until a new version has ended one session normally, `luma-session` waits for it and offers the previous version if it fails. A session that hangs is not detected. Use `luma-update` from a text console.
+- `luma-update.timer` checks once a day, about 3 KB, and never installs anything. When a new version exists, the menu entry shows `1 update`. The menu looks for that note only when it opens, so nothing stays running.
 - A live drive that cannot save changes gets a warning instead of an update that would disappear.
 
 The repository is a set of files in a [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases), one release per channel. It was chosen on January 1, 2027. GitHub Pages also works but needs the packages in a branch and allows 1 GB. A server of our own needs maintenance. Downloading a binary without APT would mean writing signature, dependency and rollback handling again.

@@ -2,7 +2,8 @@
 # Update Luma from its signed repository, or return to the previous version without a
 # network. Only the Luma packages change. Ubuntu packages and the kernel stay as they are,
 # because a live drive starts its kernel from outside the saved changes.
-# Options: --failed is for luma-session, after a new version could not start.
+# Options: --failed is for luma-session, after a new version could not start. --check is for
+# the daily timer. It leaves a note for the Luma menu and never installs anything.
 set -u
 mode=${1:-}
 lang=${LUMA_UPDATE_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
@@ -11,6 +12,7 @@ if [ "$(id -u)" != 0 ]; then
 fi
 export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
 store=/var/lib/luma/packages
+ready=/var/lib/luma/update-available
 source=/etc/apt/sources.list.d/luma.sources
 packages=(luma-desktop luma-os)
 # Read only Luma's index, so a check costs a few kilobytes. Keep the other indexes.
@@ -93,6 +95,7 @@ put() {
 }
 
 restart() {
+    rm -f "$ready"
     printf '\n%s %s\n' "$t_done" "$(pretty "$(installed)")"
     systemctl is-active -q greetd || finish "$t_logout"
     printf '\n'; read -rp "$t_restart" answer || exit 0
@@ -144,24 +147,39 @@ if [ "$mode" = --failed ]; then
     back
 fi
 
-printf '%s %s\n' "$t_installed" "$(pretty "$now")"
+candidate() { apt-cache "${luma[@]}" policy luma-desktop | sed -n 's/^  Candidate: //p'; }
 # Casper keeps changes in the partition "writable", or in memory when it cannot use it.
 # Its mount is hidden under the overlay, so look for the file system in use instead.
 saving() {
     local device; device=$(blkid -L writable) && [ -d "/sys/fs/ext4/${device##*/}" ] && [ -w / ]
 }
+if [ "$mode" = --check ]; then
+    if grep -qw boot=casper /proc/cmdline && ! saving; then exit 0; fi
+    apt-get "${luma[@]}" -qq update || exit 1
+    new=$(candidate)
+    # Stay quiet about a version the user already left.
+    if dpkg --compare-versions "$new" gt "$now" && [ "$new" != "$previous" ]; then
+        echo "$new" > "$ready"
+    else
+        rm -f "$ready"
+    fi
+    exit 0
+fi
+
+printf '%s %s\n' "$t_installed" "$(pretty "$now")"
 if grep -qw boot=casper /proc/cmdline && ! saving; then finish "$t_unsaved"; fi
 case $(grep ^URIs: "$source") in *apt-stable*) channel=stable other=testing ;; *) channel=testing other=stable ;; esac
 printf '%s\n' "$t_checking"
 new=
 if apt-get "${luma[@]}" -qq update 2>/dev/null; then
-    candidate=$(apt-cache "${luma[@]}" policy luma-desktop | sed -n 's/^  Candidate: //p')
-    if dpkg --compare-versions "$candidate" gt "$now"; then
-        new=$candidate
+    new=$(candidate)
+    if dpkg --compare-versions "$new" gt "$now"; then
         size=$(for p in "${packages[@]}"; do apt-cache "${luma[@]}" show "$p=$new"; done | awk '/^Size:/ {s += $2} END {printf "%.1f MB", s / 1e6}')
         printf '\n%s %s\n' "$t_new" "$(pretty "$new")"
         if [ "$new" = "$previous" ]; then echo "$t_returned"; else echo "$t_size $size"; fi
     else
+        new=
+        rm -f "$ready"
         printf '\n%s\n' "$t_current"
     fi
 else

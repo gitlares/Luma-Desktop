@@ -1,0 +1,83 @@
+appendlist v1.4.0|MIT|
+approx v0.4.0|Apache-2.0|default,std
+atomic_float v1.1.0|Apache-2.0 OR MIT OR Unlicense|atomic_f64,default
+bitflags v2.13.4|MIT OR Apache-2.0|std
+block-buffer v0.10.4|MIT OR Apache-2.0|
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT|bytemuck_derive,derive,extern_crate_alloc
+bytemuck_derive v1.12.1 (proc-macro)|Zlib OR Apache-2.0 OR MIT|
+calloop v0.14.5|MIT|
+cfg-if v1.0.5|MIT OR Apache-2.0|
+cgmath v0.18.0|Apache-2.0|
+cpufeatures v0.2.17|MIT OR Apache-2.0|
+crypto-common v0.1.7|MIT OR Apache-2.0|std
+cursor-icon v1.2.0|MIT OR Apache-2.0 OR Zlib|alloc,default,std
+digest v0.10.7|MIT OR Apache-2.0|alloc,block-buffer,core-api,default,std
+downcast-rs v1.2.1|MIT/Apache-2.0|default,std
+drm v0.14.1|MIT|
+drm-ffi v0.9.1|MIT|
+drm-fourcc v2.2.0|MIT|default,std
+drm-sys v0.8.1|MIT|default
+equivalent v1.0.3|Apache-2.0 OR MIT|
+errno v0.3.15|MIT OR Apache-2.0|default,std
+fastrand v2.5.0|Apache-2.0 OR MIT|alloc,default,std
+gbm v0.18.0|MIT|drm,drm-support
+gbm-sys v0.4.0|MIT|
+generic-array v0.14.7|MIT|more_lengths
+getrandom v0.3.4|MIT OR Apache-2.0|std
+getrandom v0.4.4|MIT OR Apache-2.0|
+hashbrown v0.17.2|MIT OR Apache-2.0|
+indexmap v2.15.0|Apache-2.0 OR MIT|default,std
+input v0.9.1|MIT|libinput_1_11,libinput_1_14,libinput_1_15,libinput_1_19,udev
+input-sys v1.19.0|MIT|libinput_1_11,libinput_1_14,libinput_1_15,libinput_1_19
+io-lifetimes v1.0.11|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|close,default,hermit-abi,libc,windows-sys
+libc v0.2.192|MIT OR Apache-2.0|default,std
+libloading v0.8.9|ISC|
+libseat v0.2.4|MIT|
+libseat-sys v0.2.0|MIT|
+libudev-sys v0.1.4|MIT|
+linux-raw-sys v0.12.1|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
+linux-raw-sys v0.4.15|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|elf,errno,general,ioctl,no_std
+linux-raw-sys v0.9.4|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|general,no_std
+log v0.4.35|MIT OR Apache-2.0|
+luma-compositor v0.1.0|MIT|monitor
+memchr v2.8.4|Unlicense OR MIT|alloc,default,std
+memmap2 v0.9.12|MIT OR Apache-2.0|
+num-traits v0.2.19|MIT OR Apache-2.0|default,std
+once_cell v1.21.4|MIT OR Apache-2.0|alloc,race,std
+pin-project-lite v0.2.19|Apache-2.0 OR MIT|
+polling v3.12.0|Apache-2.0 OR MIT|
+ppv-lite86 v0.2.21|MIT OR Apache-2.0|simd,std
+proc-macro2 v1.0.113|MIT OR Apache-2.0|default,proc-macro
+profiling v1.0.18|MIT OR Apache-2.0|default,procmacros,profiling-procmacros
+profiling-procmacros v1.0.18 (proc-macro)|MIT OR Apache-2.0|
+quick-xml v0.41.0|MIT|default
+quote v1.0.47|MIT OR Apache-2.0|default,proc-macro
+rand v0.9.5|MIT OR Apache-2.0|alloc,default,os_rng,small_rng,std,std_rng,thread_rng
+rand_chacha v0.9.0|MIT OR Apache-2.0|std
+rand_core v0.9.5|MIT OR Apache-2.0|os_rng,std
+rustix v0.38.44|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|alloc,default,fs,libc-extra-traits,mm,std,use-libc-auxv
+rustix v1.1.7|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|alloc,default,event,fs,mm,net,pipe,process,shm,std,time
+sha2 v0.10.9|MIT OR Apache-2.0|default,std
+smallvec v1.16.8|MIT OR Apache-2.0|const_generics,const_new,union
+smithay v0.7.1|MIT|backend_drm,backend_egl,backend_gbm,cc,desktop,drm,drm-ffi,gbm,gl_generator,libloading,pkg-config,renderer_gl,tempfile,wayland-protocols,wayland-protocols-misc,wayland-protocols-wlr,wayland-server,wayland_frontend
+syn v2.0.119|MIT OR Apache-2.0|clone-impls,default,derive,full,parsing,printing,proc-macro
+syn v3.0.15|MIT OR Apache-2.0|clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
+tempfile v3.27.0|MIT OR Apache-2.0|default,getrandom
+thiserror v2.0.30|MIT OR Apache-2.0|default,std
+thiserror-impl v2.0.30 (proc-macro)|MIT OR Apache-2.0|
+tracing v0.1.45|MIT|attributes,default,log,std,tracing-attributes
+tracing-attributes v0.1.32 (proc-macro)|MIT|
+tracing-core v0.1.37|MIT|std
+typenum v1.20.1|MIT OR Apache-2.0|
+udev v0.9.3|MIT|
+unicode-ident v1.0.27|(MIT OR Apache-2.0) AND Unicode-3.0|
+wayland-backend v0.3.17|MIT|
+wayland-protocols v0.32.13|MIT|server,staging,unstable,wayland-server
+wayland-protocols-misc v0.3.12|MIT|server,wayland-server
+wayland-protocols-wlr v0.3.12|MIT|server,wayland-server
+wayland-scanner v0.31.11 (proc-macro)|MIT|
+wayland-server v0.31.14|MIT|
+wayland-sys v0.31.11|MIT|
+xkbcommon v0.8.0|MIT|default,memmap2,wayland
+xkeysym v0.2.1|MIT OR Apache-2.0 OR Zlib|
+zerocopy v0.8.66|BSD-2-Clause OR Apache-2.0 OR MIT|simd

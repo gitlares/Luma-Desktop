@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep Luma's mark on the screen until the desktop opens
+Before=greetd.service
+ConditionKernelCommandLine=splash
+# greetd creates this file when the automatic login has been used.
+ConditionPathExists=!/run/greetd.run
+
+[Service]
+ExecStart=/usr/lib/luma/hold-screen

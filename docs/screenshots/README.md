@@ -145,8 +145,16 @@ Virtual Wayland on Magnolia, Radeon RX 6500 XT, main 6a99edd, 2880 × 1800 at 2�
 
 Terminal shows a bare glyph in the Applications grid because its installed icon lacks the tile that the Dock draws.
 
+## 2027-01-02 · Start screen
+
+QEMU, 1280 × 800 at 1×, live image built from afda33e plus the start screen, English. [Loading](2027-01-02-start/loading.png), [locked drive](2027-01-02-start/locked.png), [messages after Escape](2027-01-02-start/messages.png), [boot menu](2027-01-02-start/menu.png) and [Shut Down](2027-01-02-start/shut-down.png).
+
+## Software Update in the Luma menu · January 1, 2027
+
+QEMU with llvmpipe, 1280 × 800 at 1×, package f436dd6 with the new menu and updater, English. [Menu](2027-01-01-software-update/menu.png). Incomplete tiles on this virtual display hide the top of the menu. Demo data only.
+
 ## 2027-01-01 · Displays
 
-Virtual Wayland on Magnolia, a simulated 2560 × 1600 laptop at 2× and a 1920 × 1080 monitor at 1×, original sky, working tree based on 6a99edd. Spanish: [page](2027-01-01-displays/panel-es.png), [refresh rates](2027-01-01-displays/refresh-rates-es.png) and [confirmation](2027-01-01-displays/confirm-es.png). English: [built-in display](2027-01-01-displays/built-in-en.png) and [arrangement](2027-01-01-displays/arrange-en.png).
+Virtual Wayland on Magnolia, a simulated 2560 × 1600 laptop at 2× and a 1920 × 1080 monitor at 1×, original sky, working tree based on ee00eec. Spanish: [page](2027-01-01-displays/panel-es.png), [refresh rates](2027-01-01-displays/refresh-rates-es.png) and [confirmation](2027-01-01-displays/confirm-es.png). English: [built-in display](2027-01-01-displays/built-in-en.png) and [arrangement](2027-01-01-displays/arrange-en.png).
 
 Physical HDMI, 1920 × 1080, 75 Hz at 1×, English: [desktop after the monitor returned](2027-01-01-displays/hdmi-after-replug.png).

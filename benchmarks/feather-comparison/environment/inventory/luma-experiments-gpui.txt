@@ -1,0 +1,437 @@
+accesskit v0.24.1|MIT OR Apache-2.0|enumn
+accesskit_atspi_common v0.19.1|MIT OR Apache-2.0|
+accesskit_consumer v0.38.0|MIT OR Apache-2.0|
+accesskit_unix v0.22.1|MIT OR Apache-2.0|async-io,default
+addr2line v0.27.1|Apache-2.0 OR MIT|
+adler2 v2.0.1|0BSD OR MIT OR Apache-2.0|
+aes v0.9.4|MIT OR Apache-2.0|zeroize
+aho-corasick v1.1.5|Unlicense OR MIT|perf-literal,std
+allocator-api2 v0.2.22|MIT OR Apache-2.0|alloc
+anyhow v1.0.105|MIT OR Apache-2.0|default,std
+arrayref v0.3.9|BSD-2-Clause|
+arrayvec v0.7.9|MIT OR Apache-2.0|std
+ash v0.38.0+1.3.281|MIT OR Apache-2.0|debug,default,libloading,loaded,std
+ashpd v0.13.13|MIT|async-io,file_chooser,inhibit,open_uri,settings,wayland,wayland-backend,wayland-client,wayland-protocols
+ashpd v0.14.3|MIT|async-io,secret
+async-broadcast v0.7.2|MIT OR Apache-2.0|
+async-channel v2.5.0|Apache-2.0 OR MIT|default,std
+async-executor v1.14.1|Apache-2.0 OR MIT|
+async-fs v2.3.0|Apache-2.0 OR MIT|
+async-io v2.7.0|Apache-2.0 OR MIT|
+async-lock v3.5.0|Apache-2.0 OR MIT|default,std
+async-net v2.0.0|Apache-2.0 OR MIT|
+async-process v2.6.0|Apache-2.0 OR MIT|
+async-recursion v1.2.0 (proc-macro)|MIT OR Apache-2.0|
+async-signal v0.2.15|Apache-2.0 OR MIT|
+async-task v4.8.0|Apache-2.0 OR MIT|default,std
+async-trait v0.1.96 (proc-macro)|MIT OR Apache-2.0|
+atomic-waker v1.1.2|Apache-2.0 OR MIT|
+atspi v0.29.0|Apache-2.0 OR MIT|proxies
+atspi-common v0.13.0|Apache-2.0 OR MIT|default,wrappers,zbus
+atspi-proxies v0.13.0|Apache-2.0 OR MIT|default,wrappers
+backtrace v0.3.77|MIT OR Apache-2.0|default,std
+base64 v0.23.1|MIT OR Apache-2.0|alloc,default,simd-unsafe,std
+bit-set v0.11.1|Apache-2.0 OR MIT|
+bit-vec v0.10.2|Apache-2.0 OR MIT|
+bit_field v0.10.4|MIT OR Apache-2.0|
+bitflags v2.13.4|MIT OR Apache-2.0|std
+block-buffer v0.12.3|MIT OR Apache-2.0|
+block-padding v0.4.2|MIT OR Apache-2.0|
+blocking v1.7.0|Apache-2.0 OR MIT|
+bumpalo v3.20.4|MIT OR Apache-2.0|default
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT|aarch64_simd,bytemuck_derive,derive,extern_crate_alloc,min_const_generics
+bytemuck_derive v1.12.1 (proc-macro)|Zlib OR Apache-2.0 OR MIT|
+byteorder v1.5.1|Unlicense OR MIT|default,std
+byteorder-lite v0.1.0|Unlicense OR MIT|default,std
+bytes v1.12.2|MIT|default,std
+calloop v0.14.5|MIT|
+calloop-wayland-source v0.4.2|MIT|
+cbc v0.2.1|MIT OR Apache-2.0|block-padding,default,zeroize
+cfg-if v1.0.5|MIT OR Apache-2.0|
+chrono v0.4.46|MIT OR Apache-2.0|alloc,clock,default,iana-time-zone,js-sys,now,oldtime,std,wasm-bindgen,wasmbind,winapi,windows-link
+cipher v0.5.3|MIT OR Apache-2.0|block-padding,zeroize
+cmov v0.5.4|Apache-2.0 OR MIT|
+codespan-reporting v0.13.1|Apache-2.0|
+color_quant v1.1.0|MIT|
+concurrent-queue v2.5.0|Apache-2.0 OR MIT|default,std
+const-oid v0.10.3|Apache-2.0 OR MIT|
+convert_case v0.10.0|MIT|
+core_maths v0.1.1|MIT|
+cosmic-text v0.19.0|MIT OR Apache-2.0|default,fontconfig,std,swash,sys-locale
+cpubits v0.1.1|MIT OR Apache-2.0|
+cpufeatures v0.3.2|MIT OR Apache-2.0|
+crc32fast v1.5.6|MIT OR Apache-2.0|default,std
+crossbeam-deque v0.8.8|MIT OR Apache-2.0|default,std
+crossbeam-epoch v0.9.21|MIT OR Apache-2.0|alloc,std
+crossbeam-utils v0.8.23|MIT OR Apache-2.0|default,std
+crypto-common v0.2.2|MIT OR Apache-2.0|zeroize
+ctutils v0.4.9|Apache-2.0 OR MIT|
+data-url v0.3.2|MIT OR Apache-2.0|alloc,default,std
+derive_more v2.1.1|MIT|add,add_assign,default,deref,deref_mut,from_str,mul,mul_assign,not,std
+derive_more-impl v2.1.1 (proc-macro)|MIT|add,add_assign,default,deref,deref_mut,from_str,mul,mul_assign,not
+digest v0.11.3|MIT OR Apache-2.0|alloc,block-api,default,mac,oid
+dirs v6.0.0|MIT OR Apache-2.0|
+dirs-sys v0.5.0|MIT OR Apache-2.0|
+displaydoc v0.2.7 (proc-macro)|MIT OR Apache-2.0|
+dlib v0.5.3|MIT|
+document-features v0.2.12 (proc-macro)|MIT OR Apache-2.0|default
+downcast-rs v1.2.1|MIT/Apache-2.0|default,std
+downcast-rs v2.0.3|MIT OR Apache-2.0|std,sync
+dyn-clone v1.0.20|MIT OR Apache-2.0|
+either v1.19.0|MIT OR Apache-2.0|std,use_std
+endi v1.1.1|MIT|default,std
+enumflags2 v0.7.12|MIT OR Apache-2.0|serde
+enumflags2_derive v0.7.12 (proc-macro)|MIT OR Apache-2.0|
+enumn v0.1.14 (proc-macro)|MIT OR Apache-2.0|
+equivalent v1.0.3|Apache-2.0 OR MIT|
+errno v0.3.15|MIT OR Apache-2.0|default,std
+etagere v0.2.15|MIT/Apache-2.0|
+euclid v0.22.14|MIT OR Apache-2.0|default,libm,std
+event-listener v5.4.2|Apache-2.0 OR MIT|default,parking,std
+event-listener-strategy v0.5.4|Apache-2.0 OR MIT|default,std
+exr v1.74.3|BSD-3-Clause|rayon
+fastrand v2.5.0|Apache-2.0 OR MIT|
+fastrand v2.5.0|Apache-2.0 OR MIT|alloc,default,std
+fax v0.2.7|MIT|
+fdeflate v0.3.7|MIT OR Apache-2.0|
+filedescriptor v0.8.3|MIT|
+flate2 v1.2.0|MIT OR Apache-2.0|any_impl,default,miniz_oxide,runtime_detection,rust_backend
+float-cmp v0.9.0|MIT|std
+float-ord v0.3.2|MIT / Apache-2.0|
+flume v0.12.0|Apache-2.0/MIT|async,futures-core,futures-sink
+foldhash v0.2.0|Zlib|
+font-types v0.11.3|MIT OR Apache-2.0|bytemuck,std
+font-types v0.12.7|MIT OR Apache-2.0|bytemuck,std
+fontconfig-parser v0.5.9|MIT|
+fontdb v0.23.0|MIT|fontconfig,fontconfig-parser,fs,memmap,memmap2,std
+fontdb v0.24.0|MIT|fontconfig,fontconfig-parser,fs,memmap,memmap2,std
+form_urlencoded v1.2.3|MIT OR Apache-2.0|alloc,default,std
+freetype-sys v0.20.1|MIT|
+futures v0.3.34|MIT OR Apache-2.0|alloc,async-await,default,executor,futures-executor,std
+futures-channel v0.3.34|MIT OR Apache-2.0|alloc,default,futures-sink,sink,std
+futures-core v0.3.34|MIT OR Apache-2.0|alloc,default,std
+futures-executor v0.3.34|MIT OR Apache-2.0|std
+futures-io v0.3.34|MIT OR Apache-2.0|default,std
+futures-lite v2.7.0|Apache-2.0 OR MIT|alloc,default,fastrand,futures-io,parking,race,std
+futures-macro v0.3.34 (proc-macro)|MIT OR Apache-2.0|
+futures-sink v0.3.34|MIT OR Apache-2.0|alloc,std
+futures-task v0.3.34|MIT OR Apache-2.0|alloc,std
+futures-util v0.3.34|MIT OR Apache-2.0|alloc,async-await,async-await-macro,channel,default,futures-channel,futures-io,futures-macro,futures-sink,io,memchr,sink,slab,std
+getrandom v0.3.4|MIT OR Apache-2.0|std
+getrandom v0.4.4|MIT OR Apache-2.0|
+gif v0.14.2|MIT OR Apache-2.0|color_quant,default,raii_no_panic,std
+gimli v0.34.1|MIT OR Apache-2.0|read,read-core
+glow v0.18.0|MIT OR Apache-2.0 OR Zlib|
+gpu-allocator v0.28.0|MIT OR Apache-2.0|hashbrown,vulkan
+gpui v0.3.0|Apache-2.0|default,font-kit,wayland,windows-manifest,x11
+gpui-macros v0.3.0 (proc-macro)|Apache-2.0|
+gpui_derive_refineable v0.3.0 (proc-macro)|Apache-2.0|
+gpui_http_client v0.3.0|Apache-2.0|
+gpui_platform v0.3.0|Apache-2.0|default,multithreaded,wayland
+gpui_platform_linux v0.3.0|Apache-2.0|ashpd,calloop-wayland-source,filedescriptor,gpui_renderer_wgpu,open,wayland,wayland-backend,wayland-client,wayland-cursor,wayland-protocols,wayland-protocols-plasma,wayland-protocols-wlr,xkbcommon
+gpui_refineable v0.3.0|Apache-2.0|
+gpui_renderer_wgpu v0.3.0|Apache-2.0|default,font-kit
+gpui_scheduler v0.3.0|Apache-2.0|
+gpui_shared_string v0.3.0|Apache-2.0|
+gpui_sum_tree v0.3.0|Apache-2.0|
+gpui_util v0.3.0|Apache-2.0|
+half v2.7.1|MIT OR Apache-2.0|alloc,default,num-traits,std
+harfrust v0.12.0|MIT|default,std
+harfrust v0.5.2|MIT|std
+hash32 v0.3.1|MIT OR Apache-2.0|
+hashbrown v0.16.1|MIT OR Apache-2.0|allocator-api2,default,default-hasher,equivalent,inline-more,raw-entry
+hashbrown v0.17.2|MIT OR Apache-2.0|
+hashbrown v0.17.2|MIT OR Apache-2.0|default-hasher,inline-more
+heapless v0.9.4|MIT OR Apache-2.0|
+heck v0.5.0|MIT OR Apache-2.0|
+hex v0.4.3|MIT OR Apache-2.0|alloc,default,std
+hkdf v0.13.0|MIT OR Apache-2.0|
+hmac v0.13.0|MIT OR Apache-2.0|
+http v1.6.0|MIT OR Apache-2.0|default,std
+http-body v1.1.0|MIT|
+hybrid-array v0.4.16|MIT OR Apache-2.0|zeroize
+iana-time-zone v0.1.65|MIT OR Apache-2.0|fallback
+icu_collections v2.4.0|Unicode-3.0|
+icu_locale_core v2.4.0|Unicode-3.0|alloc,zerovec
+icu_locale_fallback v2.4.0|Unicode-3.0|compiled_data
+icu_locale_fallback_data v2.4.0|Unicode-3.0|
+icu_normalizer v2.4.0|Unicode-3.0|compiled_data
+icu_normalizer_data v2.4.0|Unicode-3.0|
+icu_properties v2.4.0|Unicode-3.0|compiled_data
+icu_properties_data v2.4.0|Unicode-3.0|
+icu_provider v2.4.0|Unicode-3.0|alloc,baked
+icu_segmenter v2.4.0|Unicode-3.0|compiled_data
+icu_segmenter_data v2.4.0|Unicode-3.0|
+idna v1.1.0|MIT OR Apache-2.0|alloc,compiled_data,std
+idna_adapter v1.2.2|Apache-2.0 OR MIT|compiled_data
+image v0.25.10|MIT OR Apache-2.0|bmp,dds,exr,ff,gif,hdr,ico,jpeg,png,pnm,qoi,rayon,tga,tiff,webp
+image-webp v0.2.5|MIT OR Apache-2.0|
+imagesize v0.15.0|MIT|aesprite,astc,atc,bmp,dds,default,eac,etc2,exr,farbfeld,gif,hdr,heif,ico,ilbm,jpeg,jxl,ktx2,mod,png,pnm,psd,pvrtc,qoi,tga,tiff,vtf,webp
+indexmap v2.15.0|Apache-2.0 OR MIT|
+indexmap v2.15.0|Apache-2.0 OR MIT|default,std
+inout v0.2.6|MIT OR Apache-2.0|block-padding
+inventory v0.3.29|MIT OR Apache-2.0|
+is-docker v0.2.0|MIT|
+is-wsl v0.4.0|MIT|
+itertools v0.14.0|MIT OR Apache-2.0|default,use_alloc,use_std
+itoa v1.0.19|MIT OR Apache-2.0|
+jiff v0.2.46|Unlicense OR MIT|alloc,default,perf-inline,std,tz-fat,tz-system,tzdb-bundle-platform,tzdb-concatenated,tzdb-zoneinfo
+jiff-core v0.1.8|Unlicense OR MIT|alloc,std,tz-fat
+khronos-egl v6.0.0|MIT/Apache-2.0|1_0,1_1,1_2,1_3,1_4,1_5,default,dynamic,libloading
+kurbo v0.13.2|Apache-2.0 OR MIT|default,std
+lazy_static v1.5.1|MIT OR Apache-2.0|
+leb128fmt v0.1.0|MIT OR Apache-2.0|
+lebe v0.5.3|BSD-3-Clause|
+libc v0.2.192|MIT OR Apache-2.0|default,std
+libloading v0.8.9|ISC|
+libm v0.2.16|MIT|arch,default
+linebender_resource_handle v0.1.1|Apache-2.0 OR MIT|std
+linux-raw-sys v0.12.1|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
+litemap v0.8.3|Unicode-3.0|alloc
+litrs v1.1.0|MIT OR Apache-2.0|
+lock_api v0.4.14|MIT OR Apache-2.0|atomic_usize,default
+log v0.4.35|MIT OR Apache-2.0|alloc,serde,serde_core,std
+luma-gpui v0.1.0|MIT|notifications
+luma-ui v0.1.0|MIT|
+lyon_geom v1.0.20|MIT OR Apache-2.0|std
+lyon_path v1.0.19|MIT OR Apache-2.0|default,std
+macro_rules_attribute v0.2.3|Apache-2.0 OR MIT OR Zlib|default
+macro_rules_attribute-proc_macro v0.2.3 (proc-macro)|Apache-2.0 OR MIT OR Zlib|
+md-5 v0.11.0|MIT OR Apache-2.0|alloc,default,oid
+memchr v2.8.4|Unlicense OR MIT|alloc,default,std
+memmap2 v0.9.12|MIT OR Apache-2.0|
+miniz_oxide v0.8.9|MIT OR Zlib OR Apache-2.0|default,simd,simd-adler32,with-alloc
+miniz_oxide v0.9.1|MIT OR Zlib OR Apache-2.0|default,simd,simd-adler32,with-alloc
+moxcms v0.8.2|BSD-3-Clause OR Apache-2.0|avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
+multi-stash v0.2.0|MIT/Apache-2.0|
+multiversion v0.8.1|MIT OR Apache-2.0|default,std
+multiversion-macros v0.8.1 (proc-macro)|MIT OR Apache-2.0|std
+naga v31.0.1|MIT OR Apache-2.0|default,glsl-out,spv-out,wgsl-in
+naga-types v31.0.1|MIT OR Apache-2.0|std
+notify-rust v4.19.1|MIT OR Apache-2.0|async,default,serde,z,zbus
+num v0.4.3|MIT OR Apache-2.0|default,num-bigint,std
+num-bigint v0.4.8|MIT OR Apache-2.0|std
+num-bigint-dig v0.9.1|MIT/Apache-2.0|default,rand,serde,std,u64_digit,zeroize
+num-complex v0.4.6|MIT OR Apache-2.0|std
+num-integer v0.1.47|MIT OR Apache-2.0|i128,std
+num-iter v0.1.46|MIT OR Apache-2.0|i128,std
+num-rational v0.4.2|MIT OR Apache-2.0|num-bigint,num-bigint-std,std
+num-traits v0.2.19|MIT OR Apache-2.0|default,i128,libm,std
+num_cpus v1.17.0|MIT OR Apache-2.0|
+object v0.40.0|Apache-2.0 OR MIT|archive,coff,elf,macho,pe,read_core,unaligned,xcoff
+once_cell v1.21.4|MIT OR Apache-2.0|alloc,default,race,std
+oo7 v0.7.3|MIT|async-std,native_crypto
+open v5.4.5|MIT|
+option-ext v0.2.0|MPL-2.0|
+ordered-float v5.5.1|MIT|
+ordered-stream v0.2.1|MIT OR Apache-2.0|
+parking v2.2.1|Apache-2.0 OR MIT|
+parking_lot v0.12.5|MIT OR Apache-2.0|default
+parking_lot_core v0.9.12|MIT OR Apache-2.0|
+pastey v0.2.4 (proc-macro)|MIT OR Apache-2.0|
+pathfinder_geometry v0.5.1|MIT/Apache-2.0|
+pathfinder_simd v0.5.7|MIT OR Apache-2.0|
+pbkdf2 v0.13.0|MIT OR Apache-2.0|hmac
+percent-encoding v2.3.2|MIT OR Apache-2.0|alloc,std
+phf v0.13.1|MIT|default,macros,phf_macros,std
+phf_generator v0.13.1|MIT|
+phf_macros v0.13.1 (proc-macro)|MIT|
+phf_shared v0.13.1|MIT|
+phf_shared v0.13.1|MIT|std
+pico-args v0.5.0|MIT|default,eq-separator
+pin-project v1.2.0|Apache-2.0 OR MIT|
+pin-project-internal v1.2.0 (proc-macro)|Apache-2.0 OR MIT|
+pin-project-lite v0.2.19|Apache-2.0 OR MIT|
+piper v0.2.5|MIT OR Apache-2.0|default,futures-io,std
+png v0.18.1|MIT OR Apache-2.0|
+polling v3.12.0|Apache-2.0 OR MIT|
+pollster v0.4.0|Apache-2.0/MIT|
+polycool v0.4.0|MIT OR Apache-2.0|std
+potential_utf v0.1.6|Unicode-3.0|alloc,writeable,zerovec
+ppv-lite86 v0.2.21|MIT OR Apache-2.0|simd,std
+presser v0.3.1|MIT OR Apache-2.0|
+proc-macro-crate v3.5.0|MIT OR Apache-2.0|
+proc-macro2 v1.0.113|MIT OR Apache-2.0|default,proc-macro
+profiling v1.0.18|MIT OR Apache-2.0|default,procmacros,profiling-procmacros
+profiling-procmacros v1.0.18 (proc-macro)|MIT OR Apache-2.0|
+pxfm v0.2.5|BSD-3-Clause OR Apache-2.0|default
+qoi v0.4.1|MIT/Apache-2.0|default,std
+quick-error v2.0.1|MIT/Apache-2.0|
+quick-xml v0.41.0|MIT|default
+quote v1.0.47|MIT OR Apache-2.0|default,proc-macro
+rand v0.9.5|MIT OR Apache-2.0|alloc,os_rng,small_rng,std,std_rng,thread_rng
+rand_chacha v0.9.0|MIT OR Apache-2.0|std
+rand_core v0.9.5|MIT OR Apache-2.0|os_rng,std
+rangemap v1.10.1|MIT/Apache-2.0|
+raw-window-handle v0.6.2|MIT OR Apache-2.0 OR Zlib|alloc,std
+rayon v1.12.0|MIT OR Apache-2.0|
+rayon-core v1.13.0|MIT OR Apache-2.0|
+read-fonts v0.37.0|MIT OR Apache-2.0|libm,std
+read-fonts v0.41.0|MIT OR Apache-2.0|experimental_font_api,std
+read-fonts v0.47.0|MIT OR Apache-2.0|std
+ref-cast v1.0.27|MIT OR Apache-2.0|
+ref-cast-impl v1.0.27 (proc-macro)|MIT OR Apache-2.0|
+regex v1.13.2|MIT OR Apache-2.0|default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
+regex-automata v0.4.19|MIT OR Apache-2.0|alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
+regex-syntax v0.8.12|MIT OR Apache-2.0|default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
+renderdoc-sys v1.1.0|MIT OR Apache-2.0|
+resvg v0.49.0|Apache-2.0 OR MIT|gif,image-webp,memmap-fonts,raster-images,system-fonts,text
+rgb v0.8.53|MIT|argb,as-bytes,bytemuck,default,grb
+roxmltree v0.21.3|MIT OR Apache-2.0|default,positions,std
+rustc-demangle v0.1.28|MIT/Apache-2.0|
+rustc-hash v1.1.0|Apache-2.0/MIT|
+rustc-hash v2.1.5|Apache-2.0 OR MIT|default,std
+rustix v1.1.7|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|alloc,default,event,fs,net,pipe,process,shm,std,time
+ryu v1.0.24|Apache-2.0 OR BSL-1.0|
+same-file v1.0.6|Unlicense/MIT|
+schemars v1.2.3|MIT|derive,indexmap2,schemars_derive,std
+schemars_derive v1.2.3 (proc-macro)|MIT|
+scoped-tls v1.0.1|MIT/Apache-2.0|
+scopeguard v1.2.0|MIT OR Apache-2.0|
+seahash v4.1.0|MIT|default
+self_cell v1.3.0|Apache-2.0 OR GPL-2.0-only|
+serde v1.0.230|MIT OR Apache-2.0|alloc,default,derive,rc,serde_derive,std
+serde v1.0.230|MIT OR Apache-2.0|default,derive,serde_derive,std
+serde_bytes v0.11.19|MIT OR Apache-2.0|default,std
+serde_core v1.0.230|MIT OR Apache-2.0|alloc,rc,result,std
+serde_core v1.0.230|MIT OR Apache-2.0|alloc,result,std
+serde_derive v1.0.230 (proc-macro)|MIT OR Apache-2.0|default
+serde_derive_internals v0.30.0|MIT OR Apache-2.0|
+serde_json v1.0.158|MIT OR Apache-2.0|alloc,default,indexmap,preserve_order,raw_value,std
+serde_repr v0.1.21 (proc-macro)|MIT OR Apache-2.0|
+serde_spanned v1.1.3|MIT OR Apache-2.0|alloc,serde,std
+serde_urlencoded v0.7.1|MIT/Apache-2.0|
+sha1_smol v1.0.1|BSD-3-Clause|
+sha2 v0.11.3|MIT OR Apache-2.0|alloc,default,oid
+signal-hook-registry v1.4.9|MIT OR Apache-2.0|
+simd-adler32 v0.3.10|MIT|const-generics,default,std
+simplecss v0.2.2|Apache-2.0 OR MIT|default,std
+siphasher v1.0.6|MIT OR Apache-2.0|default,std
+skrifa v0.40.0|MIT OR Apache-2.0|std
+skrifa v0.44.0|MIT OR Apache-2.0|std
+skrifa v0.50.0|MIT OR Apache-2.0|std
+slab v0.4.12|MIT|default,std
+slotmap v1.1.1|Zlib|default,std
+smallvec v1.16.8|MIT OR Apache-2.0|const_generics,const_new,union,write
+smol v2.0.2|Apache-2.0 OR MIT|
+smol_str v0.3.7|MIT OR Apache-2.0|serde
+spin v0.10.1|MIT|lock_api,mutex,spin_mutex
+spin v0.9.9|MIT|barrier,default,lazy,lock_api,lock_api_crate,mutex,once,rwlock,spin_mutex,std
+spirv v0.4.0+sdk-1.4.341.0|Apache-2.0|
+stable_deref_trait v1.2.1|MIT OR Apache-2.0|alloc
+static_assertions v1.1.0|MIT OR Apache-2.0|
+strict-num v0.1.1|MIT|approx-eq,default,float-cmp
+strum v0.28.0|MIT|default,derive,std,strum_macros
+strum_macros v0.28.0 (proc-macro)|MIT|
+subtle v2.6.1|BSD-3-Clause|default,i128,std
+svg_fmt v0.4.5|MIT/Apache-2.0|
+svgtypes v0.16.2|Apache-2.0 OR MIT|default,std
+swash v0.2.11|Apache-2.0 OR MIT|default,render,scale,std
+syn v2.0.119|MIT OR Apache-2.0|clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut
+syn v3.0.15|MIT OR Apache-2.0|clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit,visit-mut
+synstructure v0.14.0|MIT|default,proc-macro
+sys-locale v0.3.2|MIT OR Apache-2.0|
+taffy v0.16.1|MIT|block_layout,flexbox,grid,std,taffy_tree
+target-features v0.1.6|MIT OR Apache-2.0|
+thiserror v1.0.69|MIT OR Apache-2.0|
+thiserror v2.0.30|MIT OR Apache-2.0|default,std
+thiserror-impl v1.0.69 (proc-macro)|MIT OR Apache-2.0|
+thiserror-impl v2.0.30 (proc-macro)|MIT OR Apache-2.0|
+tiff v0.11.3|MIT|default,deflate,fax,jpeg,lzw
+tiny-skia v0.12.0|BSD-3-Clause|default,png-format,simd,std
+tiny-skia-path v0.12.0|BSD-3-Clause|default,std
+tinystr v0.8.5|Unicode-3.0|alloc,zerovec
+tinyvec v1.13.3|Zlib OR Apache-2.0 OR MIT|alloc,default
+toml v1.2.3+spec-1.1.0|MIT OR Apache-2.0|default,display,parse,serde,std
+toml_datetime v1.1.3+spec-1.1.0|MIT OR Apache-2.0|alloc,default,serde,std
+toml_datetime v1.1.3+spec-1.1.0|MIT OR Apache-2.0|alloc,serde,std
+toml_edit v0.25.22+spec-1.1.0|MIT OR Apache-2.0|parse
+toml_parser v1.1.7+spec-1.1.0|MIT OR Apache-2.0|alloc,default,std
+toml_parser v1.1.7+spec-1.1.0|MIT OR Apache-2.0|alloc,std
+toml_writer v1.2.0+spec-1.1.0|MIT OR Apache-2.0|alloc,std
+tracing v0.1.45|MIT|attributes,default,log,std,tracing-attributes
+tracing-attributes v0.1.32 (proc-macro)|MIT|
+tracing-core v0.1.37|MIT|std
+ttf-parser v0.25.1|MIT OR Apache-2.0|apple-layout,core_maths,default,glyph-names,no-std-float,opentype-layout,std,variable-fonts
+typenum v1.20.1|MIT OR Apache-2.0|const-generics
+unicode-bidi v0.3.18|MIT OR Apache-2.0|default,hardcoded-data,std
+unicode-ident v1.0.27|(MIT OR Apache-2.0) AND Unicode-3.0|
+unicode-linebreak v0.1.5|Apache-2.0|
+unicode-script v0.5.9|MIT OR Apache-2.0|
+unicode-segmentation v1.14.0|MIT OR Apache-2.0|
+unicode-vo v0.1.0|MIT/Apache-2.0|
+unicode-width v0.2.3|MIT OR Apache-2.0|cjk,default
+url v2.5.9|MIT OR Apache-2.0|default,std
+usvg v0.49.0|Apache-2.0 OR MIT|base64,flate2,fontdb,harfrust,memmap-fonts,skrifa,svgz,system-fonts,text,unicode-bidi,unicode-script,unicode-vo,writer,xmlwriter
+utf8_iter v1.1.0|Apache-2.0 OR MIT|
+utf_types v1.0.0|Apache-2.0 OR MIT|
+uuid v1.30.1|Apache-2.0 OR MIT|default,rng,serde,sha1,std,v4,v5
+waker-fn v1.2.0|Apache-2.0 OR MIT|
+walkdir v2.5.1|Unlicense/MIT|
+wasm-encoder v0.264.0|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|std
+wasmi v0.46.0|MIT/Apache-2.0|default,std,wat
+wasmi_collections v0.46.0|MIT/Apache-2.0|std
+wasmi_core v0.46.0|MIT/Apache-2.0|std
+wasmi_ir v0.46.0|MIT/Apache-2.0|
+wasmparser v0.228.0|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|features,std,validate
+wast v264.0.0|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|wasm-module
+wat v1.264.0|Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT|
+wayland-backend v0.3.17|MIT|client_system,dlopen,log
+wayland-client v0.31.15|MIT|
+wayland-cursor v0.31.14|MIT|
+wayland-protocols v0.32.13|MIT|client,staging,unstable,wayland-client
+wayland-protocols-plasma v0.3.12|MIT|client,wayland-client
+wayland-protocols-wlr v0.3.12|MIT|client,wayland-client
+wayland-scanner v0.31.11 (proc-macro)|MIT|
+wayland-sys v0.31.11|MIT|client,dlopen,egl,once_cell
+web-time v1.1.0|MIT OR Apache-2.0|
+weezl v0.1.12|MIT OR Apache-2.0|alloc,default,std
+wgpu v31.0.1|MIT OR Apache-2.0|gles,metal,std,vulkan,web,webgpu,wgsl
+wgpu-core v31.0.1|MIT OR Apache-2.0|default,gles,metal,portable-atomic,renderdoc,std,vulkan,wgpu-core-deps-linux-android-bsd,wgsl
+wgpu-core-deps-linux-android-bsd v31.0.1|MIT OR Apache-2.0|gles,renderdoc,vulkan
+wgpu-hal v31.0.1|MIT OR Apache-2.0|gles,portable-atomic,renderdoc,vulkan
+wgpu-naga-bridge v31.0.1|MIT OR Apache-2.0|
+wgpu-sync v31.0.1|MIT OR Apache-2.0|portable-atomic,std
+wgpu-types v31.0.1|MIT OR Apache-2.0|std,web
+winnow v1.0.5|MIT|alloc,ascii,binary,default,parser,std
+writeable v0.6.4|Unicode-3.0|alloc
+xcursor v0.3.12|MIT|
+xkbcommon v0.8.0|MIT|memmap2,wayland
+xkeysym v0.2.1|MIT OR Apache-2.0 OR Zlib|
+xmlwriter v0.1.0|MIT|
+yazi v0.2.2|Apache-2.0 OR MIT|std
+yeslogic-fontconfig-sys v6.0.2|MIT|
+yoke v0.8.4|Unicode-3.0|alloc,default,derive,zerofrom
+yoke-derive v0.8.4 (proc-macro)|Unicode-3.0|
+zbus v5.19.3|MIT|async-executor,async-fs,async-io,async-lock,async-process,async-task,blocking
+zbus v6.12.0|MIT|comms,core,default-rt,object-manager,proxy,service,tracing
+zbus-lockstep v0.5.2|MIT|
+zbus-lockstep-macros v0.5.2 (proc-macro)|MIT|
+zbus_macros v5.19.3 (proc-macro)|MIT|default
+zbus_macros v6.12.0 (proc-macro)|MIT|comms,proxy,service
+zbus_names v4.3.5|MIT|
+zbus_utils v6.3.0|MIT|codegen,default,gvariant
+zbus_xml v5.2.1|MIT|
+zcheapstr v1.4.0|MIT|default,serde
+zed-font-kit v0.3.0|MIT OR Apache-2.0|
+zeno v0.3.3|Apache-2.0 OR MIT|eval,std
+zerocopy v0.8.66|BSD-2-Clause OR Apache-2.0 OR MIT|derive,simd,zerocopy-derive
+zerocopy-derive v0.8.66 (proc-macro)|BSD-2-Clause OR Apache-2.0 OR MIT|
+zerofrom v0.1.8|Unicode-3.0|alloc,derive
+zerofrom-derive v0.1.8 (proc-macro)|Unicode-3.0|
+zeroize v1.9.2|Apache-2.0 OR MIT|alloc,default,zeroize_derive
+zeroize_derive v1.5.0 (proc-macro)|Apache-2.0 OR MIT|
+zerotrie v0.2.5|Unicode-3.0|alloc,yoke,zerofrom
+zerovec v0.11.9|Unicode-3.0|alloc,derive,yoke
+zerovec-derive v0.11.7 (proc-macro)|Unicode-3.0|
+zgvariant v2.1.0|MIT|default,serde_bytes
+zgvariant_derive v2.1.0 (proc-macro)|MIT|
+zmij v1.0.23|MIT|
+zocket v0.3.0|MIT|
+zruntime v0.3.1|MIT|broadcast,event,helper,lock,process,runtime,tcp,tracing,unblock,unix
+zune-core v0.5.6|MIT OR Apache-2.0 OR Zlib|std
+zune-inflate v0.2.56|MIT OR Apache-2.0 OR Zlib|simd-adler32,zlib
+zune-jpeg v0.5.19|MIT OR Apache-2.0 OR Zlib|default,neon,scaled,std,x86
+zvariant v5.15.3|MIT|default,enumflags2
+zvariant_derive v5.15.1 (proc-macro)|MIT|default
+zvariant_utils v4.2.2|MIT|default
