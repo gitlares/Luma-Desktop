@@ -2,7 +2,7 @@
 
 ## Login screen, accounts and lock · aa2b544
 
-QEMU with a virtual display, January 2, 2027. Original 1280 × 800 captures at 1×, software rendering, Luma's own artwork and disposable accounts. The English captures and the Spanish lock come from the build just before aa2b544, which only changed the date and two button labels of the login screen.
+QEMU with a virtual display, January 2, 2027. Original 1280 × 800 captures at 1×, software rendering, Luma's own artwork and disposable accounts.
 
 [Login screen in Spanish](aa2b544/login-es.png), lock in [English](aa2b544/lock.png) and [Spanish](aa2b544/lock-es.png), [Users & Groups](aa2b544/users.png), [account details](aa2b544/info.png), Lock Screen settings in [English](aa2b544/lock-screen.png) and [Spanish](aa2b544/lock-screen-es.png), and the [menu to change users](aa2b544/menu.png).
 
