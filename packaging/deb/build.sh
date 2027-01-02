@@ -35,7 +35,7 @@ install -Dm644 apps/calculator/org.luma.Calculator.svg -t "$root/usr/share/icons
 install -Dm644 assets/brand/concepts/text-editor.svg "$root/usr/share/icons/hicolor/scalable/apps/org.luma.Trazo.svg"
 install -Dm644 assets/brand/terminal.svg "$root/usr/share/icons/hicolor/scalable/apps/org.luma.Terminal.svg"
 strip "$lib/experiments/compositor/target/release/luma-compositor" "$lib/experiments/gpui/target/release/luma-gpui"
-install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh experiments/compositor/keyboard.sh \
+install -m755 experiments/compositor/standalone.sh experiments/compositor/session.sh experiments/compositor/greeter.sh experiments/compositor/keyboard.sh \
     experiments/compositor/wallpaper.sh "$lib/experiments/compositor"
 python3 tools/build_cursors.py
 mkdir -p "$lib/experiments/compositor/target/cursors"

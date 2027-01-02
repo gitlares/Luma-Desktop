@@ -1,0 +1,49 @@
+#!/bin/sh
+# Start greetd with Luma's login screen and the automatic login chosen in Settings.
+# /etc/luma/autologin holds an account name, or nothing for none. Without the file, the
+# [initial_session] of /etc/greetd/luma.toml stays in charge, as on live media.
+# Anything unexpected falls back to that file, so that a login always exists.
+set -u
+# Another login screen, while the first person stays: "CONSOLE" or "CONSOLE-ACCOUNT".
+case ${1:-} in
+'') console= person= ;;
+[89]|1[0-2]) console=$1 person= ;;
+[89]-*|1[0-2]-*) console=${1%%-*} person=${1#*-} ;;
+*) echo "Invalid console" >&2; exit 1 ;;
+esac
+case $person in *[!0-9]*) echo "Invalid account" >&2; exit 1 ;; esac
+base=/etc/greetd/luma.toml
+out=/run/luma-greetd.toml
+write() {
+    umask 022
+    [ -x /usr/bin/luma-greeter ] && [ -r "$base" ] || return 1
+    if [ -f /etc/luma/autologin ]; then
+        sed '/^\[initial_session\]/,/^\[/ { /^\[initial_session\]/d; /^\[/!d; }' "$base"
+    else
+        cat "$base"
+    fi | sed 's|^command = "tuigreet .*|command = "/usr/bin/luma-greeter"|' >"$out" || return 1
+    grep -q '^\[default_session\]' "$out" || return 1
+    [ -f /etc/luma/autologin ] || return 0
+    user=$(head -n 1 /etc/luma/autologin)
+    case $user in
+    ''|root|*[!a-z0-9_-]*) ;;
+    *) ! getent passwd "$user" >/dev/null ||
+        printf '\n[initial_session]\ncommand = "/usr/bin/luma-session"\nuser = "%s"\n' "$user" >>"$out" ;;
+    esac
+}
+if [ -n "$console" ]; then
+    out=/run/luma-greetd-$console.toml
+    umask 022
+    [ -x /usr/bin/luma-greeter ] && cat >"$out" <<END || exit 1
+[terminal]
+vt = $console
+
+[default_session]
+command = "env LUMA_PERSON=$person /usr/bin/luma-greeter"
+user = "_greetd"
+END
+    # Two people may press the button before the first screen appears.
+    exec flock --nonblock --close "/run/luma-console-$console.lock" /usr/sbin/greetd --config "$out"
+fi
+if write; then base=$out; fi
+exec /usr/sbin/greetd --config "$base"

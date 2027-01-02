@@ -398,7 +398,8 @@ impl App {
     }
     /// The client surface used as a pointer, unless the ball replaces it.
     fn cursor_surface(&self) -> Option<&WlSurface> {
-        if self.resize_cursor().is_some() {
+        // Programs have no say over the lock screen.
+        if self.lock.is_some() || self.resize_cursor().is_some() {
             return None;
         }
         match &self.cursor.status {
@@ -475,6 +476,7 @@ impl App {
             icon
         } else {
             match &self.cursor.status {
+                _ if self.lock.is_some() => CursorIcon::Default,
                 _ if self.waiting() => CursorIcon::Wait,
                 CursorImageStatus::Hidden => {
                     self.cursor.show(None, now);

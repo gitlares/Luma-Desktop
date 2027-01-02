@@ -136,7 +136,12 @@ impl Desk {
             "preferences" => {
                 self.prefs = settings::Preferences::load();
                 self.light = status::light_text();
+                if self.role == Role::Panel {
+                    self.people = switch::people();
+                }
             }
+            // The lock screen cannot start programs by itself.
+            "switch-user" => Self::switch_user(None, cx),
             "launch-settings" => Self::launch_native("--settings", cx),
             "launch-network" => Self::launch_native("--settings-network", cx),
             "cancel-cycle" => self.cycle = None,

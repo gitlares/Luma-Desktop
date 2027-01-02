@@ -1,0 +1,15 @@
+#!/bin/sh
+# Root side of "Automatically log in as". systemd asks polkit before it starts this.
+set -eu
+user=${1:?}
+case $user in
+-) user= ;;
+root|*[!a-z0-9_-]*) echo "Invalid account" >&2; exit 1 ;;
+*)
+    uid=$(getent passwd "$user" | cut -d: -f3)
+    [ "${uid:-0}" -ge 1000 ] && [ "$uid" -lt 65534 ] || { echo "Unknown account" >&2; exit 1; } ;;
+esac
+umask 022
+mkdir -p /etc/luma
+printf '%s\n' "$user" >/etc/luma/autologin.new
+mv /etc/luma/autologin.new /etc/luma/autologin

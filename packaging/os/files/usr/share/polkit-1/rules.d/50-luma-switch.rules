@@ -1,0 +1,10 @@
+// Whoever uses the computer may open another login screen, as on macOS. Nothing else changes:
+// the new screen still asks for a password, and it is the only unit that matches.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") == "start" &&
+        /^luma-switch@([89]|1[0-2])(-[0-9]{1,10})?\.service$/.test(action.lookup("unit")) &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
