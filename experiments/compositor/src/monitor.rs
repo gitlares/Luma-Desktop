@@ -149,10 +149,11 @@ fn active_seat() -> Result<(libseat::Seat, Rc<Cell<Link>>)> {
             libseat::SeatEvent::Disable => events.get().disable(),
         })
     })?;
-    for _ in 0..40 {
-        if link.get().enabled {
-            break;
-        }
+    // After a failure the user may be on another console. Wait for their return.
+    let recovery = std::env::var_os("LUMA_RECOVERY").is_some();
+    let mut tries = 0;
+    while !link.get().enabled && (recovery || tries < 40) {
+        tries += 1;
         seat.dispatch(250)?;
         if link.get().lost {
             // Nothing is open yet, so acknowledge at once.

@@ -1,9 +1,24 @@
 //! Shared logical geometry for the shell layer, input region and glass.
 pub const HEADROOM: i32 = 106;
 pub const SIDE_LABEL: i32 = 130;
-pub const PAD: i32 = 66;
-pub const GUTTER: i32 = 8;
-pub const RADIUS: f32 = 21.;
+// A three-slot cosine wave adds at most 3 * (96 - 20) units overall,
+// with a small allowance for rounding. Reserve half at each end.
+pub const PAD: i32 = 116;
+pub const END_INSET: i32 = 6;
+pub const MIN_SIZE: i32 = 20;
+pub const SLOT_GAP: i32 = 2;
+const DEPTH_INSET: i32 = 14;
+
+pub const fn pitch(icon: i32) -> i32 {
+    icon + SLOT_GAP
+}
+
+pub const fn thickness(icon: i32) -> i32 {
+    icon + DEPTH_INSET
+}
+
+pub const GUTTER: i32 = 5;
+pub const RADIUS: f32 = 15.;
 pub const PINS: [(char, &str); 6] = [
     ('F', "org.luma.Finder"),
     ('L', "org.luma.Applications"),
@@ -25,10 +40,10 @@ pub fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
 }
 pub fn span(icon: i32, count: usize) -> i32 {
-    (icon + 12) * count as i32 + 8 + PAD * 2
+    pitch(icon) * count as i32 + 2 * (END_INSET + PAD)
 }
 pub fn height(icon: i32) -> i32 {
-    icon + 20 + HEADROOM + GUTTER
+    thickness(icon) + HEADROOM + GUTTER
 }
 
 /// Shared bounds for the frosted shelf and pointer targets, in layer coordinates.
@@ -36,11 +51,11 @@ pub fn shelf(name: &str, w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
     let vertical = name.contains("left") || name.contains("right");
     let (long, deep) = if vertical { (h, w) } else { (w, h) };
     let extra = if vertical { SIDE_LABEL } else { 0 };
-    let icon = deep - HEADROOM - GUTTER - extra - 20;
-    if !(20..=72).contains(&icon) {
+    let icon = deep - HEADROOM - GUTTER - extra - DEPTH_INSET;
+    if !(MIN_SIZE..=72).contains(&icon) {
         return None;
     }
-    let count = (long - 2 * PAD - 8) / (icon + 12);
+    let count = (long - 2 * (PAD + END_INSET)) / pitch(icon);
     if !(1..=MAX_ITEMS as i32).contains(&count)
         || span(icon, count as usize) != long
         || height(icon) + extra != deep
@@ -55,11 +70,11 @@ pub fn shelf(name: &str, w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
                 HEADROOM + SIDE_LABEL
             },
             PAD,
-            icon + 20,
+            thickness(icon),
             long - PAD * 2,
         )
     } else {
-        (PAD, HEADROOM, long - PAD * 2, icon + 20)
+        (PAD, HEADROOM, long - PAD * 2, thickness(icon))
     })
 }
 
@@ -67,20 +82,26 @@ pub fn shelf(name: &str, w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
 mod tests {
     use super::*;
     #[test]
+    fn reference_profile() {
+        assert_eq!((pitch(35), thickness(35), GUTTER), (37, 49, 5));
+        assert_eq!(width(35) - 2 * PAD, 234);
+    }
+
+    #[test]
     fn geometry() {
-        for n in 32..=72 {
+        for n in MIN_SIZE..=72 {
             let (w, h) = (width(n), height(n));
             assert_eq!(
                 shelf("luma-dock", w, h),
-                Some((PAD, HEADROOM, w - 2 * PAD, n + 20))
+                Some((PAD, HEADROOM, w - 2 * PAD, thickness(n)))
             );
             assert_eq!(
                 shelf("luma-dock-left", h + SIDE_LABEL, w),
-                Some((GUTTER, PAD, n + 20, w - 2 * PAD))
+                Some((GUTTER, PAD, thickness(n), w - 2 * PAD))
             );
             assert_eq!(
                 shelf("luma-dock-right", h + SIDE_LABEL, w),
-                Some((HEADROOM + SIDE_LABEL, PAD, n + 20, w - 2 * PAD))
+                Some((HEADROOM + SIDE_LABEL, PAD, thickness(n), w - 2 * PAD))
             );
         }
         assert_eq!(shelf("luma-dock", 13, 15), None);

@@ -241,6 +241,59 @@ Stripping symbols would reduce the file to 3,440,320 bytes without changing resi
 
 A window now owns the keyboard only while it has content. It takes focus when it first appears and gives it back when it withdraws. A full screen request focuses its window first. All twelve steps pass, along with the seat probe.
 
+An app that starts slowly still takes focus when it appears, which differs from macOS if the user has moved on. Dialogs and Firefox are covered in the next entry.
+
+## January 1, 2027 · Compositor recovery, dialogs and confined apps
+
+Killing the compositor used to end the whole session. The launcher now restarts it with a limit and reopens Luma's own apps. See [the policy and its limits](../experiments/compositor/README.md#recovery-after-a-compositor-failure). Keeping other applications alive would need a display proxy between them and the compositor, which adds a resident process and a copy of protocol state. It was not pursued. No dependency or process was added.
+
+In a private virtual session the panel answered 0.61 s after the kill. On HDMI, with logind, the first confirmed frame came 1.22 s after it, including the wallpaper. A second failure while tty1 was active waited there and drew again on return to tty9. Compositor PSS after the restart was 34.9 MiB. These are single runs. An artificial SIGSEGV does not stop the process once, because the Rust runtime handler returns expecting the fault to repeat, so the tests use SIGKILL.
+
+Dialogs now stay above their parent, open centered over it, and minimize, change desktop and enter full screen with it. The keyboard owner is tracked per desktop, since a parent can be in use under its own dialog. `xdg-dialog` is announced so modal dialogs keep the keyboard. All 35 checks of [probe-dialogs.py](../experiments/compositor/probe-dialogs.py) pass with test surfaces. Real toolkits remain to be tested. Full-screen windows now also draw their popups, which were missing. That path has no dedicated test yet.
+
+Firefox showed no window because its AppArmor profile only permits `/run/user/UID/wayland-N`, while the lab listened in a private subdirectory. The kernel log records the denied connection. Physical sessions now use a standard name. Firefox opened with its confinement intact, accepted typing and exited with status 0 on Command + Q. One capture taken while it was starting shows horizontal seams. The capture tool reads the buffer while the next frame may be drawn into it, so this needs a check by eye.
+
+The Dock hid when the pointer climbed more than 16 px above the shelf, although magnified icons rise further. It now stays anywhere in the input region it declares. With 54 px icons the pointer leaves 27 px above the shelf both with and without automatic hiding. The previous build fails that comparison.
+
+Magnolia has 66 accessibility bus daemons left by earlier lab sessions, and D-Bus reported that no inotify instance was available. An orderly exit does not leave one. Sessions stopped by force are the suspected source, not a confirmed one.
+
+## January 1, 2027 · Terminal icon, and two findings from a MacBook
+
+The experimental terminal identifies itself as `org.luma.Terminal`. The compositor treated it as an unknown app, so it got a second Dock icon and the Terminal icon started another copy. Both names now share the Terminal icon. The [terminal probe](../experiments/compositor/probe-terminal.py) fails three of its eight checks on the previous build and passes on this one. It uses a test client, not the terminal itself. The panel still decides which program to start.
+
+The live image was tried on a MacBook with an HDMI monitor attached. The keyboard layout did not match and the monitor stayed dark. Reading the code gives a likely cause for each, neither reproduced on that machine yet.
+
+- The session never read the system keyboard layout, so libxkbcommon used US. The [launcher](../experiments/compositor/keyboard.sh) now passes it on, and an unavailable layout no longer prevents the session from starting. The [keyboard probe](../experiments/compositor/probe-keyboard.py) reads the keymap that a client receives. Typing on a physical keyboard has not been tested.
+- The compositor drives one output and prefers the built-in panel. The HDMI monitor stays unused until multiple outputs are supported.
+
+## January 1, 2027 · A menu bar that follows macOS, and About
+
+The bar was measured against macOS 27.3.1 on a 3456 × 2234 notched display: 33 points high, 13-point titles, 24-point menu rows and 11-point separators. Luma now uses 32 logical pixels, the same row metrics and a transparent background. Its text turns dark or light from three sampled rows of the wallpaper. The dedicated glass layer behind the bar was removed, so the compositor draws one lens less. Menus open on press, switch while sliding and choose on release. Each app in front gets its own menus with working Hide, Quit, Close, Minimize and full-screen commands. Known gaps are arrow keys inside menus, a Control Center, translucent menus and menus exported by other toolkits.
+
+The first menu adds About, System Settings, Sleep, Restart, Shut Down and Log Out. [About](../experiments/compositor/README.md#interaction-and-settings) names Intel Macs from a table of 99 identifiers compiled from Apple's support pages. It was checked in a virtual session with the firmware fields of a MacBookPro12,1 mounted over the real ones, not on a Mac. Wi-Fi, sound and battery are read by the panel in Rust. The clock no longer goes through the WebAssembly example, which started a process every minute to format the time. The simulated clock failure and its menu entries were removed with it. The reading time extension is unchanged.
+
+The checks found four faults, now fixed.
+
+- Cut from the Edit menu removed the text without reaching the clipboard when Notes had not received a press yet, because a Wayland selection needs the serial of one. The compositor now types the real shortcut into the focused window.
+- The Sound item never appeared on the physical display. The private runtime directory hid the PipeWire socket. The launcher now points PipeWire and PulseAudio clients to the user's directory.
+- Alerts replaced the name of the app in front with their own.
+- Abbreviated months were capitalized in Spanish.
+
+The physical comparison ran on Magnolia's HDMI output at 1920 × 1080, 75 Hz and 1× with English labels. The baseline is main a67cbea. Both sides used monitor builds with `notifications`, alternated twice in fresh sessions. Each desktop and Notes sample lasted 10 seconds, the menu and About samples 5. PSS and graphics memory cover the compositor, the panel and, where open, Notes and About. They exclude helper processes.
+
+| Scene | PSS before, MiB | PSS after, MiB | Graphics memory before, MiB | After, MiB |
+|---|---:|---:|---:|---:|
+| Desktop | 137.7, 136.1 | 134.3, 136.5 | 107.2 | 105.2 |
+| Notes | 164.5, 164.5 | 164.7, 164.7 | 143.2 | 141.2 |
+| Notes with a menu open | | 165.2, 165.1 | | 156.2 |
+| Notes and About | | 185.0, 185.3 | | 163.6 |
+
+Resident memory is unchanged within the spread of the runs. Graphics memory drops by 2 MiB without the bar lens. Away from a minute change the compositor presented no frames and used no measurable CPU, and the panel used about 0.1 ms per second, the same before and after. An open menu adds about 15 MiB of graphics memory while it is visible because the panel surface grows. About returns its memory when closed. The unstripped panel binary grew from 49,356,456 to 50,465,992 bytes. No dependency was added. An earlier run compared the new panel with itself through a stale build and was discarded.
+
+Captures: [before](screenshots/2027-01-01-menubar/base1-desktop.png), [after](screenshots/2027-01-01-menubar/new1-desktop.png), [menu](screenshots/2027-01-01-menubar/new1-menu.png) and [About](screenshots/2027-01-01-menubar/new1-about.png).
+
+Joining a network, turning Wi-Fi off, sleep, restart and shutdown have not been exercised on hardware. Neither has the battery item, since Magnolia has no battery.
+
 An app that starts slowly still takes focus when it appears, which differs from macOS if the user has moved on. Dialogs are not yet kept above their parent. Both remain open, as does the reason Firefox showed no window.
 
 ## January 1, 2027 · Pointers and the waiting ball

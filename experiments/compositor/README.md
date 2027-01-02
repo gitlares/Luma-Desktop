@@ -2,7 +2,7 @@
 
 Luma owns the Wayland server. Smithay handles protocol infrastructure and Luma implements window placement, focus, stacking, movement and desktop shortcuts. The compositor uses EGL/GLES and the GPUI client uses Vulkan on Magnolia. Neither Sway nor a host GNOME compositor is needed here.
 
-**Use a trusted test environment and demo data.** There is no secure lock, crash recovery, complete popup handling or isolation from hostile clients. Notes disappear on exit. See [known limitations](../../docs/architecture.md) and [measurements](../../docs/development-log.md).
+**Use a trusted test environment and demo data.** There is no secure lock, complete popup handling or isolation from hostile clients. Notes disappear on exit. See [known limitations](../../docs/architecture.md) and [measurements](../../docs/development-log.md).
 
 The [renderer comparison](../../docs/renderer-lab.md) requires a disposable physical lab. The experimental feature flags replace the ordinary renderer for that build and support only two benchmark scenes. Keep the normal monitor build available separately.
 
@@ -55,6 +55,22 @@ F12 ends the experiment. The temporary Magnolia setup separately handled returni
 
 `python3 probe-focus.py` checks that typing always reaches the window in front while windows start, withdraw, minimize, enter full screen, change desktops and crash. It needs only the release binary and uses a private virtual session.
 
+`python3 probe-dialogs.py` checks that dialogs stay above their parent, and that the group minimizes, changes desktop and enters full screen as one. A modal dialog keeps the keyboard when its parent is clicked. `python3 probe-autohide.py` compares how far the pointer can climb a raised Dock icon with and without automatic hiding. The second one also needs the GPUI binary from the same tree. `python3 probe-terminal.py` checks that `org.luma.Terminal` uses the Terminal icon like Ptyxis, and that the icon activates an open terminal instead of starting another.
+
+The physical session reads the keyboard layout from `/etc/default/keyboard` or `/etc/vconsole.conf`. `XKB_DEFAULT_LAYOUT` and its companions override it, and an unavailable layout falls back to US. `python3 probe-keyboard.py` checks this. Changing the layout during a session is not supported yet.
+
+### Recovery after a compositor failure
+
+If the compositor stops with an error, `session.sh` starts it again with the panel, then reopens Notes, Finder and Settings if they were open. Other applications lose their display connection and close with any unsaved work. A clean exit or a termination signal ends the session as before. Four failures in a row also end it. Sixty seconds without one reset the count. A failure within ten seconds of starting does not reopen the apps, in case one of them is the cause. If another console is active, the new compositor waits for the return.
+
+The compositor writes the codes of the open pinned apps to `open-apps` in the private runtime directory when that set changes. Window positions, desktops and Finder's location are not restored. Notes may keep its text in `notes-text`, mode 0600, in the same directory. The launcher leaves that file alone during a restart and deletes it at the end. The Notes side is pending, so its text is still lost.
+
+`python3 probe-recovery.py` kills the compositor in private virtual sessions and checks the restart, the reopened apps, the limit and the cleanup. It needs both release binaries and says when the Notes build does not keep its text. A hung compositor that never exits is not detected.
+
+### Display name
+
+A physical session listens on the first free `wayland-N` in the user's runtime directory, with a link inside the private one. The AppArmor profile of Snap applications allows only that location. Virtual labs keep `wayland-luma` in their own directory, so confined applications cannot open there.
+
 ### Console switching
 
 On loss the lab closes its input devices, clears keyboard and pointer focus, forgets every held key and button, then acknowledges the provider. It polls only the seat, Wayland and control descriptors while away and draws nothing. On return it reopens input, sets the mode again, redraws the whole output and gives focus back to the front window.
@@ -63,10 +79,13 @@ On loss the lab closes its input devices, clears keyboard and pointer focus, for
 
 ## Interaction and settings
 
-- Click the date or time to open Notification Center. A dot marks unseen events. Dismiss one with ×, choose Clear All, or close the center with Escape or a click outside. The current panel keeps up to 24 local notices in memory and shows a calendar. Restarting it clears history. To exercise a real local alert in a disposable session, open Notes, choose **Notes → Simulate Clock Failure**, then **Notes → Restart Clock**. Click the clock to read the event.
-- Test with `python3 probe.py --notifications` on a fresh 1920 × 1080 preview at 1×. The probe sends two synthetic connection outcomes to the lab. It never requests a real connection. On a separate fresh preview, run `python3 probe.py --clock-alert` to verify that the clock failure appears after recovery and that the Notes pixels remain intact.
+- Click the date or time to open Notification Center. A dot marks unseen events. Dismiss one with ×, choose Clear All, or close the center with Escape or a click outside. The current panel keeps up to 24 local notices in memory and shows a calendar. Restarting it clears history.
+- Test with `python3 probe.py --notifications` on a fresh 1920 × 1080 preview at 1×. The probe sends two synthetic connection outcomes to the lab. It never requests a real connection.
 
-- Click the network symbol, then Network Settings. The optional [nmcli](https://networkmanager.dev/docs/api/latest/nmcli.html) adapter reads cached networks, refreshes on demand and shows wired interfaces. A local user can select a network and confirm with Return. The password field accepts typing. Leave it empty to try stored credentials. The adapter uses the system's profile and permission policies. A supplied passphrase goes to the interactive agent through a pipe. Never enter real secrets into this test desktop. Enterprise configuration, hidden SSIDs, a full secret agent and continuous status tracking remain open. The virtual lab cannot activate connections from this UI.
+- The menu bar follows the macOS one: 32 px high, transparent, with text that turns dark over a light wallpaper. Press a title and slide to another to switch menus. Release over a command to choose it, or click once to keep the menu open. Escape, a second press or a click outside closes it. Commands act on the app in front. **Edit** types the real shortcut into Notes, so the clipboard works the same as from the keyboard. Apps from other toolkits show only the commands the compositor can perform. Arrow keys inside menus are not supported yet.
+- The first menu offers **About This Mac** (or **This Computer**), System Settings, Sleep, Restart, Shut Down and Log Out. The last three ask first. In a virtual lab they close the question without acting. Sleep and power use logind through the system bus. They have not been exercised on hardware.
+- **About** reads the model, processor, memory, graphics, system and kernel from world-readable files when it opens. Intel Macs are named from [macs.tsv](../gpui/src/macs.tsv), compiled from Apple's identification pages for [MacBook Pro](https://support.apple.com/en-us/108052), [MacBook Air](https://support.apple.com/en-us/102869), [MacBook](https://support.apple.com/en-us/103257), [iMac](https://support.apple.com/en-us/108054), [Mac mini](https://support.apple.com/en-us/102852) and [Mac Pro](https://support.apple.com/en-us/102887). An unlisted Mac shows its family and identifier. Apple silicon uses the name in the device tree. Serial numbers are never read.
+- The Wi-Fi menu lists networks through [nmcli](https://networkmanager.dev/docs/api/latest/nmcli.html), shows the last results first and scans while it stays open. Known and open networks join directly. A new secured network opens System Settings for its password, because the panel never takes the keyboard. The adapter uses the system's profile and permission policies, and a passphrase goes to the interactive agent through a pipe. Enterprise configuration, hidden SSIDs and a full secret agent remain open. The virtual lab cannot join networks or turn Wi-Fi off. Sound uses `wpctl`. The battery appears only on machines that have one. Nothing polls except the battery, which shares the clock's wakeup each minute. Connection and power changes arrive as D-Bus signals in builds with `notifications`.
 - Click Applications next to Finder or press Command + Space. Type to filter by localized name, press Command + 1 for the grid, Tab or Shift + Tab for categories, then arrows and Return to launch. Click the magnifier to fold the grid back into the search field. Escape dismisses it. The browser reads the same catalog as Finder and adds three native actions. Files, clipboard history and keyword indexing are pending.
 - Run `XDG_RUNTIME_DIR=/path/from/launcher LUMA_KEYBOARD=pc python3 probe.py --launcher` in a clean 1920 × 1080 preview at 1× with the PC profile and English labels. The probe writes a temporary desktop entry under the lab runtime, launches a marker command through GIO and checks restoration of the initial Notes view.
 - Open Finder → Applications or press Command + Shift + A in Finder. Use the arrow keys and Return or double-click an entry. Escape returns to files. This temporary view uses visible desktop entries and an installed `gio launch`. Only open trusted applications. A launcher can require services or display protocols missing from this lab.
@@ -95,7 +114,7 @@ The protocol delegation code adapts Smithay’s minimal example. See [its MIT no
 
 ## Two-desktop session
 
-The physical and virtual launchers use the same lab session script. It needs Bash with wait -n -p support. The panel and Dock share one process. Notes keeps its in-memory document in another. An exited panel is restarted up to three times per lab session. A compositor failure ends the session. Notes does not persist across its own process failure. The older combined GPUI mode remains for direct comparisons.
+The physical and virtual launchers use the same lab session script. It needs Bash with wait -n -p support. The panel and Dock share one process. Notes keeps its in-memory document in another. An exited panel is restarted up to three times per lab session. A compositor failure [restarts the session](#recovery-after-a-compositor-failure). Notes does not persist across its own process failure. The older combined GPUI mode remains for direct comparisons.
 
 - Control + Left / Right switches workspaces without wrapping. Control + Shift + Left / Right moves the front window and follows it as a lab convenience. The desktop list is managed internally. The visual overview is pending.
 - Hold Command and press Tab repeatedly. The candidate list stays in its original order until release. Shift reverses direction. Escape cancels. The prototype cycles through apps on the current desktop, including minimized windows. Identity uses the Wayland client and app ID.
@@ -108,7 +127,7 @@ The physical launcher starts the desktop with Notes available on demand. Select 
 
 The Dock pins Finder, Applications, Notes, Terminal (Ptyxis), GNOME Calculator and System Settings. It uses the installed Calculator desktop entry with a limited hicolor and pixmaps lookup. Install `ptyxis` and `gnome-calculator` to test both launchers. Open **System Settings → Desktop & Dock → Reduce motion** to disable magnification and launch movement.
 
-Set `LUMA_EFFECTS` to `off`, `shadows`, `glass` or `both` (default). Glass applies to the menu bar, Dock native sidebar strips and the expanded grid on the ordinary GLES path. Shadows apply to Finder, Notes, Settings and the launcher. Neither effect is applied in the full-screen path. The fallback retains the ordinary shell colors.
+Set `LUMA_EFFECTS` to `off`, `shadows`, `glass` or `both` (default). Glass applies to the Dock, native sidebar strips and the expanded grid on the ordinary GLES path. Shadows apply to Finder, Notes, Settings and the launcher. Neither effect is applied in the full-screen path. The fallback retains the ordinary shell colors.
 
 For a disposable physical benchmark only, start the launcher with `LUMA_EFFECTS_LAB=1 LUMA_TIMING=1 LUMA_SCALE=1 ./standalone.sh --with-notes > /path/to/private-log 2>&1`. Use a new private log, 1920 × 1080 at 75 Hz and medium Dock icons. From a second terminal as the same user, run `python3 measure-effects.py /path/to/private-log` in this directory. The sampler uses noninteractive sudo to read per-process memory and DRM counters on Magnolia. Inspect it before use. The script moves the foreground demo note and the pointer. Do not interact with the lab until it finishes. Keep lab controls disabled in regular sessions.
 

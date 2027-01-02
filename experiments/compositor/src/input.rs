@@ -11,7 +11,7 @@ use smithay::{
 const BUTTONS: [(u8, u32); 3] = [(1, 272), (2, 274), (4, 273)];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Shortcut {
+pub(super) enum Shortcut {
     Desktop(isize, bool),
     Switch(bool),
     Cancel,
@@ -128,7 +128,7 @@ impl App {
             }
         }
     }
-    fn execute(&mut self, action: Shortcut) {
+    pub(super) fn execute(&mut self, action: Shortcut) {
         if let Shortcut::Switch(back) = action {
             self.step_cycle(back);
             return;
@@ -155,8 +155,9 @@ impl App {
                     .space
                     .elements()
                     .rev()
-                    .skip(1)
-                    .find(|other| shown(other) && same_app(&w, other))
+                    .find(|o| {
+                        **o != w && shown(o) && same_app(&w, o) && self.current.target(o) != w
+                    })
                     .cloned();
                 if let Some(other) = next {
                     self.focus(Some(other))
@@ -164,7 +165,7 @@ impl App {
             }
             Shortcut::Close => top(&w).send_close(),
             Shortcut::Minimize => self.hide(w),
-            Shortcut::Full => self.fullscreen(w, self.current.full.is_none()),
+            Shortcut::Full => self.toggle_fullscreen(w),
             Shortcut::Hide | Shortcut::Quit => {
                 let targets: Vec<_> = self
                     .current
@@ -190,6 +191,47 @@ impl App {
                     }
                 }
             }
+        }
+    }
+    /// Type a Command shortcut for the focused window, as the Edit menu of its app.
+    /// A real key press also gives the client the serial that the clipboard requires.
+    /// An uppercase letter adds Shift.
+    pub(super) fn type_command(&mut self, letter: &str) {
+        let Some(letter) = letter.chars().next().filter(char::is_ascii_alphabetic) else {
+            return;
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        // Never mix with keys the person is holding.
+        if !keyboard.pressed_keys().is_empty() {
+            return;
+        }
+        let mut syms = vec![KEY_Super_L];
+        if letter.is_ascii_uppercase() {
+            syms.push(KEY_Shift_L);
+        }
+        syms.push(letter.to_ascii_lowercase() as u32);
+        // Look each key up, since profiles and layouts move them.
+        let keys: Option<Vec<u32>> = keyboard.with_xkb_state(self, |context| {
+            let xkb = context.xkb().lock().unwrap();
+            let layout = xkb.active_layout();
+            let code = |wanted: &u32| {
+                (9..=255u32).find(|&code| {
+                    xkb.raw_syms_for_key_in_layout(code.into(), layout)
+                        .iter()
+                        .any(|sym| sym.raw() == *wanted)
+                })
+            };
+            syms.iter().map(code).collect()
+        });
+        let Some(keys) = keys else {
+            eprintln!("Luma: the keyboard layout cannot type Command + {letter}");
+            return;
+        };
+        for &key in &keys {
+            self.key(key, true, 0);
+        }
+        for &key in keys.iter().rev() {
+            self.key(key, false, 0);
         }
     }
     /// Returns the virtual terminal requested by this key. Only the seat owner can switch.
@@ -306,11 +348,17 @@ impl App {
     fn hit(&self) -> (Option<(WlSurface, Point<f64, Logical>)>, Option<Window>) {
         let p = self.pointer;
         if let Some((w, _, _)) = &self.current.full {
-            return (
-                w.surface_under(p, WindowSurfaceType::ALL)
-                    .map(|(s, pos)| (s, pos.to_f64())),
-                Some(w.clone()),
-            );
+            let space = &self.current.space;
+            for o in space.elements().rev() {
+                if o != w && !dialogs::belongs(o, w) {
+                    continue;
+                }
+                let at = space.element_location(o).unwrap() - o.geometry().loc;
+                if let Some((s, pos)) = o.surface_under(p - at.to_f64(), WindowSurfaceType::ALL) {
+                    return (Some((s, (pos + at).to_f64())), Some(o.clone()));
+                }
+            }
+            return (None, Some(w.clone()));
         }
         let map = layer_map_for_output(&self.output);
         for kind in [Layer::Overlay, Layer::Top] {
@@ -379,9 +427,12 @@ impl App {
         } else {
             2.
         };
-        let show = self.current.full.is_none()
-            && distance <= threshold
-            && (0.0..long as f64).contains(&along);
+        // Enlarged icons and their labels rise above the shelf. The Dock stays while
+        // the pointer is anywhere in the input region it committed for them.
+        let held = self.desktops.dock_visible
+            && layer.surface_under(local, WindowSurfaceType::ALL).is_some();
+        let near = distance <= threshold && (0.0..long as f64).contains(&along);
+        let show = self.current.full.is_none() && (near || held);
         if show != self.desktops.dock_visible {
             self.desktops.dock_visible = show;
             self.notify_panel(if show { "dock-show" } else { "dock-hide" });
@@ -397,9 +448,10 @@ impl App {
     fn move_drag(&mut self) {
         if let Some((w, delta)) = self.drag.clone() {
             let mut loc = self.pointer.to_i32_round() + delta;
-            loc.y = loc.y.clamp(36, self.extent().h - 50);
+            loc.y = loc.y.clamp(surfaces::BAR, self.extent().h - 50);
             loc.x = loc.x.clamp(40 - w.geometry().size.w, self.extent().w - 40);
-            self.current.space.map_element(w, loc, true);
+            self.current.space.map_element(w.clone(), loc, true);
+            self.current.raise(&w);
             self.dirty = true;
         }
     }

@@ -121,6 +121,14 @@ Magnolia HDMI, 1920 × 1080, 75 Hz at 1×. The [startup](2027-01-01-appearance/a
 
 Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes after 20 console round trips](2027-01-01-console/notes-after-20-switches.png), identical to the capture taken before them. See the [physical check](../development-log.md#january-1-2027--surviving-a-console-switch).
 
+## 2027-01-01 · Recovery
+
+Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note. [Notes reopened after a forced compositor failure](2027-01-01-recovery/notes-after-compositor-failure.png), with one character typed afterwards. The Firefox captures show account paths and web suggestions, so they remain private. No capture was taken of the dialog tests, which use plain test surfaces.
+
+## 2027-01-01 · Menu bar and About
+
+Magnolia HDMI, 1920 × 1080, 75 Hz at 1×, original sky, demo note, English. [Before, a67cbea](2027-01-01-menubar/base1-desktop.png), [after](2027-01-01-menubar/new1-desktop.png), [Luma menu](2027-01-01-menubar/new1-menu.png) and [About](2027-01-01-menubar/new1-about.png). Comparisons that use Apple wallpapers stay private. See the [log entry](../development-log.md#january-1-2027--a-menu-bar-that-follows-macos-and-about).
+
 ## 2027-01-01 · Pointers
 
 Virtual Wayland on Magnolia at 1920 × 1080. The [shape sheet](2027-01-01-pointers/shapes.png) enlarges the theme files for 2× and 1×. The [captures](2027-01-01-pointers/virtual-1x-and-1.5x.png) alternate 1× and 1.5× and show the desktop, Notes, the Dock, a paused Notes process and its recovery. [GTK 4](2027-01-01-pointers/gtk4-virtual-1x.png) at 1280 × 800 shows the text beam, an app-drawn pointer and the window edge. [Sizes](2027-01-01-pointers/sizes-and-shake.png) alternate 1× and 1.5× at 100, 150, 200 and 400 percent, then shaken.

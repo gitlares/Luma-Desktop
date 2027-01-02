@@ -38,7 +38,7 @@ pub fn roots() -> Vec<PathBuf> {
     roots.retain(|p| seen.insert(p.clone()) && p.is_dir());
     roots
 }
-fn executable(name: &str) -> bool {
+pub(super) fn executable(name: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;
     let ok = |p: &Path| {
         p.metadata()

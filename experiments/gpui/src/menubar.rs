@@ -1,0 +1,909 @@
+//! The menu bar. It redraws on events and once a minute for the clock.
+use super::*;
+use std::{cell::Cell, rc::Rc};
+
+pub const NETWORK: usize = 10;
+pub const SOUND: usize = 11;
+pub const BATTERY: usize = 12;
+const BAR: f32 = surfaces::BAR as f32;
+/// Menu metrics measured with AppKit on macOS 27.3, in points.
+const ROW: f32 = 24.;
+const LINE: f32 = 11.;
+const PAD: f32 = 5.;
+const WIDE: f32 = 300.;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Run {
+    Do(Action),
+    /// An operation on the front window, checked by the compositor against its owner.
+    Front(&'static str),
+}
+#[derive(Clone, Debug)]
+enum Entry {
+    Line,
+    Item(String, &'static str, Run),
+}
+struct Menu {
+    title: String,
+    entries: Vec<Entry>,
+}
+impl Menu {
+    fn new(title: impl Into<String>, entries: Vec<Entry>) -> Self {
+        Self {
+            title: title.into(),
+            entries,
+        }
+    }
+    fn height(&self) -> f32 {
+        let rows: f32 = self
+            .entries
+            .iter()
+            .map(|e| if matches!(e, Entry::Line) { LINE } else { ROW })
+            .sum();
+        rows + 2. * PAD
+    }
+}
+fn item(label: impl Into<String>, keys: &'static str, run: Run) -> Entry {
+    Entry::Item(label.into(), keys, run)
+}
+
+/// Application IDs behind the short name that the compositor reports.
+fn owners<'a>(app: &str, front: &'a str) -> Vec<&'a str> {
+    match app {
+        "finder" => vec!["org.luma.Finder"],
+        "notes" => vec!["org.luma.Notes"],
+        "settings" => vec!["org.luma.Settings"],
+        "calculator" => vec!["org.gnome.Calculator"],
+        // Both terminals share one Dock icon and one name here.
+        "terminal" => vec!["org.gnome.Ptyxis", "org.luma.Terminal"],
+        _ if front.is_empty()
+            || front == "-"
+            || matches!(front, "org.luma.About" | "org.luma.Alert") =>
+        {
+            vec![]
+        }
+        _ => vec![front],
+    }
+}
+fn app_name(d: &Desk) -> Option<String> {
+    let known = match d.app.as_str() {
+        "finder" => &ui().finder,
+        "notes" => &ui().notes,
+        "settings" => &ui().settings,
+        "calculator" => &ui().calculator,
+        "terminal" => &ui().terminal,
+        _ => {
+            let front = *owners("", &d.running.front).first()?;
+            let item = d.running.items.iter().find(|e| e.id == front);
+            // The catalog may still be loading. Use the readable end of the identifier.
+            let name =
+                item.map_or_else(|| front.rsplit('.').next().unwrap_or(front), |e| e.label());
+            return Some(name.chars().take(32).collect());
+        }
+    };
+    Some(known.clone())
+}
+
+fn menus(d: &Desk) -> Vec<Menu> {
+    use Run::*;
+    let t = ui();
+    let about = if d.mac {
+        &t.about_mac
+    } else {
+        &t.about_computer
+    };
+    let mut list = vec![Menu::new(
+        "",
+        vec![
+            item(about, "", Do(Action::About)),
+            Entry::Line,
+            item(format!("{}…", t.settings), "", Do(Action::Settings)),
+            Entry::Line,
+            item(&t.sleep, "", Do(Action::Power(about::Power::Sleep))),
+            item(
+                &t.restart_computer,
+                "",
+                Do(Action::Power(about::Power::Restart)),
+            ),
+            item(&t.shut_down, "", Do(Action::Power(about::Power::ShutDown))),
+            Entry::Line,
+            item(&t.log_out, "", Do(Action::Power(about::Power::LogOut))),
+        ],
+    )];
+    let Some(name) = app_name(d) else {
+        // An empty desktop belongs to Finder.
+        list.push(Menu::new(
+            &t.finder,
+            vec![item(format!("{}…", t.settings), "", Do(Action::Settings))],
+        ));
+        list.push(Menu::new(
+            &t.file,
+            vec![item(&t.new_finder, "", Do(Action::Finder))],
+        ));
+        list.push(Menu::new(&t.go, go()));
+        return list;
+    };
+    list.push(Menu::new(
+        &name,
+        vec![
+            item(format!("{} {name}", t.hide), "⌘H", Front("hide")),
+            Entry::Line,
+            item(format!("{} {name}", t.quit), "⌘Q", Front("quit")),
+        ],
+    ));
+    let close = item(&t.close_window, "⌘W", Front("close"));
+    let full = item(&t.fullscreen, "⌃⌘F", Front("fullscreen"));
+    match d.app.as_str() {
+        "notes" => {
+            list.push(Menu::new(
+                &t.file,
+                vec![item(&t.new_note, "⌘N", Do(Action::New)), Entry::Line, close],
+            ));
+            list.push(Menu::new(
+                &t.edit,
+                vec![
+                    item(&t.undo, "⌘Z", Front("edit-z")),
+                    item(&t.redo, "⇧⌘Z", Front("edit-Z")),
+                    Entry::Line,
+                    item(&t.cut, "⌘X", Front("edit-x")),
+                    item(&t.copy, "⌘C", Front("edit-c")),
+                    item(&t.paste, "⌘V", Front("edit-v")),
+                    item(&t.select_all, "⌘A", Front("edit-a")),
+                ],
+            ));
+            list.push(Menu::new(
+                &t.view,
+                vec![
+                    item(&t.sidebar, "", Do(Action::Sidebar)),
+                    item(&t.reading, "", Do(Action::Read)),
+                    Entry::Line,
+                    full,
+                ],
+            ));
+        }
+        "finder" => {
+            list.push(Menu::new(&t.file, vec![close]));
+            list.push(Menu::new(&t.view, vec![full]));
+            list.push(Menu::new(&t.go, go()));
+        }
+        _ => {
+            list.push(Menu::new(&t.file, vec![close]));
+            list.push(Menu::new(&t.view, vec![full]));
+        }
+    }
+    list.push(Menu::new(
+        &t.window,
+        vec![item(&t.minimize, "⌘M", Front("minimize"))],
+    ));
+    list
+}
+fn go() -> Vec<Entry> {
+    vec![item(&ui().applications, "", Run::Do(Action::Applications))]
+}
+
+/// "Fri Jan 1  4:28 PM" in English. Spanish uses its own order and 24 hours.
+fn clock(now: chrono::DateTime<Local>, day: bool, date: bool) -> (String, String) {
+    let mut left = Vec::new();
+    if day {
+        left.push(ui().days[now.weekday().num_days_from_monday() as usize].clone());
+    }
+    if date {
+        let month = &ui().short_months[now.month0() as usize];
+        let text = ui().date_format.replace("{month}", month);
+        left.push(text.replace("{day}", &now.day().to_string()));
+    }
+    (left.join(" "), now.format(&ui().clock_format).to_string())
+}
+
+impl Desk {
+    /// The single place that opens, changes and closes menus.
+    pub fn set_menu(&mut self, next: Option<usize>, cx: &mut Context<Self>) {
+        if self.menu == next {
+            return;
+        }
+        if self.role == Role::Panel && self.menu.is_some() != next.is_some() {
+            window_command(
+                if next.is_some() {
+                    "menu-open"
+                } else {
+                    "menu-close"
+                },
+                "",
+            );
+        }
+        self.menu = next;
+        match next {
+            Some(NETWORK) => {
+                Self::refresh_network(cx);
+                self.list_networks(cx);
+            }
+            Some(SOUND) => Self::refresh_sound(cx),
+            Some(BATTERY) => Self::refresh_battery(cx),
+            Some(notifications::MENU) => self.center.unread = false,
+            _ => (),
+        }
+        cx.notify();
+    }
+    fn run(&mut self, run: Run, cx: &mut Context<Self>) {
+        self.set_menu(None, cx);
+        match run {
+            Run::Do(action) => self.action(action, cx),
+            Run::Front(op) => {
+                for id in owners(&self.app, &self.running.front) {
+                    window_command(&format!("focused {op} {id}"), "");
+                }
+            }
+        }
+    }
+    /// Show the last results at once, then scan while the menu stays open.
+    fn list_networks(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.wifi_busy, true) {
+            return;
+        }
+        cx.spawn(async move |desk, cx| {
+            for scan in [false, true] {
+                let found = cx
+                    .background_executor()
+                    .spawn(async move { network::Snapshot::read(scan) })
+                    .await;
+                let more = desk.update(cx, |d, cx| {
+                    let on = found.radio == Some(true);
+                    d.wifi = found;
+                    cx.notify();
+                    on && d.menu == Some(NETWORK)
+                });
+                if !more.unwrap_or(false) {
+                    break;
+                }
+            }
+            let _ = desk.update(cx, |d, cx| {
+                d.wifi_busy = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+    fn join(&mut self, choice: network::Choice, cx: &mut Context<Self>) {
+        if choice.active || !choice.can_join() {
+            return;
+        }
+        self.set_menu(None, cx);
+        if !choice.is_direct() {
+            // A password needs a keyboard, which the menu bar never takes.
+            choice.request();
+            window_command("settings-network", "");
+            return;
+        }
+        cx.background_executor()
+            .spawn(async move {
+                let verb = if choice.connect("") {
+                    "network-connected"
+                } else {
+                    "network-failed"
+                };
+                window_command(verb, "");
+            })
+            .detach();
+    }
+    fn toggle_radio(&mut self, on: bool, cx: &mut Context<Self>) {
+        cx.spawn(async move |desk, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { network::set_radio(on) })
+                .await;
+            let _ = desk.update(cx, |d, cx| {
+                if done {
+                    d.wifi.radio = Some(on);
+                    d.wifi.choices.clear();
+                    Self::refresh_network(cx);
+                    d.list_networks(cx);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+}
+
+pub struct MenuBar {
+    desk: Entity<Desk>,
+    /// Highlighted row and the menu it belongs to.
+    hot: Option<(usize, usize)>,
+    /// Left edges of Wi-Fi, sound and battery, as last painted.
+    spots: Rc<[Cell<f32>; 3]>,
+}
+
+const BLUE_TEXT: u32 = 0xffffff;
+const BOLT:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 16"><path d="M7.5 0 1 9h4l-1.2 7L11 6.4H6.8z"/></svg>"#;
+macro_rules! speaker {
+    ($waves:literal) => {
+        concat!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 24" fill="none" stroke="black" stroke-width="2.1" stroke-linecap="round"><path d="M2.5 9h4L12 4.2v15.6L6.500 15h-4z" fill="black" stroke-linejoin="round" stroke-width="1.6"/>"#,
+            $waves,
+            "</svg>"
+        )
+        .as_bytes()
+    };
+}
+const SILENT: &[u8] = speaker!(r#"<path d="m17 9 6 6m0-6-6 6"/>"#);
+const LOW: &[u8] = speaker!(
+    r#"<path d="M15.900 9.200q2.200 2.800 0 5.600"/><path d="M19.300 6.600q4.200 5.400 0 10.800M22.700 4.200q6 7.800 0 15.600" opacity=".3"/>"#
+);
+const MIDDLE: &[u8] = speaker!(
+    r#"<path d="M15.900 9.200q2.200 2.800 0 5.600M19.300 6.600q4.200 5.400 0 10.800"/><path d="M22.700 4.200q6 7.800 0 15.600" opacity=".3"/>"#
+);
+const LOUD: &[u8] = speaker!(
+    r#"<path d="M15.900 9.200q2.200 2.800 0 5.600M19.300 6.600q4.200 5.400 0 10.800M22.700 4.200q6 7.800 0 15.600"/>"#
+);
+fn speaker_icon(s: &status::Sound) -> &'static [u8] {
+    match s.level {
+        _ if s.muted => SILENT,
+        0 => SILENT,
+        1..=33 => LOW,
+        34..=66 => MIDDLE,
+        _ => LOUD,
+    }
+}
+fn glyph(data: &'static [u8], w: f32, h: f32, color: Rgba) -> impl IntoElement {
+    svg().data(data).w(px(w)).h(px(h)).text_color(color)
+}
+fn fade(color: Rgba, alpha: f32) -> Rgba {
+    Rgba { a: alpha, ..color }
+}
+fn battery_icon(b: &status::Battery, ink: Rgba) -> Div {
+    let fill = if b.charging {
+        rgb(0x34c759)
+    } else if b.level <= 20 && !b.adapter {
+        rgb(0xff3b30)
+    } else {
+        ink
+    };
+    row()
+        .gap(px(1.))
+        .child(
+            div()
+                .relative()
+                .w(px(24.))
+                .h(px(12.))
+                .rounded(px(3.8))
+                .overflow_hidden()
+                .bg(fade(ink, 0.35))
+                .child(
+                    div()
+                        .h_full()
+                        .w(px(24. * f32::from(b.level.max(4)) / 100.))
+                        .bg(fill),
+                )
+                .when(b.charging, |d| {
+                    d.child(row().absolute().size_full().justify_center().child(glyph(
+                        BOLT,
+                        7.5,
+                        10.,
+                        rgb(0xffffff),
+                    )))
+                }),
+        )
+        .child(
+            div()
+                .w(px(1.5))
+                .h(px(4.))
+                .rounded_r(px(1.5))
+                .bg(fade(ink, 0.5)),
+        )
+}
+
+impl MenuBar {
+    pub fn new(desk: Entity<Desk>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&desk, |_, _, cx| cx.notify()).detach();
+        Self {
+            desk,
+            hot: None,
+            spots: Default::default(),
+        }
+    }
+    /// A bar title or status icon. Press opens, a second press closes, sliding switches.
+    fn cell(&self, id: usize, open: Option<usize>, ink: Rgba, cx: &Context<Self>) -> Div {
+        row()
+            .relative()
+            .h_full()
+            .flex_none()
+            .when(open == Some(id), |b| {
+                b.child(
+                    div()
+                        .absolute()
+                        .top(px(4.))
+                        .bottom(px(4.))
+                        .left_0()
+                        .right_0()
+                        .rounded_full()
+                        .bg(fade(ink, 0.18)),
+                )
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |v, _, _, cx| {
+                    cx.stop_propagation();
+                    v.hot = None;
+                    v.desk.update(cx, |d, cx| {
+                        d.set_menu((d.menu != Some(id)).then_some(id), cx);
+                    });
+                }),
+            )
+            .when(open.is_some_and(|o| o != id), |b| {
+                b.on_mouse_move(cx.listener(move |v, _, _, cx| {
+                    v.hot = None;
+                    v.desk.update(cx, |d, cx| d.set_menu(Some(id), cx));
+                }))
+            })
+    }
+    fn heat(&mut self, next: Option<(usize, usize)>, cx: &mut Context<Self>) {
+        if self.hot != next {
+            self.hot = next;
+            cx.notify();
+        }
+    }
+    /// A row chosen on release, so both clicking and press, drag and release work.
+    fn choice(
+        &self,
+        at: (usize, usize),
+        c: &settings::Colors,
+        cx: &Context<Self>,
+        act: impl Fn(&mut Desk, &mut Context<Desk>) + 'static,
+    ) -> Div {
+        row()
+            .w_full()
+            .h(px(ROW))
+            .flex_none()
+            .px(px(11.))
+            .rounded(px(7.))
+            .when(self.hot == Some(at), |b| {
+                b.bg(c.accent).text_color(rgb(BLUE_TEXT))
+            })
+            .on_mouse_move(cx.listener(move |v, _, _, cx| v.heat(Some(at), cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |v, _, _, cx| {
+                    v.hot = None;
+                    v.desk.update(cx, |d, cx| act(d, cx));
+                }),
+            )
+    }
+    fn sheet(&self, c: &settings::Colors, cx: &Context<Self>) -> Stateful<Div> {
+        div()
+            .id("sheet")
+            .occlude()
+            .absolute()
+            .top(px(BAR))
+            .p(px(PAD))
+            .rounded(px(12.))
+            .bg(c.paper)
+            .border_1()
+            .border_color(c.line)
+            .shadow_lg()
+            .text_size(px(13.))
+            .line_height(px(16.))
+            .font_weight(FontWeight::NORMAL)
+            .text_color(c.ink)
+            .flex()
+            .flex_col()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_hover(cx.listener(|v, over, _, cx| {
+                if !over {
+                    v.heat(None, cx)
+                }
+            }))
+    }
+    fn menu(&self, id: usize, menu: &Menu, c: &settings::Colors, cx: &Context<Self>) -> Div {
+        let mut sheet = self.sheet(c, cx).left_0().min_w(px(200.));
+        for (i, entry) in menu.entries.iter().enumerate() {
+            sheet = match entry {
+                Entry::Line => sheet.child(line(c)),
+                Entry::Item(label, keys, run) => {
+                    let run = run.clone();
+                    let hot = self.hot == Some((id, i));
+                    sheet.child(
+                        self.choice((id, i), c, cx, move |d, cx| d.run(run.clone(), cx))
+                            .justify_between()
+                            .gap(px(28.))
+                            .whitespace_nowrap()
+                            .child(label.clone())
+                            .child(div().when(!hot, |k| k.text_color(c.muted)).child(*keys)),
+                    )
+                }
+            };
+        }
+        // A plain wrapper keeps the sheet's own stacking independent of the title.
+        div().absolute().top_0().left_0().child(sheet)
+    }
+    fn wifi(&self, d: &Desk, c: &settings::Colors, cx: &Context<Self>) -> Stateful<Div> {
+        let on = d.wifi.radio;
+        let mut head = row()
+            .h(px(30.))
+            .px(px(11.))
+            .justify_between()
+            .child(strong().child("Wi-Fi"));
+        if let Some(on) = on {
+            head = head.child(
+                row()
+                    .id("radio")
+                    .w(px(38.))
+                    .h(px(22.))
+                    .p(px(2.))
+                    .rounded_full()
+                    .bg(if on { c.accent } else { c.selection })
+                    .when(on, |s| s.justify_end())
+                    .child(
+                        div()
+                            .w(px(22.))
+                            .h(px(18.))
+                            .rounded_full()
+                            .bg(white())
+                            .shadow_sm(),
+                    )
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        v.desk.update(cx, |d, cx| d.toggle_radio(!on, cx))
+                    })),
+            );
+        }
+        let mut sheet = self.sheet(c, cx).w(px(WIDE)).child(head);
+        if on.is_none() && !d.wifi_busy {
+            sheet = sheet.child(note(&ui().no_adapter, c));
+        }
+        if d.network == network::Network::Wired {
+            sheet = sheet.child(line(c)).child(
+                row()
+                    .h(px(30.))
+                    .px(px(11.))
+                    .gap(px(9.))
+                    .child(badge(network::WIRED, true, c))
+                    .child(div().flex_1().child("Ethernet"))
+                    .child(div().text_color(c.muted).child(ui().connected.as_str())),
+            );
+        }
+        let wireless = || {
+            d.wifi
+                .choices
+                .iter()
+                .filter(|n| n.auth != network::Auth::Wired)
+        };
+        let groups = [
+            (&ui().known_networks, true, 5),
+            (&ui().other_networks, false, 7),
+        ];
+        for (title, known, limit) in groups {
+            let wait = d.wifi_busy && !known;
+            let mut rows = wireless()
+                .filter(|n| (n.known || n.active) == known)
+                .take(limit)
+                .enumerate()
+                .peekable();
+            if on != Some(true) || (rows.peek().is_none() && !wait) {
+                continue;
+            }
+            sheet = sheet.child(line(c)).child(
+                row()
+                    .h(px(22.))
+                    .px(px(11.))
+                    .justify_between()
+                    .text_size(px(11.))
+                    .text_color(c.muted)
+                    .child(strong().child(title.as_str()))
+                    .when(wait, |r| r.child(ui().searching.as_str())),
+            );
+            for (i, n) in rows {
+                let at = (NETWORK, i + if known { 0 } else { 20 });
+                let hot = self.hot == Some(at);
+                let target = n.clone();
+                sheet = sheet.child(
+                    self.choice(at, c, cx, move |d, cx| d.join(target.clone(), cx))
+                        .h(px(30.))
+                        .gap(px(9.))
+                        .child(badge(network::bars(n.strength), n.active, c))
+                        .child(div().flex_1().truncate().child(n.name.clone()))
+                        .when(n.auth != network::Auth::Open, |r| {
+                            let color = if hot { rgb(BLUE_TEXT) } else { c.muted };
+                            r.child(glyph(network::LOCK, 13., 13., color))
+                        }),
+                );
+            }
+        }
+        sheet.child(line(c)).child(
+            self.choice((NETWORK, 40), c, cx, |d, cx| {
+                d.run(Run::Do(Action::Network), cx)
+            })
+            .child(ui().wifi_settings.as_str()),
+        )
+    }
+    fn sound(
+        &self,
+        s: &status::Sound,
+        left: f32,
+        c: &settings::Colors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        const INSET: f32 = 16.;
+        let track = WIDE - 2. * INSET;
+        let level = f32::from(if s.muted { 0 } else { s.level }) / 100.;
+        let set = move |v: &mut Self, x: Pixels, cx: &mut Context<Self>| {
+            let part = ((f32::from(x) - left - INSET) / track).clamp(0., 1.);
+            let level = (part * 100.).round() as u8;
+            v.desk.update(cx, |d, cx| {
+                let next = Some(status::Sound {
+                    level,
+                    muted: level == 0,
+                });
+                if d.sound != next {
+                    d.sound = next;
+                    d.apply_sound(cx);
+                    cx.notify();
+                }
+            });
+        };
+        let knob = 20.;
+        self.sheet(c, cx)
+            .w(px(WIDE))
+            .child(
+                row()
+                    .h(px(28.))
+                    .px(px(11.))
+                    .child(strong().child(ui().sound.as_str())),
+            )
+            .child(
+                row()
+                    .relative()
+                    .h(px(30.))
+                    .mb(px(4.))
+                    .mx(px(INSET - PAD - 1.))
+                    .child(div().w_full().h(px(6.)).rounded_full().bg(c.selection))
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top(px(12.))
+                            .h(px(6.))
+                            .w(px(knob / 2. + (track - knob) * level))
+                            .rounded_full()
+                            .bg(c.accent),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(7.))
+                            .left(px((track - knob) * level))
+                            .w(px(knob))
+                            .h(px(16.))
+                            .rounded_full()
+                            .bg(white())
+                            .border_1()
+                            .border_color(rgba(0x00000018))
+                            .shadow_sm(),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |v, e: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            set(v, e.position.x, cx)
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(move |v, e: &MouseMoveEvent, _, cx| {
+                        if e.dragging() {
+                            set(v, e.position.x, cx)
+                        }
+                    })),
+            )
+    }
+    fn battery(
+        &self,
+        b: &status::Battery,
+        c: &settings::Colors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let source = if b.adapter {
+            &ui().on_adapter
+        } else {
+            &ui().on_battery
+        };
+        self.sheet(c, cx)
+            .w(px(260.))
+            .child(
+                row()
+                    .h(px(28.))
+                    .px(px(11.))
+                    .justify_between()
+                    .child(strong().child(ui().battery.as_str()))
+                    .child(div().text_color(c.muted).child(format!("{}%", b.level))),
+            )
+            .child(note(source, c))
+            .when(b.charging, |s| s.child(note(&ui().charging, c)))
+    }
+}
+fn line(c: &settings::Colors) -> Div {
+    row()
+        .h(px(LINE))
+        .flex_none()
+        .px(px(11.))
+        .child(div().h(px(1.)).w_full().bg(c.line))
+}
+fn note(text: &'static str, c: &settings::Colors) -> Div {
+    row().h(px(ROW)).px(px(11.)).text_color(c.muted).child(text)
+}
+fn badge(icon: &'static [u8], active: bool, c: &settings::Colors) -> Div {
+    row()
+        .justify_center()
+        .flex_none()
+        .size(px(24.))
+        .rounded_full()
+        .bg(if active { c.accent } else { c.selection })
+        .child(glyph(
+            icon,
+            14.,
+            14.,
+            if active { rgb(0xffffff) } else { c.ink },
+        ))
+}
+
+impl Render for MenuBar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let d = self.desk.read(cx);
+        let display = window
+            .display(cx)
+            .map_or(800., |m| f32::from(m.bounds().size.height));
+        let list = menus(d);
+        let open = d.menu.filter(|&i| {
+            i < list.len()
+                || match i {
+                    NETWORK => d.role == Role::Panel,
+                    SOUND => d.sound.is_some(),
+                    BATTERY => d.battery.is_some(),
+                    _ => i == notifications::MENU,
+                }
+        });
+        // Every menu of one app shares a surface size, so sliding never resizes it.
+        let height = if d.cycle.is_some() {
+            display * 0.5 + 86.
+        } else {
+            match open {
+                None => BAR,
+                Some(notifications::MENU) => display.clamp(160., 720.),
+                Some(NETWORK | SOUND | BATTERY) => display.clamp(160., 620.),
+                Some(_) => BAR + 40. + list.iter().map(Menu::height).fold(0., f32::max),
+            }
+        };
+        if window.viewport_size().height != px(height) {
+            window.resize(size(window.viewport_size().width, px(height)))
+        }
+        let c = d.prefs.colors(window);
+        let ink = rgb(if d.light == Some(true) {
+            0xffffff
+        } else {
+            0x161618
+        });
+        let mut bar = row()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(px(BAR))
+            .pl(px(10.))
+            .pr(px(11.))
+            .text_size(px(13.))
+            .line_height(px(16.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(ink)
+            // Without a sampled wallpaper, a plain background keeps the text readable.
+            .when(d.light.is_none(), |b| b.bg(rgba(0xfffcfff0)));
+        for (i, menu) in list.iter().enumerate() {
+            let cell = self.cell(i, open, ink, cx).px(px(10.));
+            let cell = if i == 0 {
+                cell.px(px(9.)).child(glyph(LOGO, 16., 16., ink))
+            } else {
+                cell.when(i == 1, |b| b.font_weight(FontWeight::BOLD))
+                    .child(menu.title.clone())
+            };
+            bar = bar.child(cell.when(open == Some(i), |b| b.child(self.menu(i, menu, &c, cx))));
+        }
+        bar = bar.child(div().flex_1().h_full());
+        let status = |id: usize, icon: AnyElement| {
+            let spots = self.spots.clone();
+            self.cell(id, open, ink, cx).px(px(10.)).child(icon).child(
+                canvas(
+                    move |b, _, _| spots[id - NETWORK].set(f32::from(b.origin.x)),
+                    |_, _, _, _| (),
+                )
+                .absolute()
+                .left_0()
+                .size_full(),
+            )
+        };
+        if let Some(s) = &d.sound {
+            bar = bar.child(status(
+                SOUND,
+                glyph(speaker_icon(s), 19., 16., ink).into_any_element(),
+            ));
+        }
+        if let Some(b) = &d.battery {
+            bar = bar.child(status(BATTERY, battery_icon(b, ink).into_any_element()));
+        }
+        if d.role == Role::Panel {
+            bar = bar.child(status(
+                NETWORK,
+                glyph(d.network.symbol(), 17., 17., ink).into_any_element(),
+            ));
+        }
+        let (date, time) = clock(Local::now(), d.prefs.day, d.prefs.date);
+        bar = bar.child(
+            self.cell(notifications::MENU, open, ink, cx)
+                .px(px(11.))
+                .gap(px(9.))
+                .when(d.center.unread, |b| {
+                    b.child(div().rounded_full().size(px(6.)).bg(rgb(0xff9f0a)))
+                })
+                .when(!date.is_empty(), |b| b.child(date))
+                .child(time),
+        );
+        let mut root = base();
+        if open.is_some() {
+            let desk = self.desk.clone();
+            root = root.child(
+                div()
+                    .absolute()
+                    .size_full()
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        desk.update(cx, |d, cx| d.set_menu(None, cx))
+                    }),
+            );
+        }
+        root = root.child(bar);
+        if let Some((index, apps)) = &d.cycle {
+            return root.child(session::switcher(*index, apps));
+        }
+        let Some(id) = open.filter(|&i| i >= NETWORK) else {
+            return root;
+        };
+        if id == notifications::MENU {
+            return root.child(notifications::view(&self.desk, &d.center, height));
+        }
+        let wide = if id == BATTERY { 260. } else { WIDE };
+        let edge = f32::from(window.viewport_size().width) - wide - 8.;
+        let left = self.spots[id - NETWORK].get().min(edge).max(8.);
+        let sheet = match id {
+            NETWORK => self.wifi(d, &c, cx),
+            SOUND => self.sound(d.sound.as_ref().unwrap(), left, &c, cx),
+            _ => self.battery(d.battery.as_ref().unwrap(), &c, cx),
+        };
+        root.child(sheet.left(px(left)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+    #[::core::prelude::v1::test]
+    fn front_window_owners() {
+        assert_eq!(owners("finder", "-"), ["org.luma.Finder"]);
+        assert_eq!(owners("other", "firefox"), ["firefox"]);
+        assert_eq!(owners("terminal", "-").len(), 2);
+        for front in ["", "-", "org.luma.About", "org.luma.Alert"] {
+            assert!(owners("other", front).is_empty());
+        }
+    }
+    #[::core::prelude::v1::test]
+    fn clock_parts() {
+        let now = Local.with_ymd_and_hms(2027, 1, 1, 16, 5, 0).unwrap();
+        let (date, time) = clock(now, true, true);
+        if locale::language() == "en" {
+            assert_eq!((date.as_str(), time.as_str()), ("Fri Jan 1", "4:05 PM"));
+        } else {
+            assert_eq!((date.as_str(), time.as_str()), ("vie 1 Ene", "16:05"));
+        }
+        assert_eq!(clock(now, false, false).0, "");
+    }
+    #[::core::prelude::v1::test]
+    fn speaker_levels() {
+        let icon = |level, muted| speaker_icon(&status::Sound { level, muted }).len();
+        assert_eq!(icon(80, true), SILENT.len());
+        assert_eq!(icon(0, false), SILENT.len());
+        assert_eq!(icon(100, false), LOUD.len());
+    }
+}

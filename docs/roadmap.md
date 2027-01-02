@@ -1,6 +1,6 @@
 # Luma desktop workflows
 
-These are product requirements and proposed milestones. The current lab starts with two desktops, Control + Left / Right switching, a Command + Tab application cycle, a separate Notes process and bounded panel recovery. Mission Control, App Exposé, global search and hot corners remain targets. Keep desktop thumbnails inside the future overview rather than adding permanent workspace numbers to the menu bar. Apple product names describe the reference interactions.
+These are product requirements and proposed milestones. The current lab starts with two desktops, Control + Left / Right switching, a Command + Tab application cycle, a separate Notes process and bounded panel and compositor recovery. Mission Control, App Exposé, global search and hot corners remain targets. Keep desktop thumbnails inside the future overview rather than adding permanent workspace numbers to the menu bar. Apple product names describe the reference interactions.
 
 ## What the user should be able to do
 
@@ -28,7 +28,7 @@ Keep shadow falloff and volume on the visual review list. Prioritize integration
 
 ## Proposed order and acceptance tests
 
-1. **Reliable focus and recovery.** Complete popup grabs, outside clicks, nested menus, Escape and focus restoration. Test with a GTK menu and a second Wayland client. Separate application lifetime from shell lifetime. Simulate a panel crash while editing, keep clients alive, restart the shell with bounded retries and preserve the document. A compositor failure needs a separate recovery plan.
+1. **Reliable focus and recovery.** Complete popup grabs, outside clicks, nested menus, Escape and focus restoration. Test with a GTK menu and a second Wayland client. Separate application lifetime from shell lifetime. Simulate a panel crash while editing, keep clients alive, restart the shell with bounded retries and preserve the document. A compositor failure restarts the session and reopens Luma's apps. Keeping the text of Notes is pending.
 2. **Two real desktops on Magnolia.** Start Notes and Calculator on different spaces. Switch 100 times with Control + Left / Right, then move a window and remove a desktop. Verify that only visible clients receive pointer and keyboard input, the active menu and Dock match focus, and no keys stick. Repeat with an empty space, a dialog, minimized windows and a disconnected input device.
 3. **Window overviews and hot corners.** Implement a shared layout for Mission Control and App Exposé. Select, cancel, drag, close a client mid-transition and re-enter via a corner. Use pointer motion events and a single pending timer only if needed. Prevent repeated firing, accidental activation on entry from another monitor, and interference with menus, grabs, games or dragging.
 4. **App discovery.** Exercise search and the grid against the same installed applications. Check localized names, duplicates, hidden entries, keyboard navigation, unavailable executables and activation on other spaces. Never pass desktop entry text to a shell. Defer file indexing and third-party search providers.

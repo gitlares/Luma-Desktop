@@ -2,7 +2,7 @@
 
 The [Rust compositor](../experiments/compositor/src/main.rs) uses Smithay 0.7.1, EGL and OpenGL ES. The [GPUI shell](../experiments/gpui/src/main.rs) uses wgpu with Vulkan/RADV on Magnolia. Wayland connects clients to the compositor. On the physical backend DRM/KMS and GBM drive the output. Mixing APIs does not establish how many buffers are copied. Trace imports, synchronization and memory before proposing a renderer change.
 
-The [physical launcher](../experiments/compositor/session.sh) supervises the compositor, the panel with its Dock and a separate Notes owner. A one-shot reader can defer Notes until the first launch. Settings runs in its own GPUI process. A bounded panel restart keeps client windows alive. Compositor loss still ends the session. XDG popup grab handling is incomplete. Test nested submenus, outside clicks, client exit and Escape before relying on external menus.
+The [physical launcher](../experiments/compositor/session.sh) supervises the compositor, the panel with its Dock and a separate Notes owner. A one-shot reader can defer Notes until the first launch. Settings runs in its own GPUI process. A bounded panel restart keeps client windows alive. After a compositor failure the launcher restarts it up to three times and reopens Luma's own apps. Other clients close. XDG popup grab handling is incomplete. Test nested submenus, outside clicks, client exit and Escape before relying on external menus.
 
 ## Decision records
 
