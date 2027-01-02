@@ -1,12 +1,14 @@
 #!/bin/sh
 # Prepare and publish one channel of the signed APT repository as files of a GitHub release.
 #   publish.sh new-key                create the signing key, once, outside the repository
-#   publish.sh testing|stable         prepare packaging/out/apt-CHANNEL without publishing
-#   publish.sh testing|stable --push  also upload it. Needs the owner's approval.
+#   publish.sh development|stable         prepare packaging/out/apt-CHANNEL without publishing
+#   publish.sh development|stable --push  also upload it. Needs the owner's approval.
 # testing takes packaging/out/repo. stable takes the newest version in testing, unchanged.
 set -eu
 cd "$(dirname "$0")/.."
-channel=${1:?testing, stable or new-key}
+channel=${1:?development, stable or new-key}
+# Existing installations already trust this address.
+if [ "$channel" = development ]; then channel=testing; fi
 keys=${LUMA_KEY_DIR:-$HOME/.config/luma-archive-key}
 project=gitlares/Luma-Desktop
 tag=apt-$channel
@@ -49,13 +51,22 @@ docker run --rm -v "$PWD/$out:/repo" -v "$keys:/key:ro" -e CHANNEL="$channel" lu
     gpg -q --batch --clearsign -o InRelease /tmp/Release'
 ls -l "$out"
 [ "${2:-}" = --push ] || { echo "Prepared only. Add --push to publish."; exit; }
-gh release view "$tag" -R "$project" >/dev/null 2>&1 ||
-    gh release create "$tag" -R "$project" --prerelease --title "Luma desktop packages for Ubuntu ($channel)" \
-        --notes "Packages of Luma, an experimental desktop for Ubuntu 26.04. Luma is not a Linux distribution, and Ubuntu keeps updating from its own repositories. Test builds without a secure screen lock. Third-party notices are inside each package."
+label=Stable
+prerelease=false
+if [ "$channel" = testing ]; then label=Development; prerelease=true; fi
+title="Luma Desktop for Ubuntu · $label"
+# Read notes from the promoted package, even if the working tree has moved on.
+notes=$(docker run --rm -v "$PWD/$from:/packages:ro" luma-image dpkg-deb -f "/packages/$(basename "$newest")" X-Luma-Notes-en)
+[ -n "$notes" ] || { echo "Release notes required" >&2; exit 1; }
+body=$(printf 'Luma Desktop · %s · %s\n\n%s\n\nSigned Ubuntu 26.04 packages. Luma is experimental. Third-party notices are included in each package.' "$label" "$version" "$notes")
+if ! gh release view "$tag" -R "$project" >/dev/null 2>&1; then
+    gh release create "$tag" -R "$project" --target "$(git rev-parse HEAD)" --prerelease="$prerelease" --title "$title" --notes "$body"
+fi
 # The signed index goes last, so it never lists a package that is not there yet.
 gh release upload "$tag" -R "$project" "$out"/*.deb --clobber
 gh release upload "$tag" -R "$project" "$out/Packages" --clobber
 gh release upload "$tag" -R "$project" "$out/InRelease" --clobber
+gh release edit "$tag" -R "$project" --title "$title" --notes "$body"
 gh release view "$tag" -R "$project" --json assets -q '.assets[].name' | grep '\.deb$' | while read -r name; do
     [ -e "$out/$name" ] || gh release delete-asset "$tag" "$name" -R "$project" -y
 done

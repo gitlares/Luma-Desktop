@@ -8,6 +8,8 @@ mod displays;
 mod mouse;
 #[path = "trackpad.rs"]
 mod trackpad;
+#[path = "updates.rs"]
+mod updates;
 pub use appearance::{Colors, Theme};
 
 use serde::{Deserialize, Serialize};
@@ -123,11 +125,15 @@ pub(super) struct Settings {
     pending: Option<network::Choice>,
     busy: bool,
     password: String,
-    updates: Option<bool>,
+    updates: updates::State,
     net_message: Option<&'static str>,
 }
-pub fn run(network: bool) {
-    let args = if network {
+pub fn run(flag: &str) {
+    let network = flag == "--settings-network";
+    let update = flag == "--settings-update";
+    let args = if update {
+        vec!["update".into()]
+    } else if network {
         vec!["network".into()]
     } else {
         vec![]
@@ -145,10 +151,19 @@ pub fn run(network: bool) {
         owner.listen(cx, |args, cx| {
             if let Some(h) = cx.windows().first().and_then(|h| h.downcast::<Settings>()) {
                 let _ = h.update(cx, |s, w, cx| {
-                    if args.first().is_some_and(|arg| arg == "network") && s.pending.is_none() {
+                    if let Some(section @ ("network" | "update")) = args.first().and_then(|arg| arg.to_str())
+                        && s.pending.is_none()
+                    {
                         s.query.clear();
                         s.searching = false;
-                        s.select(2, cx);
+                        s.select(
+                            if section == "network" {
+                                2
+                            } else {
+                                Settings::update_page()
+                            },
+                            cx,
+                        );
                     }
                     w.activate_window();
                 });
@@ -180,7 +195,13 @@ pub fn run(network: bool) {
                     let focus = cx.focus_handle();
                     w.focus(&focus, cx);
                     let prefs = Preferences::load();
-                    let page = if network { 2 } else { appearance::PAGE };
+                    let page = if update {
+                        Settings::update_page()
+                    } else if network {
+                        2
+                    } else {
+                        appearance::PAGE
+                    };
                     let mut view = Settings {
                         picker: wallpaper::Picker::default(),
                         displays: Default::default(),
@@ -200,7 +221,7 @@ pub fn run(network: bool) {
                         pending: None,
                         busy: false,
                         password: String::new(),
-                        updates: menubar::waiting(UPDATER, UPDATE_READY),
+                        updates: Default::default(),
                         net_message: None,
                     };
                     // Only the elected owner may replace a stale section endpoint.
@@ -230,6 +251,9 @@ pub fn run(network: bool) {
                     }
                     view.load_displays(cx);
                     view.load_input(cx);
+                    if update {
+                        view.read_updates(cx);
+                    }
                     if network {
                         view.refresh(false, cx);
                     }
@@ -520,25 +544,10 @@ impl Settings {
     fn update_page() -> usize {
         Self::categories().len() - 1
     }
-    fn update_view(&self) -> Div {
-        let t = ui();
-        self.group()
-            .py(px(14.))
-            .child(row().gap(px(10.)).child(strong().child("Luma Desktop"))
-                .when(self.updates == Some(true), |r| r.child(div().text_color(self.colors.accent).child(t.update_ready.as_str()))))
-            .child(div().mt(px(7.)).text_color(self.colors.muted).child(t.update_detail.as_str()))
-            .child(row().justify_end().mt(px(14.)).child(
-                div().id("check-updates").rounded(px(8.)).px(px(14.)).py(px(6.))
-                    .cursor_pointer().bg(self.colors.accent).text_color(white())
-                    .child(t.update_check.as_str())
-                    .on_click(|_, _, cx| {
-                        cx.background_executor().spawn(async { terminal::update() }).detach();
-                    })))
-    }
     /// Pages about a device are only listed while there is one.
     fn present(&self, i: usize) -> bool {
         match i {
-            page if page == Self::update_page() => self.updates.is_some(),
+            page if page == Self::update_page() => self.updates.available,
             trackpad::PAGE => self.pointing.trackpad,
             mouse::PAGE => self.pointing.mouse,
             _ => true,
@@ -596,9 +605,10 @@ impl Settings {
     }
     fn show(&mut self, i: usize, cx: &mut Context<Self>) {
         self.cancel_join();
+        self.updates.cancel();
         self.page = i;
         if i == Self::update_page() {
-            self.updates = menubar::waiting(UPDATER, UPDATE_READY);
+            self.read_updates(cx);
         }
         if i == wallpaper::PAGE {
             self.load_gallery(cx);
@@ -610,6 +620,9 @@ impl Settings {
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
+        if self.update_key(k, cx) {
+            return;
+        }
         if let Some(ap) = &self.pending {
             match k.key.as_str() {
                 "escape" => self.cancel_join(),
@@ -996,7 +1009,9 @@ impl Render for Settings {
                 displays::PAGE => content = content.child(self.displays_view(cx)),
                 trackpad::PAGE => content = content.child(self.trackpad_view(cx)),
                 mouse::PAGE => content = content.child(self.mouse_view(cx)),
-                page if page == Self::update_page() => content = content.child(self.update_view()),
+                page if page == Self::update_page() => {
+                    content = content.child(self.update_view(cx))
+                }
                 _ => content = content.child(self.network_view(cx)),
             }
         }

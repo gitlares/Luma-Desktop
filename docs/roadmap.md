@@ -96,3 +96,7 @@ Maintain one catalog on demand from the [XDG application directories](https://sp
 ## Application lifecycle
 
 Apply the [application process decision](application-architecture.md) to existing native applications before adding more. Validate on physical Magnolia, including mixed workloads, keyboard reconnects and recovery, then compare the same sequence on older integrated graphics.
+
+## Live installer comparison
+
+The Ubuntu 26.04 amd64 packages calamares-settings-kubuntu and calamares-settings-lubuntu, version 1:26.04.12, were inspected without installing them. Both offer guided LUKS2, ext4 by default, Btrfs and XFS, and a separate unencrypted boot partition for encrypted installations. The boot integration differs. Kubuntu uses initramfscfg and initramfs while Lubuntu uses dracutlukscfg. Both include luksbootkeyfile. Luma currently limits the installer to ext4 and disables automated encryption. Review the target image's boot stack and validate a full install, kernel update, unlock and recovery in disposable VMs before enabling encryption. Treat these packages as references. Their copyright files include GPL-3+ and LGPL-3+ terms. No configuration or assets were imported. See [L34](checklist.md) for acceptance criteria.

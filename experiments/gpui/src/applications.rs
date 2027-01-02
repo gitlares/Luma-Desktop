@@ -2,9 +2,7 @@
 use super::*;
 #[cfg(test)]
 use std::fs;
-use std::{
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
 pub struct Entry {
@@ -52,10 +50,8 @@ fn classify(values: &str) -> usize {
 }
 impl Entry {
     pub fn face(&self, n: f32) -> Div {
-        match self.id.as_str() {
-            "org.luma.Terminal" => return dock::icon_for('T', n),
-            CALCULATOR_ID => return dock::icon_for('C', n),
-            _ => {}
+        if let Some(code) = dock::catalog_icon(&self.id) {
+            return dock::icon_for(code, n);
         }
         if let Some(path) = &self.icon {
             div()

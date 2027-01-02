@@ -26,6 +26,8 @@ struct Labels {
     find: &'static str,
     replace: &'static str,
     all: &'static str,
+    ignore_case: &'static str,
+    whole_words: &'static str,
     done: &'static str,
     recovered: &'static str,
     draft_error: &'static str,
@@ -47,6 +49,8 @@ fn labels(lang: &str) -> Labels {
             find: "Buscar",
             replace: "Reemplazar",
             all: "Todo",
+            ignore_case: "Ignorar mayúsculas",
+            whole_words: "Palabras completas",
             done: "Listo",
             recovered: "Recuperado",
             draft_error: "No se pudo actualizar la copia de recuperación. Guarda el documento.",
@@ -73,6 +77,8 @@ fn labels(lang: &str) -> Labels {
             find: "Find",
             replace: "Replace",
             all: "All",
+            ignore_case: "Ignore case",
+            whole_words: "Whole words",
             done: "Done",
             recovered: "Recovered",
             draft_error: "Could not update the recovery copy. Save your document.",
@@ -142,6 +148,8 @@ enum TaskKind {
     Previous,
     Replace,
     ReplaceAll,
+    IgnoreCase,
+    WholeWords,
 }
 use TaskKind::*;
 struct TrazoWindow {
@@ -422,7 +430,7 @@ impl TrazoWindow {
                 let panel = self.search.get_or_insert_with(|| search::Search::new(cx));
                 panel.query.update(cx, |e, cx| e.focus_in(w, cx));
             }
-            Next | Previous | Replace | ReplaceAll => {
+            Next | Previous | Replace | ReplaceAll | IgnoreCase | WholeWords => {
                 if let Some(panel) = &mut self.search {
                     panel.run(action, &self.editor, w, cx)?;
                 }
@@ -604,7 +612,10 @@ impl Render for TrazoWindow {
             w.set_window_title(&title)
         }
         let weak = cx.weak_entity();
+        // GPUI clips children to rectangular bounds. Round the painted title bar too.
+        let radius = px(13.);
         let top = row()
+            .rounded_t(radius)
             .w_full()
             .h(px(50.))
             .flex_shrink_0()
@@ -706,7 +717,7 @@ impl Render for TrazoWindow {
             return div()
                 .size_full()
                 .bg(white())
-                .rounded(px(13.))
+                .rounded(radius)
                 .overflow_hidden()
                 .child(top)
                 .child(bar);
@@ -716,7 +727,7 @@ impl Render for TrazoWindow {
             .flex()
             .flex_col()
             .bg(white())
-            .rounded(px(13.))
+            .rounded(radius)
             .overflow_hidden()
             .font_family("Inter")
             .text_color(rgb(0x242337))

@@ -12,7 +12,9 @@ mod launcher;
 mod media;
 mod menubar;
 mod network;
+mod note_store;
 mod notifications;
+use note_store::Status as SaveStatus;
 mod session;
 mod settings;
 mod status;
@@ -87,8 +89,10 @@ fn main() {
         }
         return;
     }
-    if let Some("--settings" | "--settings-network") = args.get(1).map(String::as_str) {
-        settings::run(args[1] == "--settings-network");
+    if let Some("--settings" | "--settings-network" | "--settings-update") =
+        args.get(1).map(String::as_str)
+    {
+        settings::run(&args[1]);
         return;
     }
     if args.get(1).is_some_and(|s| s == "--finder") {
@@ -256,7 +260,7 @@ const CLOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 const LOGO: &[u8] = include_bytes!("../../../assets/brand/luma-symbolic.svg");
 
 /// Installed by luma-os, and the note its daily check leaves when a new version exists.
-const UPDATER: &str = "/usr/bin/luma-update";
+const UPDATER: &str = "/usr/lib/luma/update";
 const UPDATE_READY: &str = "/var/lib/luma/update-available";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -278,9 +282,32 @@ enum Action {
     Close,
     Sidebar,
 }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Note {
-    title: String,
     body: String,
+}
+impl Note {
+    fn parts(&self) -> (&str, &str) {
+        self.body.split_once('\n').unwrap_or((&self.body, ""))
+    }
+    fn summary(&self) -> (&str, &str) {
+        let (title, text) = self.parts();
+        let title = title.trim();
+        let preview = text
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or(&ui().no_text);
+        (
+            if title.is_empty() {
+                &ui().new_note
+            } else {
+                title
+            },
+            preview,
+        )
+    }
 }
 struct Desk {
     role: Role,
@@ -295,6 +322,8 @@ struct Desk {
     network: network::Network,
     cycle: Option<(usize, String)>,
     notes: Vec<Note>,
+    store: Option<std::sync::Arc<note_store::Store>>,
+    save_status: SaveStatus,
     index: usize,
     sidebar: bool,
     menu: Option<usize>,
@@ -315,8 +344,9 @@ struct Desk {
     review: Option<String>,
     revision: u64,
     selected: bool,
-    history: Vec<String>,
-    redo: Vec<String>,
+    cursor: usize,
+    history: Vec<(String, usize)>,
+    redo: Vec<(String, usize)>,
 }
 
 impl Desk {
@@ -333,23 +363,24 @@ impl Desk {
             prefs: settings::Preferences::load(),
             network: network::Network::Unknown,
             cycle: None,
-            notes: if role == Role::Panel {
-                Vec::new()
-            } else {
-                vec![
-                    Note {
-                        title: ui().welcome.as_str().into(),
-                        body: ui().intro.clone(),
-                    },
-                    Note {
-                        title: ui().keys.as_str().into(),
-                        body: ui().tips.as_str().into(),
-                    },
-                    Note {
-                        title: ui().plugins.as_str().into(),
-                        body: ui().about.as_str().into(),
-                    },
+            store: None,
+            save_status: SaveStatus::Ready,
+            cursor: 0,
+            notes: match role {
+                Role::Panel => Vec::new(),
+                Role::Notes => vec![Note {
+                    body: String::new(),
+                }],
+                Role::Combined => [
+                    (&ui().welcome, &ui().intro),
+                    (&ui().keys, &ui().tips),
+                    (&ui().plugins, &ui().about),
                 ]
+                .into_iter()
+                .map(|(title, text)| Note {
+                    body: format!("{title}\n{text}"),
+                })
+                .collect(),
             },
             selected: false,
             history: vec![],
@@ -372,6 +403,10 @@ impl Desk {
             review: None,
             revision: 0,
         };
+        d.load_notes();
+        if role != Role::Panel {
+            d.reset_edit();
+        }
         if role != Role::Combined {
             session::listen(role, cx);
         }
@@ -415,11 +450,53 @@ impl Desk {
         if self.history.len() >= 64 {
             self.history.remove(0);
         }
-        self.history.push(self.notes[self.index].body.clone());
+        self.history
+            .push((self.notes[self.index].body.clone(), self.cursor));
         self.redo.clear();
+    }
+    fn commit_edit(&mut self, cx: &mut Context<Self>) {
+        if self.index != 0 {
+            let note = self.notes.remove(self.index);
+            self.notes.insert(0, note);
+            self.index = 0;
+        }
+        self.changed();
+        self.save_notes(cx);
+        cx.notify();
+    }
+    fn insert_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let used = if self.selected {
+            0
+        } else {
+            self.notes[self.index].body.len()
+        };
+        if used + text.len() > 8192 {
+            return;
+        }
+        self.remember();
+        let body = &mut self.notes[self.index].body;
+        if self.selected {
+            body.clear();
+            self.cursor = 0;
+        }
+        body.insert_str(self.cursor, text);
+        self.cursor += text.len();
+        self.commit_edit(cx);
     }
     /// Editing commands from the keyboard and the Edit menu.
     fn edit(&mut self, key: &str, shift: bool, cx: &mut Context<Self>) -> bool {
+        if key == "s" {
+            if self.save_status == SaveStatus::Unavailable {
+                self.load_notes();
+            } else {
+                self.save_notes(cx);
+            }
+            cx.notify();
+            return true;
+        }
+        if self.save_status == SaveStatus::Unavailable && !matches!(key, "a" | "c") {
+            return false;
+        }
         match key {
             "a" => {
                 self.selected = true;
@@ -431,29 +508,13 @@ impl Desk {
                         self.notes[self.index].body.clone(),
                     ));
                     if key == "x" {
-                        self.remember();
-                        self.notes[self.index].body.clear();
-                        self.changed();
-                        cx.notify()
+                        self.insert_text("", cx);
                     }
                 }
             }
             "v" => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|v| v.text()) {
-                    let used = if self.selected {
-                        0
-                    } else {
-                        self.notes[self.index].body.len()
-                    };
-                    if used + text.len() <= 8192 {
-                        self.remember();
-                        if self.selected {
-                            self.notes[self.index].body.clear()
-                        }
-                        self.notes[self.index].body.push_str(&text);
-                        self.changed();
-                        cx.notify()
-                    }
+                    self.insert_text(&text, cx);
                 }
             }
             "z" => {
@@ -462,10 +523,13 @@ impl Desk {
                 } else {
                     (&mut self.history, &mut self.redo)
                 };
-                if let Some(prev) = undo.pop() {
-                    redo.push(std::mem::replace(&mut self.notes[self.index].body, prev));
-                    self.changed();
-                    cx.notify()
+                if let Some((prev, cursor)) = undo.pop() {
+                    redo.push((
+                        std::mem::replace(&mut self.notes[self.index].body, prev),
+                        self.cursor,
+                    ));
+                    self.cursor = cursor;
+                    self.commit_edit(cx);
                 }
             }
             _ => return false,
@@ -473,6 +537,7 @@ impl Desk {
         true
     }
     fn reset_edit(&mut self) {
+        self.cursor = self.notes[self.index].body.len();
         self.history.clear();
         self.redo.clear();
         self.changed();
@@ -566,22 +631,20 @@ impl Desk {
             Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_terminal(cx),
             Action::About => self.open_about(cx),
-            Action::Update => {
-                cx.background_executor()
-                    .spawn(async { terminal::update() })
-                    .detach();
-            }
+            Action::Update => Self::launch_native("--settings-update", cx),
             Action::Power(power) => Self::launch_native_with(&["--confirm", power.name()], cx),
+            Action::New if self.save_status == SaveStatus::Unavailable => return,
             Action::New => {
-                self.notes.insert(
-                    0,
-                    Note {
-                        title: format!("{} {}", ui().note, self.notes.len() + 1),
-                        body: String::new(),
-                    },
-                );
-                self.index = 0;
-                self.reset_edit();
+                if !self.notes[self.index].body.is_empty() {
+                    self.notes.insert(
+                        0,
+                        Note {
+                            body: String::new(),
+                        },
+                    );
+                    self.index = 0;
+                    self.reset_edit();
+                }
             }
             Action::Read => {
                 let count = self.notes[self.index].body.split_whitespace().count() as u32;
@@ -706,34 +769,66 @@ impl Notes {
                 d.action(act, cx);
                 return;
             }
-            if k.modifiers.control || k.modifiers.alt {
+            if d.save_status == SaveStatus::Unavailable || k.modifiers.control || k.modifiers.alt {
                 return;
             }
-            if !matches!(k.key.as_str(), "backspace" | "enter" | "space") && k.key_char.is_none() {
-                return;
-            }
-            d.remember();
-            let body = &mut d.notes[d.index].body;
-            if d.selected {
-                body.clear();
-            }
+            let body = &d.notes[d.index].body;
+            let prev = body[..d.cursor]
+                .char_indices()
+                .next_back()
+                .map_or(0, |(i, _)| i);
+            let next = d.cursor + body[d.cursor..].chars().next().map_or(0, char::len_utf8);
             match k.key.as_str() {
-                "backspace" => {
-                    body.pop();
+                "left" | "right" | "home" | "end" | "up" | "down" => {
+                    let start = body[..d.cursor].rfind('\n').map_or(0, |i| i + 1);
+                    let end = body[d.cursor..]
+                        .find('\n')
+                        .map_or(body.len(), |i| i + d.cursor);
+                    let column = body[start..d.cursor].chars().count();
+                    let at =
+                        |line: &str| line.chars().take(column).map(char::len_utf8).sum::<usize>();
+                    d.cursor = match k.key.as_str() {
+                        "left" if d.selected => 0,
+                        "right" if d.selected => body.len(),
+                        "left" => prev,
+                        "right" => next,
+                        "home" => start,
+                        "end" => end,
+                        "up" if start > 0 => {
+                            let line = body[..start - 1].rsplit('\n').next().unwrap();
+                            start - 1 - line.len() + at(line)
+                        }
+                        "up" => 0,
+                        _ if end < body.len() => {
+                            end + 1 + at(body[end + 1..].split('\n').next().unwrap())
+                        }
+                        _ => body.len(),
+                    };
+                    d.selected = false;
+                    cx.notify();
                 }
-                _ if body.len() >= 8192 => return,
-                "enter" => body.push('\n'),
-                "space" => body.push(' '),
+                "backspace" | "delete" if d.selected => d.insert_text("", cx),
+                "backspace" | "delete" => {
+                    let range = if k.key == "backspace" {
+                        prev..d.cursor
+                    } else {
+                        d.cursor..next
+                    };
+                    if !range.is_empty() {
+                        d.remember();
+                        d.cursor = range.start;
+                        d.notes[d.index].body.replace_range(range, "");
+                        d.commit_edit(cx);
+                    }
+                }
+                "enter" => d.insert_text("\n", cx),
+                "space" => d.insert_text(" ", cx),
                 _ => {
                     if let Some(c) = &k.key_char {
-                        body.push_str(c)
-                    } else {
-                        return;
+                        d.insert_text(c, cx);
                     }
                 }
             }
-            d.changed();
-            cx.notify()
         })
     }
 }
@@ -741,7 +836,13 @@ impl Render for Notes {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = &self.surface;
         let d = s.desk.read(cx);
+        let unavailable = d.save_status == SaveStatus::Unavailable;
         let note = &d.notes[d.index];
+        let mut display = note.body.clone();
+        if d.active && !d.selected {
+            display.insert(d.cursor, '│');
+        }
+        let (title, text) = display.split_once('\n').unwrap_or((&display, ""));
         let lights = chrome::lights(w, Some(s.desk.clone()));
         let colors = d.prefs.colors(w);
         const SIDEBAR:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="black" stroke-width="1.5"><rect x="1" y="3" width="18" height="14" rx="3"/><path d="M8 3v14M3 7h3m-3 3h3m-3 3h3"/></svg>"#;
@@ -757,6 +858,8 @@ impl Render for Notes {
                 .bg(colors.paper)
                 .child(svg().data(glyph).size(px(19.)).text_color(colors.ink))
         };
+        let retry = matches!(d.save_status, SaveStatus::Failed | SaveStatus::Unavailable);
+        let status_desk = s.desk.clone();
         let head = row()
             .h(px(52.))
             .flex_none()
@@ -800,7 +903,22 @@ impl Render for Notes {
                                             .text_size(px(11.))
                                             .line_height(px(14.))
                                             .text_color(colors.muted)
-                                            .child(ui().session.as_str()),
+                                            .id("notes-save-status")
+                                            .child(d.note_status())
+                                            .when(retry, |label| {
+                                                label
+                                                    .cursor_pointer()
+                                                    .underline()
+                                                    .text_color(colors.ink)
+                                                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                                        cx.stop_propagation()
+                                                    })
+                                                    .on_click(move |_, _, cx| {
+                                                        status_desk.update(cx, |d, cx| {
+                                                            d.edit("s", false, cx);
+                                                        })
+                                                    })
+                                            }),
                                     ),
                             ),
                     )
@@ -829,8 +947,9 @@ impl Render for Notes {
             .border_color(colors.line)
             .bg(colors.side)
             .rounded_bl(px(17.));
-        for (i, note) in d.notes.iter().enumerate() {
+        for (i, note) in d.notes.iter().enumerate().filter(|_| !unavailable) {
             let desk = s.desk.clone();
+            let (label, preview) = note.summary();
             sidebar = sidebar.child(
                 div()
                     .id(i)
@@ -840,25 +959,28 @@ impl Render for Notes {
                     .mb(px(4.))
                     .when(i == d.index, |s| s.bg(colors.selection))
                     .hover(|s| s.bg(colors.selection))
-                    .child(strong().child(note.title.clone()))
+                    .child(strong().truncate().child(label.to_owned()))
                     .child(
                         div()
                             .mt(px(4.))
                             .truncate()
                             .text_size(px(14.))
                             .text_color(colors.muted)
-                            .child(
-                                note.body
-                                    .lines()
-                                    .next()
-                                    .unwrap_or(ui().no_text.as_str())
-                                    .to_owned(),
-                            ),
+                            .child(preview.to_owned()),
                     )
                     .on_click(move |_, _, cx| {
                         desk.update(cx, |d, cx| {
-                            d.index = i;
+                            if i == d.index {
+                                return;
+                            }
+                            if d.notes[d.index].body.is_empty() {
+                                d.notes.remove(d.index);
+                                d.index = i - usize::from(i > d.index);
+                            } else {
+                                d.index = i;
+                            }
                             d.reset_edit();
+                            d.save_notes(cx);
                             cx.notify()
                         })
                     }),
@@ -885,15 +1007,24 @@ impl Render for Notes {
                             .font_family("Inter Display")
                             .text_size(px(28.))
                             .line_height(px(35.))
-                            .mb(px(21.))
-                            .child(note.title.clone()),
+                            .when(d.selected, |el| el.bg(colors.selection))
+                            .mb(px(10.))
+                            .child(if unavailable {
+                                ui().notes.clone()
+                            } else {
+                                title.to_owned()
+                            }),
                     )
                     .child(
                         div()
                             .when(d.selected, |el| el.bg(colors.selection))
                             .line_height(px(25.))
                             .text_size(px(17.))
-                            .child(format!("{}{}", note.body, if d.active { "│" } else { "" })),
+                            .child(if unavailable {
+                                ui().notes_unavailable.clone()
+                            } else {
+                                text.to_owned()
+                            }),
                     ),
             )
             .child(
@@ -904,11 +1035,11 @@ impl Render for Notes {
                     .text_color(colors.muted)
                     .border_t_1()
                     .border_color(colors.line)
-                    .child(
-                        d.review
-                            .clone()
-                            .unwrap_or_else(|| ui().footer.as_str().into()),
-                    ),
+                    .child(if unavailable {
+                        String::new()
+                    } else {
+                        d.review.clone().unwrap_or_default()
+                    }),
             )
             .on_mouse_down(
                 MouseButton::Right,

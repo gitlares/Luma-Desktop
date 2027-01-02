@@ -24,12 +24,13 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 - [ ] L25 · Verify bounded panel and Dock recovery while independent applications and documents stay open. Test repeated failures and a safe fallback.
 - [ ] L60 · Recover the session after a compositor crash or interrupted login. Provide a safe route back to authenticated login, prevent restart loops and restore supported applications and workspaces with user consent.
 - [ ] L61 · Recover unsaved work in native apps. Test interrupted writes, drafts and explicit discard. Distinguish reopening a window from restoring its contents.
+  - [ ] Verify [Notes autosave](../experiments/gpui/notes.md) on the installed desktop after logout, reboot and disk exhaustion. Repeat with two sessions. Check the most recent confirmed save after forced termination.
 
 ## Quick fixes and verification
 
 - [x] L04 · Verify upward exit from the window controls in a virtual Wayland session. Physical verification stays open below.
 - [x] L05 · Keep the glass sidebar flush with the content along the inner edge.
-- [x] L06 · Distinguish Terminal and Terminal (Ptyxis) when their translated names collide. Keep both launchers.
+- [x] L06 · Prefer Luma Terminal in the Luma catalog and preserve the native Dock pin on upgrade.
 - [x] L07 · Read private wallpapers from the user's data directory, including a PNG alternative for Hello Grey.
 - [x] L08 · Give the battery an outline and inset fill.
 - [ ] L09 · Verify the battery on a laptop at low charge, full charge and while plugged in, in light and dark modes.
@@ -55,7 +56,7 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 ## Settings and session safety
 
 - [ ] L21 · Use one Settings process, window and Dock entry across concurrent section requests.
-- [ ] L22 · Move signed updates, progress, errors and rollback into Settings. Keep privileged operations outside the UI.
+- [x] L22 · Manage signed updates, activity states, errors and rollback in [Settings](../packaging/deb/updates.md). Keep privileged operations outside the UI.
 - [ ] L23 · Show the current account in Settings. Allow editing the display name without changing the login, UID or home folder. Validate account creation, authorization and login recovery in a disposable installation.
 - [ ] L26 · Verify window movement, popups, focus and Dock pinning with GTK, Qt, Electron, browsers and Blender.
 
@@ -67,7 +68,19 @@ Reference build `5ca361f`. Check each item when its stated outcome is verified. 
 - [ ] L30 · Consolidate common controls in luma-ui and verify visual consistency at fractional scales.
 - [ ] L32 · Implement interruptible minimize and restore effects with correct Dock targets across displays.
 - [ ] L33 · Validate [Trazo](../apps/trazo/README.md), the standalone Rust editor using luma-ui and GPDoc, on Magnolia. Check document fidelity, keyboard behavior, recovery and resource use.
-- [ ] L34 · Build a fresh live ISO, verify its checksum and test boot, installation and updates in an isolated system.
+- [ ] L34 · Ship one checksummed **Stable** ISO with two clear choices, **Try Luma** and **Install Luma**.
+  - [ ] Match the [Ubuntu Desktop 26.04 LTS installer](https://documentation.ubuntu.com/desktop/en/latest/tutorial/install-ubuntu-desktop/) capabilities on supported hardware. Record each feature as verified, pending or unavailable with its reason. Start with the existing Calamares integration. Review calamares-settings-ubuntu-common against the [Kubuntu](https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/kubuntu-26.04-desktop-amd64.manifest) and [Lubuntu](https://cdimage.ubuntu.com/lubuntu/releases/26.04/release/lubuntu-26.04-desktop-amd64.manifest) image manifests and review licenses before reuse. If gaps remain, compare [Ubuntu Desktop Provision](https://github.com/canonical/ubuntu-desktop-provision) and Subiquity for those requirements, particularly TPM-backed encryption and automated installation. Confirm offline setup and boot without installer services in the installed session.
+  - [ ] Include accessibility from the first screen, keyboard detection and testing, optional Wi-Fi/Ethernet, offline setup, interactive and automated installation, default and extended app sets, optional media codecs and installation updates.
+  - [ ] Match storage options for the target Ubuntu LTS release. Cover whole-disk installation, resizing and installation alongside another OS, multiple disks, mount points, swap and supported advanced layouts. Validate LVM and ZFS availability against the actual Ubuntu image. Detect BitLocker and Intel RST constraints without modifying protected volumes.
+  - [ ] Offer hardware-backed encryption only on qualified hardware after validating TPM, Secure Boot, recovery keys and updates against the [Ubuntu LTS requirements](https://documentation.ubuntu.com/release-notes/26.04/summary-for-lts-users/). Keep passphrase encryption available independently.
+  - [ ] Set a computer name and account credentials, require a password by default, allow explicit automatic login where supported, and retain locale, keyboard and time zone through reboot.
+  - [ ] Boot a live desktop without writing to the internal disk. Offer the same installer from the live session.
+  - [ ] Keep setup short. Select language, keyboard, time zone and destination. Create the first user and password during installation. Show the disk changes and require explicit confirmation before writing.
+  - [ ] Boot the installed system without the USB drive and sign in with that account. Default to Stable. Verify switching to Development and back in Settings → Software Update, including persistence across reboot and rollback.
+  - [ ] Offer optional LUKS encryption during guided setup. Keep ext4 as the simple default. Test unlocking at boot with local keyboard layouts, encrypted swap, recovery and updates. Verify the installed disk independently of live USB persistence.
+  - [ ] Provide advanced manual partitioning, EFI partition reuse, dual boot and a separate /home with an explicit choice to preserve its contents. Validate supported file systems and show exactly which partitions will be formatted.
+  - [ ] Detect optional proprietary drivers and firmware during setup and in Settings. Explain the license and hardware match, require opt-in and verify package signatures, Secure Boot enrollment, offline fallback, kernel upgrades and recovery to the previous driver. Review redistribution terms before including anything in an ISO.
+  - [ ] Verify the image checksum, live boot, cancellation, clean installation and first signed update in an isolated VM before hardware tests.
 
 ## Battery and on-screen indicators
 
@@ -142,3 +155,16 @@ See the [audit and ownership matrix by application](application-architecture.md)
 - [ ] L75 · Verify multi-window close and PTY independence with active jobs and separate Spaces on Magnolia.
 - [ ] L76 · Compare shared resource retention, GPU allocations, frame pacing, power and font coverage on physical hardware (L28, L29, L30).
 - [ ] L77 · Run [automated lifecycle probes](../benchmarks/application-lifecycle/README.md) in the release gate and verify against the installed build.
+
+## Screen savers
+
+- [ ] L78 · Add screen savers and a Screen Saver section in Settings. Include selection, preview, idle delay and persistent preferences. Coordinate with display sleep, power saving and the secure session lock. Dismissing a screen saver must never bypass authentication.
+
+## Motion quality
+
+- [ ] L79 · Compare the following workflows side by side with a real Mac at matched refresh rates. Record input-to-frame latency, missed frames, p99 frame time, CPU and memory on physical hardware before and after changes. Honor Reduce Motion and stop rendering when idle.
+  - [ ] Resize native and external windows from every edge and corner. Keep the dragged edge under the pointer and avoid jumps, stretched content, blank frames and stale shadows.
+  - [ ] Keep Dock magnification, auto-hide, reveal and reordering continuous through fast pointer reversals. Check transparency and icon hit areas.
+  - [ ] Minimize and restore applications to their actual Dock targets. Reverse the transition midway without a position or opacity jump.
+  - [ ] Open, type, change categories and dismiss Luma Search (Spotlight workflow). Preserve focus, accept input during transitions and cancel stale results.
+  - [ ] Check workspace swipes, Overview and App Windows for matching gesture distance, momentum and interruption behavior.
