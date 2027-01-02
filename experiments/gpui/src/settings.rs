@@ -814,9 +814,9 @@ impl Render for Settings {
             (displays::PAGE, displays::SYMBOL, 0x1e8bfa),
             (1, BAR, 0x929298),
             (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
+            (users::PAGE, users::SYMBOL, 0x3f8cf4),
             (mouse::PAGE, mouse::SYMBOL, 0x8e8e93),
             (trackpad::PAGE, trackpad::SYMBOL, 0x6e6e73),
-            (users::PAGE, users::SYMBOL, 0x3f8cf4),
         ] {
             if !self.present(i) || !self.matches(i) {
                 continue;
