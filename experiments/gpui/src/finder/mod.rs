@@ -2,7 +2,6 @@
 //! and drags share one path. Directory and file I/O stays off the UI thread.
 pub mod desktop;
 mod extra;
-mod field;
 mod files;
 mod ops;
 mod options;
@@ -11,7 +10,7 @@ mod view;
 
 use super::*;
 use extra::{Batch, Style, Tag};
-use field::Field;
+use luma_ui::name_field::Field;
 use files::{Filter, Group, Item, Mode, Query, Sort};
 use ops::{Change, Conflict, Outcome};
 use std::{

@@ -67,6 +67,7 @@ fn owners<'a>(app: &str, front: &'a str) -> Vec<&'a str> {
     }
 }
 fn app_name(d: &Desk) -> Option<String> {
+    if d.running.front == "org.luma.PDF" {return Some("Luma PDF".into())}
     if d.running.front == CALCULATOR_ID {
         return Some(ui().calculator.clone());
     }

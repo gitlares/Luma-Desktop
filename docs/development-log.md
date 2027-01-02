@@ -2,6 +2,10 @@
 
 **Current performance goal.** Compare [efficiency against GNOME on Magnolia](roadmap.md#efficiency-on-magnolia) under equivalent workloads. The 50 MiB figure in earlier entries records a former goal.
 
+## January 2, 2027 · Luma PDF destination dialog
+
+The [shared dialog](luma-pdf.md#printing-from-other-applications) uses luma-ui and Files' XDG locations. The panel serves XDG Print and receives authenticated local queue output after the backend drops privileges. [Magnolia checks](screenshots/pdf-portal-188572e/README.md) covered GTK 3, request cancellation, byte preservation, replacement and rounding at two scales. Package installation and physical printer testing remain open.
+
 ## January 2, 2027 · Luma PDF local printing
 
 The [local printer](luma-pdf.md#printing-from-other-applications) receives PDF jobs using Ubuntu CUPS and saves the original job bytes under the authenticated user's PDF directory. The [two-user probe](../packaging/test-luma-pdf.sh) passed without Ghostscript or cups-filters. Test package assembly used debug application builds and an optimized worker and printer. No channel publication. The GPUI suite ran with the packaged notifications feature. The default feature set on the integrated main revision has unresolved account module imports.

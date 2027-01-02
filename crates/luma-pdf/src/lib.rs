@@ -3,6 +3,7 @@
 #[cfg(feature = "export")]
 pub mod export;
 pub mod preview;
+pub mod delivery;
 mod protocol;
 #[cfg(feature = "viewer")]
 mod viewer;

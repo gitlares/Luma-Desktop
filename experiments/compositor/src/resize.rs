@@ -109,7 +109,7 @@ impl App {
     fn allowed(w: &Window, e: u32) -> u32 {
         if matches!(
             app_id(w).as_str(),
-            "org.luma.About" | "org.luma.Alert" | "org.luma.Applications" | "org.luma.Calculator"
+            "org.luma.PDF" | "org.luma.About" | "org.luma.Alert" | "org.luma.Applications" | "org.luma.Calculator"
         ) {
             return 0;
         }

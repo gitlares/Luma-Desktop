@@ -13,7 +13,7 @@ use std::{
     process::ExitCode,
 };
 
-const MAX_JOB: u64 = 128 * 1024 * 1024;
+use luma_pdf::delivery::{MAX_JOB, title};
 
 fn user_home(name: &OsStr) -> io::Result<PathBuf> {
     let name = CString::new(name.as_bytes())?;
@@ -66,38 +66,6 @@ fn spool(path: &Path, id: u32) -> io::Result<File> {
     Ok(file)
 }
 
-fn title(text: &str) -> String {
-    let name = Path::new(text)
-        .file_name()
-        .and_then(OsStr::to_str)
-        .unwrap_or("");
-    let name = if name.to_ascii_lowercase().ends_with(".pdf") {
-        &name[..name.len() - 4]
-    } else {
-        name
-    };
-    let safe: String = name
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || " .-_()".contains(c) {
-                c
-            } else {
-                '_'
-            }
-        })
-        .scan(0, |len, c| {
-            *len += c.len_utf8();
-            (*len <= 160).then_some(c)
-        })
-        .collect();
-    let safe = safe.trim_matches([' ', '.']);
-    if safe.is_empty() {
-        "Luma PDF".to_owned()
-    } else {
-        safe.to_owned()
-    }
-}
-
 fn publish(folder: &Path, id: u32, name: &str, mut input: impl Read) -> io::Result<()> {
     let mut header = [0; 5];
     input.read_exact(&mut header)?;
@@ -145,6 +113,49 @@ fn publish(folder: &Path, id: u32, name: &str, mut input: impl Read) -> io::Resu
     result
 }
 
+// Only connect as the job owner. Headless users retain the ~/PDF workflow.
+// Once a dialog accepts the connection, never fall back after cancellation.
+fn interactive(
+    mut socket: std::os::unix::net::UnixStream,
+    name: &str,
+    input: Option<File>,
+) -> io::Result<()> {
+    use std::time::Duration;
+    socket.set_read_timeout(Some(Duration::from_secs(600)))?;
+    socket.set_write_timeout(Some(Duration::from_secs(60)))?;
+    let name = title(name);
+    let (size, mut reader): (u64, Box<dyn Read>) = match input {
+        Some(file) => (file.metadata()?.len(), Box::new(file)),
+        None => {
+            let mut data = Vec::new();
+            io::stdin()
+                .lock()
+                .take(MAX_JOB + 1)
+                .read_to_end(&mut data)?;
+            (data.len() as u64, Box::new(io::Cursor::new(data)))
+        }
+    };
+    if !(6..=MAX_JOB).contains(&size) {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    socket.write_all(&(name.len() as u16).to_le_bytes())?;
+    socket.write_all(name.as_bytes())?;
+    socket.write_all(&size.to_le_bytes())?;
+    let mut status = [0];
+    socket.read_exact(&mut status)?;
+    if status != [1] {
+        return Err(ErrorKind::Interrupted.into());
+    }
+    if io::copy(&mut reader.by_ref().take(size), &mut socket)? != size {
+        return Err(ErrorKind::UnexpectedEof.into());
+    }
+    socket.read_exact(&mut status)?;
+    if status != [2] {
+        return Err(ErrorKind::Other.into());
+    }
+    Ok(())
+}
+
 fn run() -> io::Result<()> {
     let args: Vec<_> = env::args_os().collect();
     if args.len() == 1 {
@@ -165,6 +176,14 @@ fn run() -> io::Result<()> {
     let input = args.get(6).map(|p| spool(Path::new(p), id)).transpose()?;
     let folder = user_home(&args[2])?.join("PDF");
     let name = args[3].to_string_lossy();
+    // SAFETY: geteuid has no preconditions. The identity switch already succeeded.
+    let uid = unsafe { libc::geteuid() };
+    let addr = format!("/run/user/{uid}/luma-pdf.sock");
+    match std::os::unix::net::UnixStream::connect(addr) {
+        Ok(s) => return interactive(s, &name, input),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => (),
+        Err(e) => return Err(e),
+    }
     match input {
         Some(file) => publish(&folder, id, &name, file),
         None => publish(&folder, id, &name, io::stdin().lock()),
@@ -183,6 +202,37 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn waits_for_approval_before_streaming() {
+        use std::os::unix::net::UnixStream;
+        let path = env::temp_dir().join(format!("luma-spool-{}", std::process::id()));
+        let pdf = b"%PDF-1.7\n%%EOF";
+        fs::write(&path, pdf).unwrap();
+        for approve in [false, true] {
+            let (client, mut panel) = UnixStream::pair().unwrap();
+            let input = File::open(&path).unwrap();
+            let worker = std::thread::spawn(move || interactive(client, "Office.pdf", Some(input)));
+            let mut msg = [0; 16];
+            panel.read_exact(&mut msg).unwrap();
+            assert_eq!(&msg[..8], b"\x06\x00Office");
+            assert_eq!(&msg[8..], &(pdf.len() as u64).to_le_bytes());
+            panel.write_all(&[approve as u8]).unwrap();
+            if approve {
+                let mut bytes = vec![0; pdf.len()];
+                panel.read_exact(&mut bytes).unwrap();
+                assert_eq!(&bytes, pdf);
+                panel.write_all(&[2]).unwrap();
+                worker.join().unwrap().unwrap();
+            } else {
+                assert_eq!(
+                    worker.join().unwrap().unwrap_err().kind(),
+                    ErrorKind::Interrupted
+                );
+                assert_eq!(panel.read(&mut msg).unwrap(), 0);
+            }
+        }
+        fs::remove_file(path).unwrap();
+    }
     #[test]
     fn safe_names() {
         assert_eq!(title("../../Informe.PDF"), "Informe");

@@ -3,7 +3,7 @@ Version: @VERSION@
 Architecture: amd64
 Maintainer: Luma Desktop <noreply@luma.invalid>
 Installed-Size: @SIZE@
-Depends: @DEPENDS@, bash, cups-client, cups-daemon, dbus-bin, dbus-daemon, default-logind | logind, fonts-dejavu-mono, fonts-dejavu-core, fonts-dejavu-extra, fonts-inter, imagemagick, libegl1, libgles2, libgl1-mesa-dri, libglib2.0-bin, librsvg2-bin, libvulkan1, mesa-vulkan-drivers
+Depends: @DEPENDS@, bash, cups-client, cups-daemon, xdg-desktop-portal, dbus-bin, dbus-daemon, default-logind | logind, fonts-dejavu-mono, fonts-dejavu-core, fonts-dejavu-extra, fonts-inter, imagemagick, libegl1, libgles2, libgl1-mesa-dri, libglib2.0-bin, librsvg2-bin, libvulkan1, mesa-vulkan-drivers
 Recommends: network-manager
 Section: x11
 Priority: optional

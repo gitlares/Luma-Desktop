@@ -6,7 +6,7 @@ The first three Alpha numbers retrospectively identify the three builds retained
 
 ## Unreleased
 
-- [Luma PDF](docs/luma-pdf.md) adds Trazo export, an on-demand Files preview and a local CUPS destination for PDF jobs. Trazo also gains an in-window Open and Save As chooser.
+- [Luma PDF](docs/luma-pdf.md) adds Trazo export, an on-demand Files preview and a shared Save as PDF dialog for the local CUPS destination and XDG Print portal. Trazo also gains an in-window Open and Save As chooser.
 
 - Login screen, Users & Groups, user switching and Lock Screen settings landed after the Alpha 4 source snapshot. See [ce657a9](https://github.com/gitlares/Luma-Desktop/commit/ce657a9).
 

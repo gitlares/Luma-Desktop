@@ -57,6 +57,8 @@ cp -r docs/licenses/krilla "$doc/"
 install -Dm700 crates/luma-pdf/target/release/lumapdf "$root/usr/lib/cups/backend/lumapdf"
 install -Dm644 "$deb/luma-pdf.ppd" "$root/usr/share/luma/luma-pdf.ppd"
 install -m755 "$deb/setup-pdf" "$lib/setup-pdf"
+install -Dm644 "$deb/luma.portal" "$root/usr/share/xdg-desktop-portal/portals/luma.portal"
+install -Dm644 "$deb/luma-portals.conf" "$root/usr/share/xdg-desktop-portal/luma-portals.conf"
 units=$root/usr/lib/systemd/system
 install -Dm644 "$deb/luma-pdf-setup.service" "$units/luma-pdf-setup.service"
 mkdir -p "$units/cups.service.wants"

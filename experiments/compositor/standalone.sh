@@ -36,6 +36,9 @@ fi
 if [ -n "$base" ]; then
     export PIPEWIRE_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-$base}" PULSE_RUNTIME_PATH="${PULSE_RUNTIME_PATH:-$base/pulse}"
 fi
+if [ -n "$base" ] && [ "${1:-}" != --greeter ]; then
+    export LUMA_PDF_SOCKET="$base/luma-pdf.sock"
+fi
 export XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY LUMA_CONTROL="$rt/luma-control"
 export LUMA_DIRECT=1 LUMA_SCALE="${LUMA_SCALE:-auto}" LUMA_KEYBOARD="${LUMA_KEYBOARD:-pc}"
 . ./keyboard.sh

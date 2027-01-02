@@ -60,7 +60,7 @@ fn order<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
         }
         if !matches!(
             id,
-            "org.luma.About" | "org.luma.Alert" | "org.luma.Calculator"
+            "org.luma.PDF" | "org.luma.About" | "org.luma.Alert" | "org.luma.Calculator"
         ) && valid_id(id)
             && !list.iter().any(|p| p == id)
         {

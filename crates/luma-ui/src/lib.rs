@@ -1,4 +1,5 @@
 //! Shared native controls. The application owns the window lifecycle.
+pub mod name_field;
 use gpui::{prelude::*, *};
 
 #[derive(Clone, Copy)]

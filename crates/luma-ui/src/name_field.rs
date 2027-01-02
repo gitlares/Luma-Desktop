@@ -1,5 +1,5 @@
 //! A single-line editor for renaming, searching and Go to Folder.
-//! Input methods and dead-key composition wait for the shared luma-ui field.
+//! Used by Files and system save dialogs.
 use gpui::{ClipboardItem, Keystroke};
 
 #[derive(Default, Clone)]
