@@ -20,11 +20,11 @@ Reopening a program does not guarantee preservation of documents, terminals, ext
 
 ## Trust boundary
 
-The production GLES compositor renders the clock, account and masked password field independently on each output, including mirrors. It excludes desktop surfaces and blocks desktop commands and pointer input while locked. Only physical keyboard events go to a one-attempt helper over a private socket. The virtual lab permits synthetic keys and captures for testing. Never enter a real password in the lab.
+The production GLES compositor renders the clock, account and masked password field independently on each output, including mirrors. It excludes desktop surfaces and blocks desktop commands while locked. The pointer only reaches the Switch User button, which opens a login screen on another console and unlocks nothing. Only physical keyboard events go to a one-attempt helper over a private socket. The virtual lab permits synthetic keys and captures for testing. Never enter a real password in the lab.
 
 The helper resolves the real UID, uses the configured XKB layout and checks the local Linux-PAM service in `/etc/pam.d/luma-lock`. Both [authentication](https://man7.org/linux/man-pages/man3/pam_authenticate.3.html) and [account policy](https://man7.org/linux/man-pages/man3/pam_acct_mgmt.3.html) must succeed. The compositor requires a success message and the expected exit status. No password is sent through the panel, command line, environment or log. A missing service file, blank password or unsupported conversation fails closed. This implementation supports one hidden password prompt. Avoid accounts requiring multiple challenges, a password reset or hardware-only credentials.
 
-The target is a person at the keyboard. Compromised user processes, root access, boot security and disk protection require separate defenses. This release has no automatic lock on idle, sleep, lid close or user switching. Manually lock before stepping away. Keep using test data until physical suspend, wake, output changes, keyboard layouts and recovery have been reviewed.
+The target is a person at the keyboard. Compromised user processes, root access, boot security and disk protection require separate defenses. The lock also starts after the displays turn off when idle and when changing users, as chosen in Settings, Lock Screen. There is no lock on sleep or lid close, because Luma does not suspend yet. An account with an empty or disabled password is never locked. Keep using test data until physical suspend, wake, output changes, keyboard layouts and recovery have been reviewed.
 
 ## Reproduce
 

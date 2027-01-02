@@ -45,9 +45,10 @@ Luma keeps no account data or passwords. Ubuntu's own parts do the work, and Lum
 | Task | Owner |
 |---|---|
 | Check the password and open the session | greetd with PAM. The login screen only speaks its protocol. |
-| Create, edit and delete accounts | AccountsService over D-Bus, started on demand. |
+| Create, rename, edit and delete accounts | AccountsService over D-Bus, started on demand. |
 | Ask an administrator for permission | polkit. Settings registers its own authentication agent only while a change is pending. |
 | Change your own password | `/usr/bin/passwd`, with both passwords on standard input. |
+| Change between people | A second greetd on consoles 8 to 12, from the template `luma-switch@`. A polkit rule lets whoever is at the computer start only that unit. |
 | Choose who logs in automatically | A systemd template that writes `/etc/luma/autologin`, behind polkit. |
 
 - Passwords travel through pipes, sockets and D-Bus only. They never appear in arguments, files or logs, and the buffers Luma owns are wiped after use. AccountsService receives a yescrypt hash.
@@ -56,9 +57,14 @@ Luma keeps no account data or passwords. Ubuntu's own parts do the work, and Lum
 - The login screen is a fullscreen client of the same compositor. It runs as greetd's own user, starts no session and exits after login, so it adds no resident process.
 - If the login screen does not draw in time or stops, tuigreet takes its place. The other consoles keep their text login, and `luma.text` on the kernel command line skips the graphical screen.
 
+- Renaming changes only the visible name. The account name, its number and its home folder stay.
+- The session left behind is locked first, and any session locks again when its console returns while someone else is logged in. Open sessions are found in `/proc`, from the owner and console of each compositor, so no service keeps a list. The login screen shows an open session instead of starting another for the same person.
+- After the time chosen in Settings, Lock Screen, the compositor turns the displays off. Input turns them on again and is not delivered to anyone. A password is needed after the chosen delay. Video players and presentations prevent it through `idle-inhibit`.
+- Nothing locks an account whose password is empty or disabled, such as the one on live media, because PAM would never open it again.
+
 Alternatives: GDM brings GNOME Shell and its memory. SDDM brings Qt. Writing to `/etc/shadow` from a Luma helper would duplicate security code that Ubuntu already maintains. A failure of AccountsService on a supported system, or a second desktop that needs the same pane, would reopen the decision.
 
-Lock screen, fast user switching, guest access and editing groups are not included.
+The lock and the login screen share the same account data and measurements, drawn by the compositor in one case and by GPUI in the other. Guest access, editing groups, screen savers and sleep are not included. Changing users needs systemd. Elsewhere the menu does not appear.
 
 ## Compatibility targets
 

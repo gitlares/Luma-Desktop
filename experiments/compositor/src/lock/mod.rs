@@ -137,9 +137,23 @@ impl Lock {
         false
     }
 }
+/// PAM refuses empty and disabled passwords, as on live media. A lock would never open again.
+fn can_unlock() -> bool {
+    let report = Command::new("/usr/bin/passwd").arg("-S").output();
+    let report = report.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    usable(&report.unwrap_or_default())
+}
+fn usable(report: &str) -> bool {
+    !matches!(report.split_whitespace().nth(1), Some("NP" | "L"))
+}
+#[test]
+fn never_locks_without_a_usable_password() {
+    assert!(usable("ana P 2027-01-01 0 99999 7 -1") && usable(""));
+    assert!(!usable("luma NP 2027-01-01 0 99999 7 -1") && !usable("luma L 2027-01-01"));
+}
 impl App {
     pub(super) fn lock_screen(&mut self, time: u32) {
-        if self.lock.is_some() {
+        if self.lock.is_some() || !can_unlock() {
             return;
         }
         self.suspend_input(time);
