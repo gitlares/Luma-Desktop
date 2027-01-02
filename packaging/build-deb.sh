@@ -10,8 +10,8 @@ docker run --rm --platform linux/amd64 -e LUMA_VERSION="$version" -e LUMA_SKIP_B
     -v "$PWD:/src" -v luma-cargo:/cargo \
     -v luma-gpui:/src/experiments/gpui/target -v luma-comp:/src/experiments/compositor/target \
     -v luma-term:/src/apps/terminal/target -v luma-stage:/stage -w /src luma-build sh packaging/deb/build.sh
-# Pack on the host architecture. tar fails under amd64 emulation on Apple silicon.
+# xz makes each update about a quarter smaller than zstd. Pack on the host architecture. tar fails under amd64 emulation on Apple silicon.
 docker build -q --target image -t luma-image packaging >/dev/null
 exec docker run --rm -v "$PWD/packaging/out:/out" -v luma-stage:/stage luma-image sh -ec '
     mkdir -p /out/repo; rm -f /out/repo/luma-*.deb
-    for tree in /stage/*; do dpkg-deb --root-owner-group -b "$tree" /out/repo; done'
+    for tree in /stage/*; do dpkg-deb --root-owner-group -Zxz -z9 -b "$tree" /out/repo; done'

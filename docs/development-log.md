@@ -373,3 +373,18 @@ The three commands were run for real in QEMU from the live image built at 2ffe81
 Sleep was removed from the menu until suspend and resume pass on real hardware. That change was checked with unit tests and virtual sessions on Magnolia, not in the image above, which still listed it. The virtual display showed incomplete 64-pixel tiles in the bar and the menu with llvmpipe. This has not been seen on a physical display and the cause was not investigated. The notifications probe failed once while the machine was busy and passed in four later runs.
 
 Captures: [Log Out](screenshots/2027-01-02-power/log-out.png), [login](screenshots/2027-01-02-power/login.png), [Restart](screenshots/2027-01-02-power/restart.png) and [Shut Down](screenshots/2027-01-02-power/shut-down.png).
+
+## January 1, 2027 · Updates without writing the card again
+
+Luma now has a signed APT repository kept as files of a GitHub release and a `Software Update` launcher that runs `luma-update`. The owner chose GitHub, approved publishing the experimental packages and approved the signing key. The comparison with other hosts and the commands are in the [packaging guide](../packaging/README.md#updates).
+
+| Check | Where | Result |
+|---|---|---|
+| Update from the desktop, restart Luma | QEMU, live image, full packages | Passed. The new version was still there after turning the machine off. |
+| New version that cannot start | QEMU, compositor replaced by a failing script | The text screen offered the previous version and Enter restored it. |
+| Return and forward again | Container, small packages | Passed without a download. |
+| Package that fails to install | Container | The working version was restored. |
+| Changed index, no network | Container | Rejected, nothing changed. |
+| Package that needs Ubuntu components | Container | Asked first. |
+
+apt downloaded each package twice at first, because it prefers the repository over an identical local file. Pointing its cache at the stored copy fixed that. A session that hangs without failing is not detected. An update on the MacBook and the move from testing to stable have not been tried.
