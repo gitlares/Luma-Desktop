@@ -43,6 +43,8 @@ fn leaf(text: &str, pdf: bool) -> Option<String> {
 }
 
 struct Dialog {
+    options: Options,
+    editing: Option<(Options, Field)>,
     viewer: Option<Entity<luma_pdf::Viewer>>,
     prefs: settings::Preferences,
     focus: FocusHandle,
@@ -77,7 +79,16 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
         return false;
     };
     let opts = WindowOptions {
-        app_id: Some("org.luma.PDF".into()),
+        app_id: Some(
+            prompt
+                .parent
+                .strip_prefix("wayland:")
+                .filter(|id| {
+                    id.len() == 36 && id.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-')
+                })
+                .map(|id| format!("org.luma.PDF.{id}"))
+                .unwrap_or_else(|| "org.luma.PDF".into()),
+        ),
         titlebar: None,
         is_resizable: false,
         window_background: WindowBackgroundAppearance::Transparent,
@@ -119,6 +130,11 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
             }
             let mut view = Dialog {
                 viewer: None,
+                options: Options {
+                    copies: 1,
+                    ..Default::default()
+                },
+                editing: None,
                 prefs: settings::Preferences::load(),
                 focus,
                 name: Field::naming(filename, false),
@@ -232,9 +248,16 @@ impl Dialog {
     fn review(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         match &self.prompt.preview {
             Preview::Unavailable => (),
-            Preview::Prepare => {
+            Preview::Prepare | Preview::Spool => {
                 if let Some(name) = leaf(&self.name.text, true) {
-                    self.finish(Some(Target::Review(self.folder.join(name))), w);
+                    self.finish(
+                        Some(Target::Review(
+                            self.folder.join(name),
+                            self.prompt.parent.clone(),
+                            self.options.clone(),
+                        )),
+                        w,
+                    );
                 } else {
                     self.error = true;
                     cx.notify()
@@ -255,19 +278,38 @@ impl Dialog {
         if self.loading || self.prompt.cancel.stopped() {
             return;
         }
+        if let Some((o, pages)) = &mut self.editing {
+            o.pages = pages.text.clone();
+            if o.ranges(false).is_some() {
+                self.options = o.clone();
+                self.editing = None;
+                self.error = false;
+            } else {
+                self.error = true;
+            }
+            cx.notify();
+            return;
+        }
         if let Some(i) = self.menu.take() {
+            if self.printer != i {
+                self.options = Options {
+                    copies: 1,
+                    ..Default::default()
+                };
+            }
             self.printer = i;
             cx.notify();
             return;
         }
         if let Some(dest) = self.confirm.take() {
-            self.finish(Some(Target::Pdf(dest)), w);
+            self.finish(Some(Target::Pdf(dest, self.options.clone())), w);
             return;
         }
         if self.printer > 0 {
             self.finish(
                 Some(Target::Printer(
                     self.prompt.printers[self.printer - 1].clone(),
+                    self.options.clone(),
                 )),
                 w,
             );
@@ -303,7 +345,7 @@ impl Dialog {
                 s.loading = false;
                 match result {
                     Ok(dest) if dest.exists() => s.confirm = Some(dest),
-                    Ok(dest) => s.finish(Some(Target::Pdf(dest)), w),
+                    Ok(dest) => s.finish(Some(Target::Pdf(dest, s.options.clone())), w),
                     Err(_) => s.error = true,
                 }
                 cx.notify()
@@ -312,7 +354,8 @@ impl Dialog {
         .detach()
     }
     fn back(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.viewer.take().is_none()
+        if self.editing.take().is_none()
+            && self.viewer.take().is_none()
             && self.menu.take().is_none()
             && self.confirm.take().is_none()
             && self.creating.take().is_none()
@@ -326,6 +369,19 @@ impl Dialog {
         let k = &e.keystroke;
         cx.stop_propagation();
         w.prevent_default();
+        if let Some((_, pages)) = &mut self.editing {
+            match k.key.as_str() {
+                "escape" => self.back(w, cx),
+                "enter" if !e.is_held => self.accept(w, cx),
+                "w" if k.modifiers.platform => self.finish(None, w),
+                _ => {
+                    pages.key(k, cx);
+                    self.error = false;
+                    cx.notify()
+                }
+            }
+            return;
+        }
         if let Some(viewer) = &self.viewer {
             match k.key.as_str() {
                 "escape" | "enter" => self.back(w, cx),
@@ -404,7 +460,12 @@ impl Render for Dialog {
                 .active(|s| s.opacity(0.7))
                 .child(label.to_owned())
         };
-        let field = self.creating.as_ref().unwrap_or(&self.name);
+        let field = self
+            .editing
+            .as_ref()
+            .map(|e| &e.1)
+            .or(self.creating.as_ref())
+            .unwrap_or(&self.name);
         let (left, selected, right) = field.parts();
         let input = row()
             .id("filename")
@@ -424,7 +485,12 @@ impl Render for Dialog {
             })
             .child(right.to_string())
             .on_click(cx.listener(|s, _, _, cx| {
-                let f = s.creating.as_mut().unwrap_or(&mut s.name);
+                let f = s
+                    .editing
+                    .as_mut()
+                    .map(|e| &mut e.1)
+                    .or(s.creating.as_mut())
+                    .unwrap_or(&mut s.name);
                 f.anchor = f.text.len();
                 f.caret = f.anchor;
                 s.cursor = None;
@@ -583,6 +649,134 @@ impl Render for Dialog {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .child(titlebar);
+        if let Some((o, pages)) = &self.editing {
+            let line = |text: &str| row().gap(px(12.)).h(px(36.)).child(label(text));
+            let mut form = div()
+                .mx(px(22.))
+                .flex_1()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .gap(px(5.))
+                .child(line(&t.pages).child(input.when(pages.text.is_empty(), |d| {
+                    d.child(div().text_color(c.muted).child(t.all.clone()))
+                })));
+            let group = |key: &'static str,
+                         title: &str,
+                         selected: usize,
+                         labels: &[&str],
+                         set: fn(&mut Options, usize)| {
+                let mut bar = row().flex_1().rounded(px(8.)).p(px(3.)).bg(c.side);
+                for (i, value) in labels.iter().enumerate() {
+                    bar = bar.child(
+                        row()
+                            .id((key, i))
+                            .flex_1()
+                            .h(px(26.))
+                            .rounded(px(6.))
+                            .justify_center()
+                            .cursor_pointer()
+                            .when(i == selected, |d| d.bg(c.accent).text_color(rgb(0xffffff)))
+                            .when(i != selected, |d| d.hover(|h| h.bg(c.selection)))
+                            .child(value.to_string())
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if let Some((o, _)) = &mut s.editing {
+                                    set(o, i);
+                                    cx.notify()
+                                }
+                            })),
+                    );
+                }
+                line(title).child(bar)
+            };
+            form = form
+                .child(group(
+                    "paper",
+                    &t.paper,
+                    o.paper,
+                    &[&t.auto, "A4", &t.letter, &t.legal],
+                    |o, i| o.paper = i,
+                ))
+                .child(group(
+                    "orientation",
+                    &t.orientation,
+                    o.orientation,
+                    &[&t.auto, &t.portrait, &t.landscape],
+                    |o, i| o.orientation = i,
+                ));
+            if self.printer == 0 {
+                form = form.child(group(
+                    "scale",
+                    &t.scale,
+                    o.scale,
+                    &[&t.auto, "75%", "90%", "100%", "125%"],
+                    |o, i| o.scale = i,
+                ));
+            } else {
+                form = form
+                    .child(group(
+                        "sides",
+                        &t.sides,
+                        o.sides,
+                        &[&t.auto, &t.off, &t.long, &t.short],
+                        |o, i| o.sides = i,
+                    ))
+                    .child(group(
+                        "color",
+                        &t.color,
+                        o.color,
+                        &[&t.auto, &t.color, &t.mono],
+                        |o, i| o.color = i,
+                    ))
+                    .child(group(
+                        "layout",
+                        &t.layout,
+                        o.per_sheet,
+                        &[&t.auto, "1", "2", "4", "6"],
+                        |o, i| o.per_sheet = i,
+                    ))
+                    .child(
+                        line(&t.copies)
+                            .child(button("minus", "−", false).on_click(cx.listener(
+                                |s, _, _, cx| {
+                                    if let Some((o, _)) = &mut s.editing {
+                                        o.copies = o.copies.saturating_sub(1).max(1);
+                                        cx.notify()
+                                    }
+                                },
+                            )))
+                            .child(o.copies.to_string())
+                            .child(button("plus", "+", false).on_click(cx.listener(
+                                |s, _, _, cx| {
+                                    if let Some((o, _)) = &mut s.editing {
+                                        o.copies = (o.copies + 1).min(99);
+                                        cx.notify()
+                                    }
+                                },
+                            ))),
+                    );
+            }
+            return frame.child(form).child(
+                row()
+                    .mx(px(18.))
+                    .h(px(61.))
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_color(rgb(0xcf423e))
+                            .when(self.error, |d| d.child(t.bad_range.clone())),
+                    )
+                    .child(
+                        button("cancel", &t.cancel, false)
+                            .on_click(cx.listener(|s, _, w, cx| s.back(w, cx))),
+                    )
+                    .child(
+                        button("done", &t.done, true)
+                            .on_click(cx.listener(|s, _, w, cx| s.accept(w, cx))),
+                    ),
+            );
+        }
         if let Some(viewer) = &self.viewer {
             return frame
                 .child(
@@ -727,13 +921,51 @@ impl Render for Dialog {
                 )
                 .child(body);
         } else {
+            let o = &self.options;
+            let mut summary = vec![format!("{} × {}", o.copies, self.prompt.name)];
+            if !o.pages.is_empty() {
+                summary.push(format!("{} · {}", t.pages, o.pages));
+            }
+            if o.paper != 0 {
+                summary.push([&t.auto, "A4", &t.letter, &t.legal][o.paper].to_string());
+            }
+            if o.orientation != 0 {
+                summary.push([&t.auto, &t.portrait, &t.landscape][o.orientation].clone());
+            }
+            if o.sides != 0 {
+                summary.push(format!(
+                    "{} · {}",
+                    t.sides,
+                    [&t.auto, &t.off, &t.long, &t.short][o.sides]
+                ));
+            }
+            if o.color != 0 {
+                summary.push([&t.auto, &t.color, &t.mono][o.color].clone());
+            }
+            if o.per_sheet != 0 {
+                summary.push(format!("{} · {}", t.layout, options::LAYOUT[o.per_sheet]));
+            }
             frame = frame.child(
                 div()
+                    .mx(px(18.))
+                    .rounded(px(9.))
+                    .bg(c.card)
                     .flex_1()
                     .flex()
+                    .flex_col()
+                    .gap(px(6.))
                     .items_center()
                     .justify_center()
-                    .child(self.prompt.name.clone()),
+                    .children(summary.into_iter().enumerate().map(|(i, text)| {
+                        div()
+                            .max_w(px(510.))
+                            .truncate()
+                            .when(i == 0, |d| {
+                                d.font_weight(FontWeight::SEMIBOLD).text_size(px(15.))
+                            })
+                            .when(i > 0, |d| d.text_color(c.muted))
+                            .child(text)
+                    })),
             );
         }
         let verb = if self.confirm.is_some() {
@@ -752,12 +984,35 @@ impl Render for Dialog {
                 .h(px(61.))
                 .gap(px(8.))
                 .when(
-                    !locked && !self.error && !matches!(self.prompt.preview, Preview::Unavailable),
+                    (!locked
+                        || (self.printer > 0
+                            && !self.loading
+                            && matches!(self.prompt.preview, Preview::Ready(..))))
+                        && !self.error
+                        && !matches!(self.prompt.preview, Preview::Unavailable),
                     |d| {
                         d.child(
                             button("preview", &t.preview, false)
                                 .on_click(cx.listener(|s, _, w, cx| s.review(w, cx))),
                         )
+                    },
+                )
+                .when(
+                    (self.printer > 0 || matches!(self.prompt.preview, Preview::Prepare))
+                        && self.creating.is_none()
+                        && self.confirm.is_none()
+                        && !self.loading,
+                    |d| {
+                        d.child(button("options", &t.options, false).on_click(cx.listener(
+                            |s, _, _, cx| {
+                                s.editing = Some((
+                                    s.options.clone(),
+                                    Field::naming(s.options.pages.clone(), true),
+                                ));
+                                s.error = false;
+                                cx.notify()
+                            },
+                        )))
                     },
                 )
                 .when(!locked && !self.error, |d| {

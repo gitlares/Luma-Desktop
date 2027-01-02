@@ -82,6 +82,35 @@ fn permits_pdf(options: &mut Dict) -> bool {
             Vec::<String>::try_from(value).is_ok_and(|items| items.iter().any(|s| s == "pdf"))
         })
 }
+fn configure(options: &Options, settings: &mut Dict, setup: &mut Dict) {
+    if let Some(r) = options.ranges(true).filter(|r| !r.is_empty()) {
+        settings.insert("print-pages".into(), Str::from("ranges").into());
+        settings.insert("page-ranges".into(), Str::from(r).into());
+    }
+    if options.paper != 0 {
+        let (paper, width, height) = options::MEDIA[options.paper];
+        setup.remove("Name");
+        for key in ["PPDName", "DisplayName"] {
+            setup.insert(key.into(), Str::from(paper).into());
+        }
+        setup.insert("Width".into(), width.into());
+        setup.insert("Height".into(), height.into());
+    }
+    if options.orientation != 0 {
+        let value = if options.orientation == 1 {
+            "portrait"
+        } else {
+            "landscape"
+        };
+        setup.insert("Orientation".into(), Str::from(value).into());
+    }
+    if options.scale != 0 {
+        settings.insert(
+            "scale".into(),
+            Str::from(options::SCALE[options.scale].to_string()).into(),
+        );
+    }
+}
 fn printers() -> Vec<String> {
     let Ok(out) = Command::new("/usr/bin/lpstat")
         .args(["-a"])
@@ -108,9 +137,9 @@ fn deliver(target: Target, fd: zbus::OwnedFd, cancel: &Cancel) -> io::Result<()>
     use std::io::Seek;
     file.rewind()?;
     match target {
-        Target::Review(_) => Err(io::ErrorKind::PermissionDenied.into()),
-        Target::Pdf(dest) => dest.save(file, m.len(), true, || cancel.stopped()),
-        Target::Printer(name) => {
+        Target::Review(..) => Err(io::ErrorKind::PermissionDenied.into()),
+        Target::Pdf(dest, _) => dest.save(file, m.len(), true, || cancel.stopped()),
+        Target::Printer(name, options) => {
             let mut header = [0; 5];
             file.read_exact(&mut header)?;
             if &header != b"%PDF-" {
@@ -120,6 +149,7 @@ fn deliver(target: Target, fd: zbus::OwnedFd, cancel: &Cancel) -> io::Result<()>
             if !cancel.stopped()
                 && Command::new("/usr/bin/lp")
                     .args(["-s", "-d", &name])
+                    .args(options.lp_args())
                     .stdin(file)
                     .status()?
                     .success()
@@ -133,7 +163,13 @@ fn deliver(target: Target, fd: zbus::OwnedFd, cancel: &Cancel) -> io::Result<()>
 }
 
 impl Server {
-    async fn ask(&self, name: String, cancel: Arc<Cancel>, preview: Preview) -> Option<Target> {
+    async fn ask(
+        &self,
+        name: String,
+        cancel: Arc<Cancel>,
+        preview: Preview,
+        parent: String,
+    ) -> Option<Target> {
         let list = self.executor.spawn(async { printers() }).await;
         if cancel.stopped() {
             return None;
@@ -144,6 +180,7 @@ impl Server {
             list,
             cancel,
             preview,
+            parent,
         )
         .await
     }
@@ -152,7 +189,7 @@ impl Server {
         owner: String,
         target: Target,
         mut settings: Dict,
-        setup: Dict,
+        mut setup: Dict,
     ) -> io::Result<Dict> {
         let mut tokens = self.tokens.lock().unwrap();
         tokens.retain(|_, t| t.when.elapsed() < Duration::from_secs(300));
@@ -166,8 +203,11 @@ impl Server {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
         let printer = match &target {
-            Target::Pdf(_) | Target::Review(_) => "Luma-PDF",
-            Target::Printer(name) => name.as_str(),
+            Target::Pdf(_, options) | Target::Review(_, _, options) => {
+                configure(options, &mut settings, &mut setup);
+                "Luma-PDF"
+            }
+            Target::Printer(name, _) => name.as_str(),
         };
         settings.remove("output-uri");
         settings.insert("printer".into(), Str::from(printer).into());
@@ -212,7 +252,7 @@ impl Server {
         &self,
         handle: OwnedObjectPath,
         app_id: String,
-        _parent_window: String,
+        parent_window: String,
         title: String,
         settings: Dict,
         page_setup: Dict,
@@ -229,7 +269,10 @@ impl Server {
                 .and_then(|s| <&str>::try_from(s).ok())
                 .map(String::from)
                 .unwrap_or(title);
-            match self.ask(name, cancel.clone(), Preview::Prepare).await {
+            match self
+                .ask(name, cancel.clone(), Preview::Prepare, parent_window)
+                .await
+            {
                 Some(target) if !cancel.stopped() => self
                     .prepare(owner, target, settings, page_setup)
                     .map(|data| (0, data))
@@ -249,7 +292,7 @@ impl Server {
         &self,
         handle: OwnedObjectPath,
         app_id: String,
-        _parent_window: String,
+        parent_window: String,
         title: String,
         fd: zbus::OwnedFd,
         mut options: Dict,
@@ -268,11 +311,11 @@ impl Server {
             None
         } else {
             match saved {
-                Some(t @ (Target::Pdf(_) | Target::Printer(_))) => Some(t),
+                Some(t @ (Target::Pdf(..) | Target::Printer(..))) => Some(t),
                 draft => {
-                    let folder = match draft {
-                        Some(Target::Review(path)) => Some(path),
-                        _ => None,
+                    let (folder, parent_window) = match draft {
+                        Some(Target::Review(path, parent, _)) => (Some(path), parent),
+                        _ => (None, parent_window),
                     };
                     let preview = std::os::fd::AsFd::as_fd(&fd)
                         .try_clone_to_owned()
@@ -288,6 +331,7 @@ impl Server {
                                 title,
                                 cancel.clone(),
                                 Preview::Ready(Arc::new(file), folder),
+                                parent_window,
                             )
                             .await
                         }
@@ -353,6 +397,27 @@ pub(super) fn start(inbox: Inbox, cx: &mut Context<Desk>) {
 mod tests {
     use super::*;
     #[::core::prelude::v1::test]
+    fn gtk_layout_request() {
+        let options = Options {
+            paper: 1,
+            orientation: 2,
+            pages: "2, 5-7".into(),
+            scale: 1,
+            ..Default::default()
+        };
+        let (mut settings, mut setup) = (Dict::new(), Dict::new());
+        configure(&options, &mut settings, &mut setup);
+        for (dict, key, value) in [
+            (&settings, "print-pages", "ranges"),
+            (&settings, "page-ranges", "1,4-6"),
+            (&settings, "scale", "75"),
+            (&setup, "Orientation", "landscape"),
+            (&setup, "PPDName", "A4"),
+        ] {
+            assert_eq!(<&str>::try_from(&dict[key]).unwrap(), value);
+        }
+    }
+    #[::core::prelude::v1::test]
     fn approval_is_private_single_use_and_expires() {
         let mut tokens = HashMap::new();
         for (key, age) in [(5, 0), (6, 301)] {
@@ -361,7 +426,7 @@ mod tests {
                 Prepared {
                     owner: "first".into(),
                     when: Instant::now() - Duration::from_secs(age),
-                    target: Target::Printer("office".into()),
+                    target: Target::Printer("office".into(), Options::default()),
                 },
             );
         }
