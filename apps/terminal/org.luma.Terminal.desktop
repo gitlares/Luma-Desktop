@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Name[es]=Terminal
+Comment=Open a shell in Terminal
+Comment[es]=Abrir una consola en Terminal
+Exec=luma-terminal
+TryExec=luma-terminal
+Icon=org.luma.Terminal
+Terminal=false
+Categories=System;TerminalEmulator;

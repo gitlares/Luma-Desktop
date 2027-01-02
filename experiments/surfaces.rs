@@ -1,4 +1,8 @@
 //! Logical dimensions shared by the native clients and the compositor.
+/// Menu bar height. macOS reserves 33 points on the reference notched display.
+pub const BAR: i32 = 32;
+pub const ABOUT: (i32, i32) = (300, 440);
+pub const ALERT: (i32, i32) = (272, 236);
 pub const FINDER: i32 = 186;
 pub const NOTES: i32 = 213;
 pub const SETTINGS: i32 = 232;

@@ -28,11 +28,13 @@ if [ -n "$base" ]; then
             break
         fi
     done
-    # The private directory hides the user's services. Terminals need systemd to start
-    # a shell, and apps need sound. Links may dangle until the service starts.
-    for name in systemd pipewire-0 pulse; do
-        ln -s "$base/$name" "$rt/$name"
-    done
+    # Terminals ask the user's service manager to start a shell, and the private
+    # directory hides it.
+    ln -s "$base/systemd" "$rt/systemd"
+fi
+# Sound servers keep their sockets in the user's runtime directory, not in the private one.
+if [ -n "$base" ]; then
+    export PIPEWIRE_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-$base}" PULSE_RUNTIME_PATH="${PULSE_RUNTIME_PATH:-$base/pulse}"
 fi
 export XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY LUMA_CONTROL="$rt/luma-control"
 export LUMA_DIRECT=1 LUMA_SCALE="${LUMA_SCALE:-auto}" LUMA_KEYBOARD="${LUMA_KEYBOARD:-pc}"

@@ -20,7 +20,10 @@ def inventory():
             "--manifest-path", str(manifest),
         ]))
         for package in data["packages"]:
-            if package["id"] in data["workspace_members"]:
+            if package["id"] in data["workspace_members"] or (
+                package["name"] == "luma-ui" and package["source"] is None
+                and Path(package["manifest_path"]) == ROOT / "crates/luma-ui/Cargo.toml"
+            ):
                 if package["license"] != "MIT":
                     raise ValueError("Expected MIT for the Luma packages")
                 continue

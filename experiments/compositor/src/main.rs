@@ -388,16 +388,25 @@ impl XdgShellHandler for App {
         if let Some(w) = self.find(s.wl_surface()) {
             let size = self.extent();
             let pos = match app_id(&w).as_str() {
-                "org.luma.Notes" => (((size.w - 844) / 2).max(0), ((size.h - 556) / 2).max(36)),
+                "org.luma.Notes" => (((size.w - 844) / 2).max(0), ((size.h - 556) / 2).max(surfaces::BAR)),
                 "org.luma.Settings" => (
                     ((size.w - surfaces::WIDTH) / 2).max(0),
-                    ((size.h - surfaces::settings_height(size.h)) / 2).max(36),
+                    ((size.h - surfaces::settings_height(size.h)) / 2).max(surfaces::BAR),
                 ),
                 "org.luma.Applications" => (
                     ((size.w - surfaces::APP_WIDTH) / 2).max(0),
-                    ((size.h - surfaces::app_height(size.h)) / 2).max(36),
+                    ((size.h - surfaces::app_height(size.h)) / 2).max(surfaces::BAR),
                 ),
-                "org.luma.Finder" => (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(36)),
+                "org.luma.Finder" => (((size.w - 842) / 2).max(0), ((size.h - 528) / 2).max(surfaces::BAR)),
+                "org.luma.About" | "org.luma.Alert" => {
+                    let (w, h) = if app_id(&w) == "org.luma.About" {
+                        surfaces::ABOUT
+                    } else {
+                        surfaces::ALERT
+                    };
+                    // Slightly above the middle, where macOS places alerts.
+                    ((size.w - w) / 2, ((size.h - h) * 2 / 5).max(surfaces::BAR))
+                }
                 "org.gnome.Calculator" => ((size.w - 400).max(0), 46),
                 _ => {
                     self.publish();
@@ -877,6 +886,10 @@ fn main() -> Result<()> {
                     && wallpaper::replace(&mut state, &mut wallpaper, name, width, height).is_ok();
                 let _ = control.send_to(if ok { b"ok" } else { b"no" }, runtime.join("wall-reply"));
                 continue;
+            }
+            if msg == "log-out" {
+                // A clean exit tells the launcher to end the session.
+                return Ok(());
             }
             if msg == "status" {
                 state.notify_panel(if state.effects.glass {

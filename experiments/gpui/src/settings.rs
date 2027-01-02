@@ -217,6 +217,12 @@ impl Settings {
                 s.net = data;
                 s.busy = false;
                 s.net_message = None;
+                if s.pending.is_none()
+                    && let Some(target) = s.net.take_request()
+                {
+                    s.searching = false;
+                    s.pending = Some(target);
+                }
                 cx.notify()
             });
         })

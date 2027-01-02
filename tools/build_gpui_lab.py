@@ -85,7 +85,9 @@ def build(root):
     for directory in ["src", "locales"]:
         (root / directory).symlink_to(project / directory, target_is_directory=True)
     shutil.copy(project / "Cargo.lock", root)
-    (root / "Cargo.toml").write_text((project / "Cargo.toml").read_text()
+    manifest = (project / "Cargo.toml").read_text()
+    ui = project.parents[1] / "crates/luma-ui"
+    (root / "Cargo.toml").write_text(manifest.replace('"../../crates/luma-ui"', f'"{ui}"')
         + f'\n[patch.crates-io]\n{name} = {{ path = "{package}" }}\n')
     subprocess.run(["cargo", "tree", "--offline"], cwd=root,
                    stdout=subprocess.DEVNULL, check=True)

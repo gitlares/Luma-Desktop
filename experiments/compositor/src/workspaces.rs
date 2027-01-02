@@ -293,6 +293,9 @@ impl App {
                     "minimize" => self.hide(w),
                     "close" => top(&w).send_close(),
                     "fullscreen" => self.toggle_fullscreen(w),
+                    "hide" => self.execute(input::Shortcut::Hide),
+                    "quit" => self.execute(input::Shortcut::Quit),
+                    _ if op.starts_with("edit-") => self.type_command(&op[5..]),
                     _ => (),
                 }
             }

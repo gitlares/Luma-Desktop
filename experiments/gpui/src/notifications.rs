@@ -5,7 +5,7 @@ use super::*;
 use chrono::NaiveDate;
 use std::collections::VecDeque;
 
-pub const MENU: usize = 6;
+pub const MENU: usize = 13;
 const LIMIT: usize = 24;
 
 #[derive(Default)]
@@ -235,10 +235,10 @@ pub fn view(desk: &Entity<Desk>, center: &Center, height: f32) -> Div {
     div()
         .occlude()
         .absolute()
-        .top(px(36.))
+        .top(px(surfaces::BAR as f32))
         .right_0()
         .w(px(380.))
-        .h(px(height - 36.))
+        .h(px(height - surfaces::BAR as f32))
         .child(
             div()
                 .id("notification-center")

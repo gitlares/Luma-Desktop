@@ -272,8 +272,36 @@ The live image was tried on a MacBook with an HDMI monitor attached. The keyboar
 - The session never read the system keyboard layout, so libxkbcommon used US. The [launcher](../experiments/compositor/keyboard.sh) now passes it on, and an unavailable layout no longer prevents the session from starting. The [keyboard probe](../experiments/compositor/probe-keyboard.py) reads the keymap that a client receives. Typing on a physical keyboard has not been tested.
 - The compositor drives one output and preferred the built-in panel. It now prefers an external monitor and turns the other displays off. Magnolia has a single output, so this choice still needs the MacBook. A monitor plugged in later to a session that started on the panel has no effect yet.
 
-The terminal window also opened there without doing anything. Ptyxis starts its shell with `systemd-run --user --scope`, which looks for the service manager in `XDG_RUNTIME_DIR`. Each Luma session uses a private directory there, so Ptyxis showed a window with no shell. This was reproduced on Magnolia in a virtual session. With a link to the user's systemd directory the shell was ready within one second. The launcher also links PipeWire and PulseAudio, which were hidden for the same reason. Sound has not been tested.
+The terminal window also opened there without doing anything. Ptyxis starts its shell with `systemd-run --user --scope`, which looks for the service manager in `XDG_RUNTIME_DIR`. Each Luma session uses a private directory there, so Ptyxis showed a window with no shell. This was reproduced on Magnolia in a virtual session. With a link to the user's systemd directory the shell was ready within one second.
 
 On Magnolia's HDMI display, Ptyxis then ran two typed commands, including one with ñ from the Latin American layout, and Control+C stopped a running `sleep`. The output now opens before EGL, because software Mesa can otherwise take control of the display first. The live image work found and proposed that change. The capture shows account names and stays private.
 
 If the chosen display is unplugged or refuses the picture, the compositor now [moves to another one](../experiments/compositor/src/monitor.rs) and keeps every app open. It asks for the same picture size, so nothing has to be laid out again, and relies on the graphics driver to scale it on a laptop panel. The signal comes from a [kernel socket](../experiments/compositor/src/hotplug.rs) that stays silent otherwise. On Magnolia, a simulated unplug was noticed at once and left every app running. The driver's simulation could not bring the monitor back during the session, so the return was checked twice by forcing the connector state around a console switch. The picture came back both times with the same processes. Moving between two real displays, the scaling on the MacBook's panel and a real cable are untested.
+
+## January 1, 2027 · A menu bar that follows macOS, and About
+
+The bar was measured against macOS 27.3.1 on a 3456 × 2234 notched display: 33 points high, 13-point titles, 24-point menu rows and 11-point separators. Luma now uses 32 logical pixels, the same row metrics and a transparent background. Its text turns dark or light from three sampled rows of the wallpaper. The dedicated glass layer behind the bar was removed, so the compositor draws one lens less. Menus open on press, switch while sliding and choose on release. Each app in front gets its own menus with working Hide, Quit, Close, Minimize and full-screen commands. Known gaps are arrow keys inside menus, a Control Center, translucent menus and menus exported by other toolkits.
+
+The first menu adds About, System Settings, Sleep, Restart, Shut Down and Log Out. [About](../experiments/compositor/README.md#interaction-and-settings) names Intel Macs from a table of 99 identifiers compiled from Apple's support pages. It was checked in a virtual session with the firmware fields of a MacBookPro12,1 mounted over the real ones, not on a Mac. Wi-Fi, sound and battery are read by the panel in Rust. The clock no longer goes through the WebAssembly example, which started a process every minute to format the time. The simulated clock failure and its menu entries were removed with it. The reading time extension is unchanged.
+
+The checks found four faults, now fixed.
+
+- Cut from the Edit menu removed the text without reaching the clipboard when Notes had not received a press yet, because a Wayland selection needs the serial of one. The compositor now types the real shortcut into the focused window.
+- The Sound item never appeared on the physical display. The private runtime directory hid the PipeWire socket. The launcher now points PipeWire and PulseAudio clients to the user's directory.
+- Alerts replaced the name of the app in front with their own.
+- Abbreviated months were capitalized in Spanish.
+
+The physical comparison ran on Magnolia's HDMI output at 1920 × 1080, 75 Hz and 1× with English labels. The baseline is main a67cbea. Both sides used monitor builds with `notifications`, alternated twice in fresh sessions. Each desktop and Notes sample lasted 10 seconds, the menu and About samples 5. PSS and graphics memory cover the compositor, the panel and, where open, Notes and About. They exclude helper processes.
+
+| Scene | PSS before, MiB | PSS after, MiB | Graphics memory before, MiB | After, MiB |
+|---|---:|---:|---:|---:|
+| Desktop | 137.7, 136.1 | 134.3, 136.5 | 107.2 | 105.2 |
+| Notes | 164.5, 164.5 | 164.7, 164.7 | 143.2 | 141.2 |
+| Notes with a menu open | | 165.2, 165.1 | | 156.2 |
+| Notes and About | | 185.0, 185.3 | | 163.6 |
+
+Resident memory is unchanged within the spread of the runs. Graphics memory drops by 2 MiB without the bar lens. Away from a minute change the compositor presented no frames and used no measurable CPU, and the panel used about 0.1 ms per second, the same before and after. An open menu adds about 15 MiB of graphics memory while it is visible because the panel surface grows. About returns its memory when closed. The unstripped panel binary grew from 49,356,456 to 50,465,992 bytes. No dependency was added. An earlier run compared the new panel with itself through a stale build and was discarded.
+
+Captures: [before](screenshots/2027-01-01-menubar/base1-desktop.png), [after](screenshots/2027-01-01-menubar/new1-desktop.png), [menu](screenshots/2027-01-01-menubar/new1-menu.png) and [About](screenshots/2027-01-01-menubar/new1-about.png).
+
+Joining a network, turning Wi-Fi off, sleep, restart and shutdown have not been exercised on hardware. Neither has the battery item, since Magnolia has no battery.

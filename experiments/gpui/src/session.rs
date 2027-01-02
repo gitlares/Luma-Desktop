@@ -111,7 +111,10 @@ impl Desk {
                 );
                 Self::refresh_network(cx)
             }
-            "preferences" => self.prefs = settings::Preferences::load(),
+            "preferences" => {
+                self.prefs = settings::Preferences::load();
+                self.light = status::light_text();
+            }
             "launch-settings" => Self::launch_native("--settings", cx),
             "launch-network" => Self::launch_native("--settings-network", cx),
             "cancel-cycle" => self.cycle = None,
@@ -129,7 +132,7 @@ impl Desk {
             "launch-applications" => Self::launch_native("--applications", cx),
             "launch-search" => Self::launch_native("--search", cx),
             "launch-finder" => Self::launch_native("--finder", cx),
-            "launch-terminal" => Self::launch_external("ptyxis", cx),
+            "launch-terminal" => Self::launch_terminal(cx),
             _ => {
                 let mut parts = msg.split_whitespace();
                 if parts.next() != Some("state") {
