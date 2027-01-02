@@ -24,7 +24,7 @@ cleanup() {
     if [[ -n "${LUMA_PDF_SOCKET:-}" && "$(readlink "$LUMA_PDF_SOCKET" || :)" = "$rt/luma-pdf.sock" ]]; then
         rm -f "$LUMA_PDF_SOCKET"
     fi
-    rm -f "$rt/luma-pdf.sock"
+    rm -f "$rt/luma-pdf.sock" "$rt/luma-print.sock"
     rm -f "$rt"/{wall.png,wall.rgba,"$display","$display.lock",luma-control,lab-input,luma-panel,luma-notes,luma-settings,start-notes,open-apps,wall-top.raw,join-network,notes-text,notes-text.tmp,systemd,displays,displays.tmp,output-size}
     rm -f "$rt"/{wall-active,wall-active.tmp,wall-reply,preview-*.png,next-*.rgba,sized-*.rgba}
     if [[ -n "${LUMA_SOCKET:-}" ]]; then

@@ -1,5 +1,9 @@
 # Development log
 
+## January 2, 2027 · Native print jobs
+
+[Trazo and the shared API](luma-pdf.md#native-printing) use one immutable snapshot and deliver the last matching composition. [Virtual checks](screenshots/native-print-ce79218/README.md) covered unsaved edits, page ranges, landscape, multiple pages per sheet, saving and cancellation. Linux tests passed for the panel (88), Trazo (12) and Luma PDF (10 including the staged worker). Native GPUI parent export, physical printers and performance measurements remain open.
+
 ## January 2, 2027 · Printer-aware print sheet
 
 [Side-by-side print dialog](screenshots/print-3778cae/README.md) tested with GTK 3, CUPS and two simulated printer profiles. Local IPP detection filters controls by queue. The panel passed 86 tests, Trazo 12 and the compositor 49. The privileged uinput test was skipped. No physical printer validation.

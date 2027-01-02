@@ -21,6 +21,7 @@ struct Labels {
     new: &'static str,
     open: &'static str,
     save: &'static str,
+    print: &'static str,
     export_pdf: &'static str,
     save_as: &'static str,
     folder: &'static str,
@@ -40,7 +41,7 @@ struct Labels {
     recovered: &'static str,
     draft_error: &'static str,
     warning: &'static str,
-    errors: [&'static str; 6],
+    errors: [&'static str; 7],
 }
 fn labels(lang: &str) -> Labels {
     if lang.split(['-', '_', '.']).next() == Some("es") {
@@ -52,6 +53,7 @@ fn labels(lang: &str) -> Labels {
             open: "Abrir",
             save: "Guardar",
             save_as: "Guardar como",
+            print: "Imprimir…",
             export_pdf: "Exportar PDF",
             folder: "Carpeta",
             parent: "↑ Subir",
@@ -77,6 +79,7 @@ fn labels(lang: &str) -> Labels {
                 "El documento supera el límite de esta versión.",
                 "Guarda como .rtf para conservar el formato.",
                 "Usa .pdf y comprueba que la fuente admita todos los caracteres.",
+                "No se pudo imprimir. Comprueba la sesión de Luma y el destino.",
             ],
         }
     } else {
@@ -88,6 +91,7 @@ fn labels(lang: &str) -> Labels {
             open: "Open",
             save: "Save",
             save_as: "Save As",
+            print: "Print…",
             export_pdf: "Export PDF",
             folder: "Folder",
             parent: "↑ Up",
@@ -113,6 +117,7 @@ fn labels(lang: &str) -> Labels {
                 "This document exceeds the current limits.",
                 "Save as .rtf to keep formatting.",
                 "Use .pdf and check that the font supports all characters.",
+                "Could not print. Check the Luma session and destination.",
             ],
         }
     }
@@ -126,6 +131,7 @@ impl Labels {
             Problem::TooLarge => 3,
             Problem::Styled => 4,
             Problem::Pdf => 5,
+            Problem::Printing => 6,
         }]
     }
 }
@@ -162,6 +168,7 @@ enum TaskKind {
     Save,
     SaveAs,
     ExportPdf,
+    Print,
     Close,
     Cancel,
     Discard,
@@ -186,6 +193,7 @@ struct TrazoWindow {
     observed: gpdoc::Node,
     draft: Option<Draft>,
     awaiting: Option<String>,
+    printing: Option<Task<()>>,
     saving: bool,
     writing: bool,
     after_write: Option<TaskKind>,
@@ -448,6 +456,45 @@ impl TrazoWindow {
                 }
             }
             Later => w.remove_window(),
+            Print => {
+                if self.printing.is_some() {
+                    return Ok(());
+                }
+                let view = self.editor.read(cx);
+                if view.is_composing() {
+                    return Err(Problem::Unsupported);
+                }
+                let doc = view.editor().document().clone();
+                let name = self
+                    .file
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.file_stem())
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(self.labels.untitled)
+                    .to_owned();
+                self.printing = Some(cx.spawn(async move |this, cx| {
+                    let snapshot = cx
+                        .background_executor()
+                        .spawn(async move { files::pdf_content(&doc) })
+                        .await;
+                    let result = match snapshot {
+                        Ok(content) => luma_pdf::print::submit(name, move |layout| {
+                            luma_pdf::export::compose_print(&content, layout)
+                        })
+                        .await
+                        .map_err(|_| Problem::Printing),
+                        Err(problem) => Err(problem),
+                    };
+                    let _ = this.update(cx, |s, cx| {
+                        s.printing = None;
+                        if let Err(problem) = result {
+                            s.error = Some(problem)
+                        }
+                        cx.notify()
+                    });
+                }));
+            }
             Open | ExportPdf | SaveAs => self.prompt(action, w, cx),
             Submit => {
                 let Some(picker) = &self.field else {
@@ -543,6 +590,7 @@ impl TrazoWindow {
                 "w" => Close,
                 "q" => Quit,
                 "s" if self.field.is_some() => Submit,
+                "p" if !m.shift && !e.is_held && self.field.is_none() && !self.closing => Print,
                 "e" if m.shift && document_focused() => ExportPdf,
                 "s" if m.shift => SaveAs,
                 "s" => Save,
@@ -704,14 +752,19 @@ impl Render for TrazoWindow {
                 .child(self.button(l.discard, Discard, false, cx))
                 .child(self.button(l.save, Save, true, cx));
         } else {
+            let compact = f32::from(w.viewport_size().width) < 690.;
             for (label, action) in [
                 (l.new, New),
                 (l.open, Open),
                 (l.save, Save),
                 (l.save_as, SaveAs),
                 (l.export_pdf, ExportPdf),
+                (l.print, Print),
                 (l.find, Find),
             ] {
+                if compact && matches!(action, SaveAs | ExportPdf) {
+                    continue;
+                }
                 bar = bar.child(self.button(label, action, false, cx))
             }
             bar = bar.child(div().flex_1());
@@ -927,6 +980,7 @@ fn window(
                     awaiting,
                     writing: false,
                     after_write: None,
+                    printing: None,
                     saving: false,
                     approved: None,
                     handle: w.window_handle(),

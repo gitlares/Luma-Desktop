@@ -44,7 +44,15 @@ fn leaf(text: &str, pdf: bool) -> Option<String> {
     (name.len() <= 255).then_some(name)
 }
 
+#[derive(Default)]
+struct Live {
+    pending: Option<Task<()>>,
+    layout: Option<luma_pdf::print::Layout>,
+    result: Option<native::ResultFile>,
+}
+
 struct Dialog {
+    live: Live,
     options: Options,
     choice: Option<sheet::Choice>,
     saving: bool,
@@ -145,6 +153,7 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
                 }
             }
             let mut view = Dialog {
+                live: Live::default(),
                 viewer: None,
                 options: Options {
                     copies: 1,
@@ -206,6 +215,9 @@ pub(super) fn open(prompt: Prompt, cx: &mut App) -> bool {
             })
             .detach();
             view.folder = folder;
+            if view.native() {
+                view.options = Options::native_defaults();
+            }
             if let Preview::Prepare(orientation) = view.prompt.preview {
                 view.options.orientation = orientation;
             }
@@ -275,6 +287,86 @@ impl Dialog {
         }
         w.remove_window()
     }
+    fn current_layout(&mut self) -> Option<luma_pdf::print::Layout> {
+        self.options.pages = if self.custom {
+            self.range.text.clone()
+        } else {
+            String::new()
+        };
+        if self.custom && self.options.pages.trim().is_empty() {
+            return None;
+        }
+        self.options.native()
+    }
+    fn native(&self) -> bool {
+        matches!(self.prompt.preview, Preview::Native(_))
+    }
+    fn preview_file(&self) -> Option<Arc<fs::File>> {
+        match &self.prompt.preview {
+            Preview::Ready(f, _) => Some(f.clone()),
+            Preview::Native(_) => self.live.result.as_ref()?.as_ref().ok().cloned(),
+            _ => None,
+        }
+    }
+    // One in-flight composition per window. While it runs, edits coalesce.
+    // Both paint and confirmation check the current controls, including edits
+    // that arrived since the previous frame.
+    fn refresh(&mut self, cx: &mut Context<Self>) -> bool {
+        let Preview::Native(tx) = &self.prompt.preview else {
+            return true;
+        };
+        if self.saving {
+            return self.preview_file().is_some();
+        }
+        if self.probing || self.live.pending.is_some() {
+            return false;
+        }
+        let tx = tx.clone();
+        let layout = self.current_layout();
+        if self.live.layout == layout {
+            return self.preview_file().is_some();
+        }
+        self.thumbnails.clear();
+        self.viewer = None;
+        self.strip = Default::default();
+        self.pages = 1;
+        self.live.result = None;
+        self.live.layout = layout.clone();
+        let Some(layout) = layout else { return false };
+        let reply = Slot::new();
+        self.live.pending = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(120))
+                .await;
+            let needed = this
+                .update(cx, |s, cx| {
+                    if s.probing || s.current_layout().as_ref() != Some(&layout) {
+                        s.live = Live::default();
+                        cx.notify();
+                        return false;
+                    }
+                    true
+                })
+                .unwrap_or(false);
+            if !needed {
+                return;
+            }
+            let result = if tx
+                .send(native::Event::Render(layout, reply.clone()))
+                .is_ok()
+            {
+                reply.take().await
+            } else {
+                Err(io::ErrorKind::BrokenPipe)
+            };
+            let _ = this.update(cx, |s, cx| {
+                s.live.pending = None;
+                s.live.result = Some(result);
+                cx.notify()
+            });
+        }));
+        false
+    }
     fn review(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         match &self.prompt.preview {
             Preview::Unavailable => (),
@@ -293,7 +385,10 @@ impl Dialog {
                     cx.notify()
                 }
             }
-            Preview::Ready(file, _) => {
+            Preview::Ready(..) | Preview::Native(_) => {
+                let Some(file) = self.preview_file() else {
+                    return;
+                };
                 self.viewer = Some(luma_pdf::Viewer::open_file(
                     file.clone(),
                     (692., 454.),
@@ -317,7 +412,7 @@ impl Dialog {
             return;
         }
         if !self.saving {
-            if self.probing || !self.validate(cx) {
+            if self.probing || !self.validate(cx) || !self.refresh(cx) {
                 return;
             }
             if self.printer == 0 {

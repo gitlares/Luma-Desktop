@@ -44,14 +44,19 @@ impl Dialog {
         self.printer = i;
         self.saving = false;
         self.generation += 1;
-        self.range = Field::default();
-        self.custom = false;
+        if !self.native() {
+            self.range = Field::default();
+            self.custom = false;
+        }
         self.error = false;
         self.caps = None;
         self.options = Caps::default().defaults();
         self.probing = i != 0;
         cx.notify();
         if i == 0 {
+            if self.native() {
+                self.options = Options::native_defaults();
+            }
             if let Preview::Prepare(orientation) = self.prompt.preview {
                 self.options.orientation = orientation;
             }
@@ -72,6 +77,11 @@ impl Dialog {
                     s.probing = false;
                     s.caps = result;
                     s.options = result.unwrap_or_default().defaults();
+                    if s.native() {
+                        s.options.orientation = s.options.orientation.max(1);
+                        s.options.scale = 3;
+                        s.options.per_sheet = 1;
+                    }
                     cx.notify();
                 }
             });
@@ -79,13 +89,13 @@ impl Dialog {
         .detach();
     }
     pub(super) fn save_sheet(&mut self, cx: &mut Context<Self>) {
-        if self.printer != 0 {
+        if self.printer != 0 && !self.native() {
             self.select(0, cx);
             if self.saving {
                 return;
             }
         }
-        if !self.validate(cx) {
+        if !self.validate(cx) || !self.refresh(cx) {
             return;
         }
         self.saving = true;
@@ -148,6 +158,8 @@ impl Dialog {
         .size_full()
     }
     pub(super) fn sheet(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+        let ready = self.refresh(cx);
+        let native = self.native();
         let c = self.prefs.colors(w);
         let t = &ui().pdf;
         let button = |id: &'static str, label: &str, primary: bool| {
@@ -218,9 +230,31 @@ impl Dialog {
                 ..Default::default()
             }
         }
+        if native {
+            caps.ranges = true;
+            caps.orientation = 6;
+            caps.layout = 30;
+            if pdf {
+                caps.paper = 14;
+            }
+        }
         let o = &self.options;
-        if let Preview::Ready(file, _) = &self.prompt.preview {
-            sidebar = sidebar.child(self.tiles(file.clone(), cx))
+        if native && !ready {
+            let status = match &self.live.result {
+                Some(Err(io::ErrorKind::InvalidInput)) => &t.unavailable_pages,
+                Some(Err(_)) => &t.composition_failed,
+                _ if self.custom && self.live.layout.is_none() => &t.bad_range,
+                _ => &t.busy,
+            };
+            sidebar = sidebar.child(
+                div()
+                    .px(px(20.))
+                    .text_center()
+                    .text_color(c.muted)
+                    .child(status.clone()),
+            )
+        } else if let Some(file) = self.preview_file() {
+            sidebar = sidebar.child(self.tiles(file, cx))
         } else {
             let wide = o.orientation == 2;
             let (pw, ph) = match o.paper {
@@ -614,14 +648,17 @@ impl Dialog {
             rows.push(item);
             if self.choice == Some(kind) {
                 let mut menu = div().bg(c.card).rounded(px(8.)).p(px(4.)).mb(px(8.));
-                for (i, text) in labels.iter().enumerate() {
+                let fixed = native
+                    && (matches!(kind, Choice::Scale | Choice::Layout)
+                        || (pdf && kind == Choice::Paper));
+                for (i, text) in labels.iter().enumerate().skip(usize::from(fixed)) {
                     if i != 0 && (mask & (1 << i)) == 0 {
                         continue;
                     }
                     menu = menu.child(
                         row()
                             .id((id, i))
-                            .h(px(26.))
+                            .h(px(if fixed { 23. } else { 26. }))
                             .rounded(px(5.))
                             .gap(px(6.))
                             .px(px(8.))
@@ -676,7 +713,7 @@ impl Dialog {
             o.orientation,
             &[&t.auto, &t.portrait, &t.landscape],
         );
-        if pdf && prepare {
+        if native || (pdf && prepare) {
             pick(
                 Choice::Scale,
                 "scale",
@@ -711,7 +748,7 @@ impl Dialog {
                 )
                 .when(self.advanced, |d| d.child(group().children(rows)));
         }
-        if pdf && !prepare {
+        if pdf && !prepare && !native {
             pane = pane.child(
                 group().child(line(&t.prepared).child(div().text_color(c.muted).child("PDF"))),
             );
@@ -740,7 +777,7 @@ impl Dialog {
             )
             .child(
                 button("accept", action, true)
-                    .when(self.probing, |d| d.opacity(0.45))
+                    .when(self.probing || !ready, |d| d.opacity(0.45))
                     .on_click(cx.listener(|s, _, w, cx| s.accept(w, cx))),
             );
         frame.child(sidebar).child(
