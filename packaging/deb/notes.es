@@ -1,1 +1,1 @@
-Notas confirma el guardado local. | Trazo busca palabras completas o ignora mayúsculas. | Nuevo icono y esquinas de Trazo. | El actualizador muestra versiones Alpha.
+Gestiona usuarios y bloqueo de pantalla en Ajustes. | Arrastra aplicaciones al escritorio o al Dock. Descargas y Papelera están en el Dock. | Exporta PDF desde Trazo, previsualízalos en Archivos y guarda impresiones como PDF.
