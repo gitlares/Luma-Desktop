@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Name[es]=Calculadora
+Comment=Calculate numbers and percentages
+Comment[es]=Calcular cantidades y porcentajes
+Exec=luma-calculator
+TryExec=luma-calculator
+Icon=org.luma.Calculator
+Terminal=false
+Categories=Utility;Calculator;

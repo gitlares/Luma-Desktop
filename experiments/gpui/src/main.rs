@@ -1,4 +1,5 @@
 mod dock;
+const CALCULATOR_ID: &str = "org.luma.Calculator";
 use dock::Dock;
 mod about;
 mod applications;
@@ -497,14 +498,17 @@ impl Desk {
             .detach();
     }
 
-    fn launch_external(
-        command: impl AsRef<std::ffi::OsStr> + Send + 'static,
-        cx: &mut Context<Self>,
-    ) {
+    fn launch_calculator(cx: &mut Context<Self>) {
         cx.background_executor()
             .spawn(async move {
-                if let Ok(mut app) = Command::new(command).spawn() {
-                    let _ = app.wait();
+                let binary = "luma-calculator";
+                let command = std::env::current_exe()
+                    .ok()
+                    .map(|path| path.with_file_name(binary))
+                    .filter(|path| path.is_file())
+                    .unwrap_or_else(|| binary.into());
+                if let Err(err) = Command::new(command).status() {
+                    eprintln!("Luma Calculator: {err}");
                 }
             })
             .detach();
@@ -537,7 +541,7 @@ impl Desk {
             }
             Action::Settings => window_command("settings", ""),
             Action::Network => window_command("settings-network", ""),
-            Action::Calculator => Self::launch_external("gnome-calculator", cx),
+            Action::Calculator => Self::launch_calculator(cx),
             Action::Applications => window_command("applications", ""),
             Action::Finder => Self::launch_native("--finder", cx),
             Action::Terminal => Self::launch_terminal(cx),

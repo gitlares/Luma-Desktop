@@ -66,6 +66,9 @@ fn owners<'a>(app: &str, front: &'a str) -> Vec<&'a str> {
     }
 }
 fn app_name(d: &Desk) -> Option<String> {
+    if d.running.front == CALCULATOR_ID {
+        return Some(ui().calculator.clone());
+    }
     let known = match d.app.as_str() {
         "finder" => &ui().finder,
         "notes" => &ui().notes,

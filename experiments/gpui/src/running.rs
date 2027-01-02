@@ -48,7 +48,13 @@ fn order(pins: &[String], ids: &[String]) -> Vec<String> {
         }
         // Older panel builds could pin the native client before it shared slot T.
         // About and alerts have no Dock icon, as on macOS.
-        if !["org.luma.Terminal", "org.luma.About", "org.luma.Alert"].contains(&id.as_str())
+        if ![
+            CALCULATOR_ID,
+            "org.luma.Terminal",
+            "org.luma.About",
+            "org.luma.Alert",
+        ]
+        .contains(&id.as_str())
             && valid_id(id)
             && !PINS.iter().any(|p| p.1 == id)
             && !list.contains(id)
@@ -60,6 +66,10 @@ fn order(pins: &[String], ids: &[String]) -> Vec<String> {
 }
 
 impl Running {
+    pub fn has(&self, id: &str) -> bool {
+        self.ids.iter().any(|x| x == id)
+    }
+
     pub fn update(&mut self, front: &str, ids: Vec<String>, cx: &mut Context<Desk>) -> bool {
         let changed = self.front != front;
         self.front = front.into();
@@ -157,6 +167,7 @@ fn pins_precede_running_windows_and_survive_close() {
         "brave-browser".into(),
         "blender".into(),
         "brave-browser".into(),
+        CALCULATOR_ID.into(),
         "org.luma.Notes".into(),
         "org.gnome.Ptyxis".into(),
         "org.luma.Terminal".into(),

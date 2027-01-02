@@ -118,7 +118,7 @@ fn app_tile(code: char, n: f32, in_dock: bool) -> Div {
         _ => None,
     };
     if let Some(cache) = cache
-        && let Some(path) = cache.get_or_init(|| installed(PINS.iter().find(|p| p.0 == code)?.1))
+        && let Some(path) = cache.get_or_init(|| installed(CALCULATOR_ID))
     {
         return tile.child(img(path.clone()).size_full().object_fit(ObjectFit::Contain));
     }
