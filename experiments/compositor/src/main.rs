@@ -802,6 +802,8 @@ fn main() -> Result<()> {
     let mut next = epoch;
     #[cfg(not(feature = "vulkan-lab"))]
     let mut first = true;
+    #[cfg(feature = "monitor")]
+    let software = software(&mut state.renderer);
     #[cfg(not(feature = "vulkan-lab"))]
     let mut preview = preview::Preview::new(&runtime, width, height)?;
     loop {
@@ -1046,6 +1048,8 @@ fn main() -> Result<()> {
                     &extra,
                     [0.14, 0.12, 0.26, 1.],
                 )?;
+                #[cfg(feature = "monitor")]
+                let drawn = software.then(|| result.sync.clone());
                 if first {
                     wallpaper::release_staging_pages();
                 }
@@ -1061,6 +1065,9 @@ fn main() -> Result<()> {
                 drop(fb);
                 #[cfg(feature = "monitor")]
                 if let Some(m) = monitor.as_mut() {
+                    if let Some(drawn) = drawn {
+                        let _ = drawn.wait();
+                    }
                     if result.damage.is_some() && !m.present()? {
                         state.dirty = true;
                     }
@@ -1077,4 +1084,23 @@ fn main() -> Result<()> {
         }
         display.flush_clients()?;
     }
+}
+
+/// Virtual displays copy the picture as soon as it is presented. A processor that draws in
+/// the background would leave it half finished there. Graphics cards order this themselves.
+#[cfg(feature = "monitor")]
+fn software(renderer: &mut GlesRenderer) -> bool {
+    use smithay::backend::renderer::gles::ffi;
+    renderer
+        .with_context(|gl| {
+            // The driver owns this string for the lifetime of the context.
+            let name = unsafe { gl.GetString(ffi::RENDERER) };
+            !name.is_null()
+                && ["llvmpipe", "softpipe"].iter().any(|n| {
+                    unsafe { std::ffi::CStr::from_ptr(name.cast()) }
+                        .to_string_lossy()
+                        .starts_with(n)
+                })
+        })
+        .unwrap_or(false)
 }

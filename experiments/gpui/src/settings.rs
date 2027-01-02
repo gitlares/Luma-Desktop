@@ -3,6 +3,8 @@ use super::*;
 #[path = "appearance.rs"]
 mod appearance;
 pub use appearance::{Colors, Theme};
+#[path = "users.rs"]
+pub mod users;
 
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
@@ -115,6 +117,7 @@ pub(super) struct Settings {
     busy: bool,
     password: String,
     net_message: Option<&'static str>,
+    users: users::Users,
 }
 pub fn run(network: bool) {
     gpui_platform::application().run(move |cx: &mut App| {
@@ -164,7 +167,9 @@ pub fn run(network: bool) {
                         busy: false,
                         password: String::new(),
                         net_message: None,
+                        users: Default::default(),
                     };
+                    view.users.load();
                     if let Some(control) = std::env::var_os("LUMA_CONTROL")
                         && let Some(dir) = std::path::Path::new(&control).parent()
                         && let Ok(socket) =
@@ -452,13 +457,14 @@ impl Settings {
         }
         cx.notify();
     }
-    fn categories() -> [&'static str; 5] {
+    fn categories() -> [&'static str; 6] {
         [
             &ui().desktop_dock,
             &ui().menu_bar,
             &ui().network,
             &ui().wallpaper,
             &ui().appearance,
+            &ui().users.title,
         ]
     }
     fn matches(&self, i: usize) -> bool {
@@ -468,6 +474,11 @@ impl Settings {
             1 => [&ui().clock, &ui().date, &ui().day],
             appearance::PAGE => [&ui().theme, &ui().glass_label, &ui().color],
             wallpaper::PAGE => [&ui().magnolia, &ui().eclipse, &ui().indigo],
+            users::PAGE => [
+                &ui().users.password,
+                &ui().users.auto,
+                &ui().users.administrator,
+            ],
             _ => ["Wi-Fi", "Ethernet", &ui().status],
         };
         Self::categories()[i].to_lowercase().contains(&q)
@@ -498,6 +509,7 @@ impl Settings {
     }
     fn show(&mut self, i: usize, cx: &mut Context<Self>) {
         self.cancel_join();
+        self.users.load();
         self.page = i;
         if i == wallpaper::PAGE {
             self.load_gallery(cx);
@@ -509,6 +521,10 @@ impl Settings {
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
+        if self.users.modal() {
+            self.users_key(e, cx);
+            return;
+        }
         if let Some(ap) = &self.pending {
             match k.key.as_str() {
                 "escape" => self.cancel_join(),
@@ -722,10 +738,32 @@ impl Render for Settings {
                     })),
             );
         if self.query.is_empty() {
-            side=side.child(row().mx(px(17.)).gap(px(8.)).mb(px(20.))
-                .child(row().size(px(38.)).justify_center().rounded_full().bg(rgb(0x969da9))
-                    .child(mark(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="11" r="6"/><path d="M4 26C5 17 27 17 28 26Q16 34 4 26"/></svg>"#,34.)))
-                .child(div().child(strong().child("Luma Desktop")).child(div().text_color(c.muted).text_size(px(12.)).child(ui().local_account.as_str()))));
+            let me = self.users.me();
+            side = side.child(
+                row()
+                    .id("account")
+                    .mx(px(17.))
+                    .mb(px(20.))
+                    .gap(px(8.))
+                    .cursor_pointer()
+                    .children(me.map(|a| accounts::avatar(a, 38.)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .child(
+                                strong()
+                                    .truncate()
+                                    .child(me.map_or("Luma Desktop".into(), |a| a.full.clone())),
+                            )
+                            .child(
+                                div()
+                                    .text_color(c.muted)
+                                    .text_size(px(12.))
+                                    .child(ui().local_account.as_str()),
+                            ),
+                    )
+                    .on_click(cx.listener(|s, _, _, cx| s.select(users::PAGE, cx))),
+            );
         }
         for (i, glyph, color) in [
             (2, network::WIFI, 0x078dff),
@@ -733,6 +771,7 @@ impl Render for Settings {
             (0, MONITOR, 0x171719),
             (1, BAR, 0x929298),
             (wallpaper::PAGE, wallpaper::SYMBOL, 0x05b7da),
+            (users::PAGE, users::SYMBOL, 0x3f8cf4),
         ] {
             if !self.matches(i) {
                 continue;
@@ -885,6 +924,7 @@ impl Render for Settings {
                 }
                 appearance::PAGE => content = content.child(self.appearance(cx)),
                 wallpaper::PAGE => content = content.child(self.gallery_view(cx)),
+                users::PAGE => content = content.child(self.users_view(cx)),
                 _ => content = content.child(self.network_view(cx)),
             }
         }
@@ -937,6 +977,7 @@ impl Render for Settings {
                             .child(content),
                     ),
             )
+            .children(self.users_overlay(cx))
     }
 }
 #[::core::prelude::v1::test]

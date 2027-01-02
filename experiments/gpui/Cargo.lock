@@ -2869,6 +2869,7 @@ dependencies = [
  "gpui_platform",
  "luma-ui",
  "serde",
+ "serde_json",
  "toml 1.2.3+spec-1.1.0",
  "wasmi",
  "zbus 6.12.0",

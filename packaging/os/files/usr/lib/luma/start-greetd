@@ -1,0 +1,27 @@
+#!/bin/sh
+# Start greetd with Luma's login screen and the automatic login chosen in Settings.
+# /etc/luma/autologin holds an account name, or nothing for none. Without the file, the
+# [initial_session] of /etc/greetd/luma.toml stays in charge, as on live media.
+# Anything unexpected falls back to that file, so that a login always exists.
+set -u
+base=/etc/greetd/luma.toml
+out=/run/luma-greetd.toml
+write() {
+    umask 022
+    [ -x /usr/bin/luma-greeter ] && [ -r "$base" ] || return 1
+    if [ -f /etc/luma/autologin ]; then
+        sed '/^\[initial_session\]/,/^\[/ { /^\[initial_session\]/d; /^\[/!d; }' "$base"
+    else
+        cat "$base"
+    fi | sed 's|^command = "tuigreet .*|command = "/usr/bin/luma-greeter"|' >"$out" || return 1
+    grep -q '^\[default_session\]' "$out" || return 1
+    [ -f /etc/luma/autologin ] || return 0
+    user=$(head -n 1 /etc/luma/autologin)
+    case $user in
+    ''|root|*[!a-z0-9_-]*) ;;
+    *) ! getent passwd "$user" >/dev/null ||
+        printf '\n[initial_session]\ncommand = "/usr/bin/luma-session"\nuser = "%s"\n' "$user" >>"$out" ;;
+    esac
+}
+if write; then base=$out; fi
+exec /usr/sbin/greetd --config "$base"

@@ -32,6 +32,29 @@ Both Vulkan variants share a [scene and damage tracker](../experiments/composito
 
 The [wgpu Vulkan HAL](https://docs.rs/wgpu-hal/31.0.1/wgpu_hal/vulkan/struct.Device.html#method.texture_from_dmabuf_fd) also exposes single-plane image import. The trial deliberately uses linear buffers through [externally owned Vulkan handles](https://docs.rs/wgpu-hal/31.0.1/wgpu_hal/vulkan/struct.Buffer.html#method.from_raw_externally_owned) and [wgpu's HAL interface](https://docs.rs/wgpu/31.0.1/wgpu/struct.Device.html#method.create_buffer_from_hal) to hold the input representation constant. It does not establish the cost of tiled image sampling or a shared in-process device. Reconsider the default after wider client validation and repeated [physical tests](renderer-lab.md).
 
+### ADR 005 · Accounts and the login screen
+
+Proposed on January 2, 2027. The owner asked for a graphical login screen and a Users & Groups pane. Merging it also needs approval for the `accountsservice` package.
+
+Luma keeps no account data or passwords. Ubuntu's own parts do the work, and Luma draws the windows.
+
+| Task | Owner |
+|---|---|
+| Check the password and open the session | greetd with PAM. The login screen only speaks its protocol. |
+| Create, edit and delete accounts | AccountsService over D-Bus, started on demand. |
+| Ask an administrator for permission | polkit. Settings registers its own authentication agent only while a change is pending. |
+| Change your own password | `/usr/bin/passwd`, with both passwords on standard input. |
+| Choose who logs in automatically | A systemd template that writes `/etc/luma/autologin`, behind polkit. |
+
+- Passwords travel through pipes, sockets and D-Bus only. They never appear in arguments, files or logs, and the buffers Luma owns are wiped after use. AccountsService receives a yescrypt hash.
+- Luma refuses to delete or demote the last administrator.
+- The login screen is a fullscreen client of the same compositor. It runs as greetd's own user, starts no session and exits after login, so it adds no resident process.
+- If the login screen does not draw in time or stops, tuigreet takes its place. The other consoles keep their text login, and `luma.text` on the kernel command line skips the graphical screen.
+
+Alternatives: GDM brings GNOME Shell and its memory. SDDM brings Qt. Writing to `/etc/shadow` from a Luma helper would duplicate security code that Ubuntu already maintains. A failure of AccountsService on a supported system, or a second desktop that needs the same pane, would reopen the decision.
+
+Lock screen, fast user switching, guest access and editing groups are not included.
+
 ## Compatibility targets
 
 | Client | Preferred behavior | Limitation or next check |

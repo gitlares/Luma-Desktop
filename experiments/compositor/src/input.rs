@@ -56,6 +56,10 @@ fn shortcut(m: &ModifiersState, sym: u32) -> Option<Shortcut> {
         _ => None,
     }
 }
+fn greeter() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LUMA_GREETER").is_some())
+}
 fn same_app(a: &Window, b: &Window) -> bool {
     let id = app_id(a);
     !id.is_empty()
@@ -264,6 +268,11 @@ impl App {
                     {
                         app.down.push(code);
                         return FilterResult::Intercept(Some(action));
+                    }
+                    // The login screen has no windows to manage.
+                    if greeter() {
+                        app.desktops.last_press = Some(serial);
+                        return FilterResult::Forward;
                     }
                     if app.cycle.is_some() && k.modified_sym().raw() == KEY_Escape {
                         app.down.push(code);

@@ -1,8 +1,14 @@
 mod dock;
 use dock::Dock;
 mod about;
+mod accounts;
+#[cfg(feature = "notifications")]
+mod authority;
 mod applications;
 mod chrome;
+mod field;
+mod greetd;
+mod greeter;
 #[path = "../../dock_layout.rs"]
 mod dock_layout;
 mod finder;
@@ -87,6 +93,10 @@ fn main() {
     }
     if let Some("--settings" | "--settings-network") = args.get(1).map(String::as_str) {
         settings::run(args[1] == "--settings-network");
+        return;
+    }
+    if args.get(1).is_some_and(|s| s == "--greeter") {
+        greeter::run();
         return;
     }
     if args.get(1).is_some_and(|s| s == "--finder") {

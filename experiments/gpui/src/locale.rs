@@ -158,6 +158,7 @@ pub struct Messages {
     pub date_format: String,
     pub days: [String; 7],
     pub short_months: [String; 12],
+    pub users: crate::settings::users::Text,
 }
 
 const EN: &str = include_str!("../locales/en.toml");

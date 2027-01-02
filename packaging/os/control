@@ -2,9 +2,9 @@ Package: luma-os
 Version: @VERSION@
 Architecture: all
 Maintainer: Luma Desktop <noreply@luma.invalid>
-Depends: luma-desktop, greetd, login, tuigreet, network-manager, ptyxis
+Depends: luma-desktop (= @VERSION@), accountsservice, greetd, login, passwd, polkitd, tuigreet, network-manager, ptyxis
 Section: metapackages
 Priority: optional
 Description: System setup for machines that run only Luma (experimental)
- Text login that starts Luma, automatic login on live media and the Broadcom
+ Login screen with a text login behind it, automatic login on live media and the Broadcom
  Wi-Fi driver selection used by older Intel Macs.
