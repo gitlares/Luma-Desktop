@@ -19,6 +19,12 @@ head -c 2500000 /dev/zero >"$HOME/archive.zip"
 mkdir "$HOME/.lab"
 printf one >"$HOME/.lab/img1.txt"
 printf two >"$HOME/.lab/img2.txt"
+# Files for the copy question and the system's preview tools.
+mkdir -p "$HOME/.media/sub"
+printf new >"$HOME/.media/a.txt"
+printf old >"$HOME/.media/sub/a.txt"
+magick -size 600x800 xc:white -fill '#3366cc' -draw 'rectangle 60,60 540,240' "$HOME/.media/page.pdf"
+ffmpeg -loglevel error -f lavfi -i testsrc=size=640x360:rate=10 -t 2 -pix_fmt yuv420p "$HOME/.media/clip.mp4"
 unset DISPLAY WAYLAND_SOCKET SWAYSOCK LUMA_DIRECT LUMA_WALLPAPER LUMA_BACKGROUND_RGBA DBUS_SESSION_BUS_ADDRESS
 export WAYLAND_DISPLAY=wayland-luma LUMA_PREVIEW=1 LUMA_KEYBOARD=mac WGPU_BACKEND=vulkan
 export LUMA_MODE="${LUMA_MODE:-1920x1080}" LUMA_SCALE="${LUMA_SCALE:-1}" LUMA_CONTROL="$XDG_RUNTIME_DIR/luma-control"

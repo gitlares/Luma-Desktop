@@ -229,29 +229,139 @@ pub fn set_tags(path: &Path, tags: &[Tag]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// Desktop file IDs of the applications that declare they open this file.
-pub fn handlers(path: &Path) -> Vec<String> {
-    let run = |args: &[&std::ffi::OsStr]| {
-        Command::new("gio")
-            .args(args)
-            .stdin(Stdio::null())
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-            .unwrap_or_default()
-    };
-    let info = run(&[
+fn gio(args: &[&std::ffi::OsStr]) -> String {
+    Command::new("gio")
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+fn attribute(path: &Path, name: &str) -> Option<String> {
+    let info = gio(&[
         "info".as_ref(),
         "-a".as_ref(),
-        "standard::content-type".as_ref(),
+        name.as_ref(),
         path.as_os_str(),
     ]);
-    let Some(kind) = info
+    let prefix = format!("{name}: ");
+    info.lines()
+        .find_map(|l| l.trim_start().strip_prefix(&prefix))
+        .map(str::to_owned)
+}
+
+/// GIO prints bytes outside ASCII as `\xNN`.
+fn unescape(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i..].starts_with(b"\\x")
+            && let Some(hex) = text.get(i + 2..i + 4)
+            && let Ok(b) = u8::from_str_radix(hex, 16)
+        {
+            out.push(b);
+            i += 4;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub fn comment(path: &Path) -> String {
+    attribute(path, "xattr::xdg.comment")
+        .map(|v| unescape(&v))
+        .unwrap_or_default()
+}
+
+pub fn set_comment(path: &Path, text: &str) -> bool {
+    let mut command = Command::new("gio");
+    command.arg("set");
+    if text.is_empty() {
+        command.arg("-d").arg(path).arg("xattr::xdg.comment");
+    } else {
+        // GIO reads `\xNN` back as a byte, so a typed backslash is escaped.
+        command
+            .args(["-t", "string"])
+            .arg(path)
+            .arg("xattr::xdg.comment")
+            .arg(text.replace('\\', "\\x5c"));
+    }
+    command
+        .stdin(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Make an application the default for every file of this one's type.
+pub fn set_default(path: &Path, desktop: &str) -> bool {
+    attribute(path, "standard::content-type").is_some_and(|kind| {
+        Command::new("gio")
+            .args(["mime", &kind, desktop])
+            .stdin(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
+/// Pictures of a PDF's first pages or a still of a video, made by the system's
+/// own tools. Nothing when a tool is missing or the file is something else.
+pub fn pictures(path: &Path) -> Option<Vec<PathBuf>> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    let pdf = extension == "pdf";
+    if !pdf && !["mp4", "m4v", "mov", "mkv", "webm", "avi"].contains(&extension.as_str()) {
+        return None;
+    }
+    let root = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?)
+        .join(format!("luma-preview-{}", std::process::id()));
+    let mut hash = DefaultHasher::new();
+    (path, path.metadata().ok()?.modified().ok()).hash(&mut hash);
+    let dir = root.join(format!("{:x}", hash.finish()));
+    // Only the latest preview is kept on disk.
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&dir).ok()?;
+    let mut command = if pdf {
+        let mut command = Command::new("pdftoppm");
+        command.args(["-png", "-r", "72", "-f", "1", "-l", "10"]);
+        command.arg(path).arg(dir.join("page"));
+        command
+    } else {
+        let mut command = Command::new("totem-video-thumbnailer");
+        command.args(["-s", "960"]).arg(path);
+        command.arg(dir.join("frame.png"));
+        command
+    };
+    command.stdin(Stdio::null()).status().ok()?;
+    let mut made: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    made.sort();
+    (!made.is_empty()).then_some(made)
+}
+
+/// Mount a network address and return where its files appear.
+pub fn connect(address: &str) -> Option<PathBuf> {
+    // Without input, an address that needs a password fails instead of waiting.
+    gio(&["mount".as_ref(), "--".as_ref(), address.as_ref()]);
+    gio(&["info".as_ref(), "--".as_ref(), address.as_ref()])
         .lines()
-        .find_map(|l| l.trim().strip_prefix("standard::content-type: "))
-    else {
+        .find_map(|l| l.strip_prefix("local path: "))
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+}
+
+/// Desktop file IDs of the applications that declare they open this file.
+pub fn handlers(path: &Path) -> Vec<String> {
+    let Some(kind) = attribute(path, "standard::content-type") else {
         return vec![];
     };
-    let mut found: Vec<String> = run(&["mime".as_ref(), kind.as_ref()])
+    let mut found: Vec<String> = gio(&["mime".as_ref(), kind.as_ref()])
         .lines()
         .map(str::trim)
         .filter_map(|l| l.rsplit(' ').next())
@@ -353,5 +463,10 @@ mod tests {
             parse_tags("a b\t3\t(regular)\txattr::xdg.tags=Blue,Red,Other\nc\t0\t(regular)\t\n");
         assert_eq!(tags.len(), 1);
         assert_eq!(tags["a b"], [Tag::Red, Tag::Blue]);
+    }
+
+    #[test]
+    fn comments_read_back_as_typed() {
+        assert_eq!(unescape("a\\xc3\\xb1o \\x5cx41"), "año \\x41");
     }
 }

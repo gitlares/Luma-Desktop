@@ -483,3 +483,9 @@ Virtual measurements on Magnolia, 1920 × 1080, six small files in the home fold
 | After | 58604, 58849, 59120 | 0, 0, 1 | 53763592 |
 
 The runs overlap, so no memory difference is claimed. Graphics memory, latency and photo folders were not measured.
+
+## January 2, 2027 · Files: conflicts, Get Info and previews
+
+Copies and moves report progress and can be stopped. Taken names offer Skip, Merge, Replace and Keep Both. Folders can keep their own view. Get Info edits permissions and comments and summarizes several items. Quick Look shows PDF pages and video stills through the system's `pdftoppm` and `totem-video-thumbnailer`. Connect to Server mounts addresses that need no password through `gio`. No new Cargo dependency.
+
+On Magnolia, 65 GPUI tests and the 29 checks of `probe-finder.sh` passed in a virtual session. Connect to Server was not tried against a server. No new resource measurements.

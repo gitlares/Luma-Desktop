@@ -199,7 +199,8 @@ impl Finder {
                     cx,
                 )),
             ),
-            Sheet::OpenWith { apps, .. } => {
+            Sheet::OpenWith { apps, always, .. } => {
+                let mark = if *always { "☑" } else { "☐" };
                 let mut list = div()
                     .id("handlers")
                     .max_h(px(260.))
@@ -230,6 +231,18 @@ impl Finder {
                         d.child(div().text_color(muted).child(t.no_apps.clone()))
                     })
                     .child(list)
+                    .child(
+                        div()
+                            .id("always-open")
+                            .cursor_pointer()
+                            .child(format!("{mark} {}", t.always_open))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if let Some(Sheet::OpenWith { always, .. }) = &mut s.sheet {
+                                    *always = !*always;
+                                    cx.notify();
+                                }
+                            })),
+                    )
                     .child(buttons().child(cancel()))
             }
             Sheet::Settings => {
