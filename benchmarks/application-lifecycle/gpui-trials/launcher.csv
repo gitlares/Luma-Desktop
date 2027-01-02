@@ -1,0 +1,13 @@
+variant,scene,pss_mib,processes
+standalone,idle,123.06,17
+standalone,open,147.28,18
+standalone,closed-1,124.58,17
+standalone,closed-10,124.71,17
+standalone,closed-50,123.95,17
+standalone,closed-100,123.54,17
+panel,idle,122.91,17
+panel,open,125.88,17
+panel,closed-1,125.92,17
+panel,closed-10,127.42,17
+panel,closed-50,127.73,17
+panel,closed-100,127.94,17

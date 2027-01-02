@@ -1,0 +1,101 @@
+scene,comparison,changed_pixels,max_channel_delta,bounds_exclusive
+appearance-accent,before vs after,1,1,540 269 541 270
+appearance-accent,before vs before-2,0,0,
+appearance-accent,after vs after-2,1,1,540 269 541 270
+appearance-accent,before-2 vs after-2,0,0,
+appearance-appearance,before vs after,2,1,540 269 691 432
+appearance-appearance,before vs before-2,2,1,540 269 691 432
+appearance-appearance,after vs after-2,2,1,540 269 691 432
+appearance-appearance,before-2 vs after-2,2,1,540 269 691 432
+appearance-back,before vs after,1,1,540 269 541 270
+appearance-back,before vs before-2,1,1,540 269 541 270
+appearance-back,after vs after-2,1,1,540 269 541 270
+appearance-back,before-2 vs after-2,1,1,540 269 541 270
+appearance-dark,before vs after,0,0,
+appearance-dark,before vs before-2,0,0,
+appearance-dark,after vs after-2,0,0,
+appearance-dark,before-2 vs after-2,0,0,
+appearance-dock-options,before vs after,1,1,540 269 541 270
+appearance-dock-options,before vs before-2,1,1,540 269 541 270
+appearance-dock-options,after vs after-2,1,1,540 269 541 270
+appearance-dock-options,before-2 vs after-2,1,1,540 269 541 270
+appearance-forward,before vs after,1,1,540 269 541 270
+appearance-forward,before vs before-2,1,1,540 269 541 270
+appearance-forward,after vs after-2,1,1,540 269 541 270
+appearance-forward,before-2 vs after-2,1,1,540 269 541 270
+appearance-light,before vs after,1,1,540 269 541 270
+appearance-light,before vs before-2,0,0,
+appearance-light,after vs after-2,1,1,540 269 541 270
+appearance-light,before-2 vs after-2,0,0,
+appearance-tinted,before vs after,1,1,540 269 541 270
+appearance-tinted,before vs before-2,1,1,540 269 541 270
+appearance-tinted,after vs after-2,1,1,540 269 541 270
+appearance-tinted,before-2 vs after-2,1,1,540 269 541 270
+appearance,before vs after,1,1,540 269 541 270
+appearance,before vs before-2,1,1,540 269 541 270
+appearance,after vs after-2,1,1,540 269 541 270
+appearance,before-2 vs after-2,1,1,540 269 541 270
+launcher-after-settings,before vs after,0,0,
+launcher-after-settings,before vs before-2,0,0,
+launcher-after-settings,after vs after-2,0,0,
+launcher-after-settings,before-2 vs after-2,0,0,
+launcher-apps,before vs after,9,1,844 250 1380 820
+launcher-apps,before vs before-2,8,1,844 602 1074 820
+launcher-apps,after vs after-2,4,1,1073 606 1188 633
+launcher-apps,before-2 vs after-2,5,1,1073 250 1380 633
+launcher-compact,before vs after,0,0,
+launcher-compact,before vs before-2,0,0,
+launcher-compact,after vs after-2,0,0,
+launcher-compact,before-2 vs after-2,0,0,
+launcher-development,before vs after,8,1,729 386 730 394
+launcher-development,before vs before-2,8,1,729 386 730 394
+launcher-development,after vs after-2,0,0,
+launcher-development,before-2 vs after-2,0,0,
+launcher-dismissed,before vs after,0,0,
+launcher-dismissed,before vs before-2,0,0,
+launcher-dismissed,after vs after-2,0,0,
+launcher-dismissed,before-2 vs after-2,0,0,
+launcher-editing,before vs after,0,0,
+launcher-editing,before vs before-2,0,0,
+launcher-editing,after vs after-2,0,0,
+launcher-editing,before-2 vs after-2,0,0,
+launcher-expanded,before vs after,5,1,1073 250 1380 633
+launcher-expanded,before vs before-2,5,1,1073 250 1380 633
+launcher-expanded,after vs after-2,0,0,
+launcher-expanded,before-2 vs after-2,0,0,
+launcher-filtered,before vs after,0,0,
+launcher-filtered,before vs before-2,0,0,
+launcher-filtered,after vs after-2,0,0,
+launcher-filtered,before-2 vs after-2,0,0,
+launcher-fixture,before vs after,0,0,
+launcher-fixture,before vs before-2,0,0,
+launcher-fixture,after vs after-2,0,0,
+launcher-fixture,before-2 vs after-2,0,0,
+launcher-folded,before vs after,0,0,
+launcher-folded,before vs before-2,0,0,
+launcher-folded,after vs after-2,0,0,
+launcher-folded,before-2 vs after-2,0,0,
+launcher-next,before vs after,8,1,844 602 1074 820
+launcher-next,before vs before-2,8,1,844 602 1074 820
+launcher-next,after vs after-2,4,1,1073 606 1188 633
+launcher-next,before-2 vs after-2,4,1,1073 606 1188 633
+launcher-notes,before vs after,0,0,
+launcher-notes,before vs before-2,0,0,
+launcher-notes,after vs after-2,0,0,
+launcher-notes,before-2 vs after-2,0,0,
+launcher-reopened,before vs after,4,1,1073 606 1188 633
+launcher-reopened,before vs before-2,4,1,1073 606 1188 633
+launcher-reopened,after vs after-2,0,0,
+launcher-reopened,before-2 vs after-2,0,0,
+launcher-returned,before vs after,0,0,
+launcher-returned,before vs before-2,0,0,
+launcher-returned,after vs after-2,0,0,
+launcher-returned,before-2 vs after-2,0,0,
+launcher-settings,before vs after,0,0,
+launcher-settings,before vs before-2,0,0,
+launcher-settings,after vs after-2,0,0,
+launcher-settings,before-2 vs after-2,0,0,
+launcher,before vs after,0,0,
+launcher,before vs before-2,0,0,
+launcher,after vs after-2,0,0,
+launcher,before-2 vs after-2,0,0,
