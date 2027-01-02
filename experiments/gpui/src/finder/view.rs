@@ -7,6 +7,8 @@ const HOUSE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20
 const GRID:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9" rx="3"/><rect x="13" y="2" width="9" height="9" rx="3"/><rect x="2" y="13" width="9" height="9" rx="3"/><rect x="13" y="13" width="9" height="9" rx="3"/></svg>"#;
 const BIN:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/></svg>"#;
 const DRIVE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.6" stroke-linejoin="round"><path d="M3 13 6 5h12l3 8v6H3ZM3 13h18M16 16h2"/></svg>"#;
+const SEARCH:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.2"/><path d="m12.5 12.5 4.5 4.5"/></svg>"#;
+const MORE:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="black"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg>"#;
 const AS_ICONS:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="black" stroke-width="1.5"><path d="M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h5v5h-5z"/></svg>"#;
 const AS_LIST:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" stroke="black" stroke-width="1.5" stroke-linecap="round"><path d="M3 5h.1M3 10h.1M3 15h.1M7 5h10M7 10h10M7 15h10"/></svg>"#;
 const CLOCK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>"#;
@@ -786,10 +788,10 @@ impl Finder {
         let button = |id: &'static str, command: Command| {
             row()
                 .id(id)
-                .w(px(30.))
+                .w(px(34.))
                 .h(px(28.))
                 .justify_center()
-                .rounded(px(7.))
+                .rounded_full()
                 .cursor_pointer()
                 .hover(|s| s.bg(self.colors.selection))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -805,14 +807,9 @@ impl Finder {
                 self.editor(field, self.searching)
                     .w(px(if narrow { 110. } else { 170. }))
             }
-            None => row()
-                .px(px(8.))
-                .h(px(24.))
-                .rounded(px(6.))
-                .border_1()
-                .border_color(self.colors.line)
-                .text_color(self.colors.muted)
-                .child(ui().files.search.clone()),
+            None => chrome::capsule()
+                .w(px(36.))
+                .child(glyph(SEARCH, 16., self.colors.ink)),
         };
         row()
             .h(px(52.))
@@ -823,13 +820,18 @@ impl Finder {
             .gap(px(6.))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move())
             .when(!self.view.sidebar, |d| d.child(chrome::lights(w, None)))
+            // As on a Mac, related buttons share one capsule.
             .child(
-                button("back", Command::Back)
-                    .child(chrome::arrow(false, self.enabled(Command::Back))),
-            )
-            .child(
-                button("forward", Command::Forward)
-                    .child(chrome::arrow(true, self.enabled(Command::Forward))),
+                chrome::capsule()
+                    .px(px(2.))
+                    .child(
+                        button("back", Command::Back)
+                            .child(chrome::arrow(false, self.enabled(Command::Back))),
+                    )
+                    .child(
+                        button("forward", Command::Forward)
+                            .child(chrome::arrow(true, self.enabled(Command::Forward))),
+                    ),
             )
             .child(
                 strong()
@@ -839,14 +841,20 @@ impl Finder {
                     .truncate()
                     .child(self.title(self.place())),
             )
-            .child(mode("as-icons", AS_ICONS, Mode::Icons))
-            .child(mode("as-list", AS_LIST, Mode::List))
-            .child(mode("as-columns", AS_COLUMNS, Mode::Columns))
-            .child(mode("as-gallery", AS_GALLERY, Mode::Gallery))
             .child(
-                button("arrange", Command::ViewOptions)
-                    .when(self.options, |d| d.bg(self.colors.selection))
-                    .child("⚙"),
+                chrome::capsule()
+                    .px(px(3.))
+                    .child(mode("as-icons", AS_ICONS, Mode::Icons))
+                    .child(mode("as-list", AS_LIST, Mode::List))
+                    .child(mode("as-columns", AS_COLUMNS, Mode::Columns))
+                    .child(mode("as-gallery", AS_GALLERY, Mode::Gallery)),
+            )
+            .child(
+                chrome::capsule().px(px(2.)).child(
+                    button("arrange", Command::ViewOptions)
+                        .when(self.options, |d| d.bg(self.colors.selection))
+                        .child(glyph(MORE, 16., self.colors.ink)),
+                ),
             )
             .when(*self.place() == Place::Trash, |d| {
                 d.child(
@@ -1399,7 +1407,7 @@ impl Finder {
                 lines
             }
         };
-        overlay().child(
+        overlay().bg(rgba(0x00000000)).child(
             div()
                 .w(px(520.))
                 .h(px(400.))
@@ -1409,22 +1417,40 @@ impl Finder {
                 .border_1()
                 .border_color(self.colors.line)
                 .bg(self.colors.paper)
-                .shadow_lg()
+                .shadow(vec![
+                    BoxShadow::new(px(0.), px(14.), rgba(0x00000055).into()).blur_radius(px(40.)),
+                ])
                 .child(
                     row()
-                        .h(px(36.))
+                        .h(px(44.))
                         .flex_none()
-                        .px(px(12.))
+                        .px(px(10.))
                         .gap(px(10.))
-                        .border_b_1()
-                        .border_color(self.colors.line)
-                        .child(div().id("close-look").cursor_pointer().child("×").on_click(
-                            cx.listener(|s, _, _, cx| {
-                                s.preview = None;
-                                cx.notify()
-                            }),
-                        ))
-                        .child(strong().flex_1().truncate().child(name)),
+                        .child(
+                            chrome::capsule()
+                                .id("close-look")
+                                .w(px(28.))
+                                .h(px(28.))
+                                .cursor_pointer()
+                                .child("✕")
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.preview = None;
+                                    cx.notify()
+                                })),
+                        )
+                        .child(strong().flex_1().truncate().child(name))
+                        .child(
+                            chrome::capsule()
+                                .id("open-look")
+                                .px(px(12.))
+                                .h(px(28.))
+                                .cursor_pointer()
+                                .child(ui().files.open.clone())
+                                .on_click(cx.listener(|s, _, w, cx| {
+                                    s.preview = None;
+                                    s.run(Command::Open, w, cx)
+                                })),
+                        ),
                 )
                 .child(
                     row()

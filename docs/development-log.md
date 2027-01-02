@@ -573,6 +573,10 @@ The Dock now ends with Downloads and the Trash, which open in Files. Their artwo
 
 The sidebar lists only folders that exist, and nothing created them for a new account, so the session now creates the missing ones where `user-dirs.dirs` places them. The package declared no default applications, so text files went to whatever editor the system had, if any: `luma-mimeapps.list` makes Trazo open text and rich text and Files open folders, and a personal choice still wins. Checked on Magnolia with 87 GPUI tests and `gio mime` over a temporary data directory. Not checked on an installed package or on the MacBook.
 
+## January 2, 2027 · Files toolbar and Quick Look
+
+Compared with macOS from its known design, not side by side with a Mac. Toolbar buttons share capsules, search and view options are round, the status bar is hidden unless asked for, and Quick Look no longer dims the window and has Close and Open buttons. It still sits inside the Files window, where macOS gives it its own. The menu bar repeats the app name, which belongs to the menu work.
+
 ### Updates that need new Ubuntu packages
 
 On the MacBook Pro 12,1, started from the live drive with Alpha 4, Update Now downloaded Alpha 5 and installed nothing. Alpha 5 adds CUPS, the desktop portal, AccountsService and a font package. The drive had never downloaded Ubuntu's index, so the simulated installation failed, and the helper returned a general error before the step that asks for Ubuntu packages. Settings suggested checking the connection, at the top of the card and away from the button. The helper discarded apt's explanation.
