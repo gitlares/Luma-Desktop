@@ -4,22 +4,37 @@ from pathlib import Path
 import sys
 import tomllib
 
-registry = Path(os.environ["CARGO_HOME"]) / "registry/src"
-packages = set()
-for project in ("compositor", "gpui"):
-    lock = tomllib.loads(Path(f"experiments/{project}/Cargo.lock").read_text())
-    packages |= {(p["name"], p["version"]) for p in lock["package"] if "source" in p}
-# The lock files also name crates for other systems. The inventory lists those of Linux.
-inventory = [line.split("\t") for line in Path("docs/licenses/linux.tsv").read_text().splitlines()[1:]]
-licenses = {(name, version): declared for name, version, declared in inventory}
-packages &= licenses.keys()
-missing = []
-for name, version in sorted(packages):
-    source = next(registry.glob(f"*/{name}-{version}"), None)
-    if not source:
-        sys.exit(f"{name} {version} is not in the local registry")
-    files = sorted(f for f in source.iterdir() if f.is_file() and f.name.upper().startswith(
+cargo = Path(os.environ["CARGO_HOME"])
+# The lock files also name crates for other systems. The inventories list those of Linux.
+inventories = ("docs/licenses/linux.tsv", "apps/terminal/linux.tsv")
+licenses = {}
+for inventory in inventories:
+    for line in Path(inventory).read_text().splitlines()[1:]:
+        name, version, declared = line.split("\t")[:3]
+        licenses[name, version] = declared
+# Crates from Git live inside larger repositories, which hold some of the license files.
+checkouts = {}
+for manifest in (cargo / "git/checkouts").glob("**/Cargo.toml"):
+    package = tomllib.loads(manifest.read_text()).get("package", {})
+    checkouts[package.get("name")] = manifest.parent
+
+
+def texts(folder):
+    return sorted(f for f in folder.iterdir() if f.is_file() and f.name.upper().startswith(
         ("LICENSE", "LICENCE", "COPYING", "COPYRIGHT", "NOTICE", "UNLICENSE")))
+
+
+missing = []
+for name, version in sorted(licenses):
+    source = next((cargo / "registry/src").glob(f"*/{name}-{version}"), None)
+    files = []
+    if source:
+        files = texts(source)
+    elif source := checkouts.get(name):
+        repository = (cargo / "git/checkouts").joinpath(*source.relative_to(cargo / "git/checkouts").parts[:2])
+        files = texts(source) + (texts(repository) if source != repository else [])
+    else:
+        sys.exit(f"{name} {version} is not in the local Cargo sources")
     if not files:
         missing.append((name, version, source))
     for file in files:
@@ -34,4 +49,4 @@ for name, version, source in missing:
 for title, path in (("MIT", "packaging/deb/MIT.txt"), ("Apache-2.0", "/usr/share/common-licenses/Apache-2.0")):
     print(f"===== {title}\n{Path(path).read_text()}")
 print("===== option-ext is under MPL-2.0 and unmodified. Source: https://crates.io/crates/option-ext/0.2.0")
-print(f"{len(packages) - len(missing)} crates with notices, {len(missing)} described", file=sys.stderr)
+print(f"{len(licenses) - len(missing)} crates with notices, {len(missing)} described", file=sys.stderr)

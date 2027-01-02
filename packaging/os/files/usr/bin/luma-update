@@ -34,7 +34,8 @@ es*)
     t_restart='Presiona Intro para reiniciar Luma. Guarda tu trabajo antes: se cerrarán las aplicaciones. q para hacerlo después. '
     t_logout='Cierra la sesión y vuelve a entrar para usarla.'
     t_unsaved='Esta unidad no está guardando cambios, así que una actualización se perdería al apagar.
-Si es una tarjeta SD, apaga, desliza su pestaña LOCK hacia los contactos metálicos y vuelve a arrancar.'
+Vuelve a arrancar y elige "Luma" en el menú. Si es una tarjeta SD, antes desliza su pestaña LOCK
+hacia los contactos metálicos.'
     t_broken='La versión nueva de Luma no pudo iniciar.'
     t_askback='Presiona Intro para volver a la versión anterior, o q para no hacerlo. '
     t_close='Presiona Intro para cerrar.' ;;
@@ -52,7 +53,8 @@ Si es una tarjeta SD, apaga, desliza su pestaña LOCK hacia los contactos metál
     t_restart='Press Enter to restart Luma. Save your work first: open apps will close. q to do it later. '
     t_logout='Log out and log in again to use it.'
     t_unsaved='This drive is not saving changes, so an update would be lost when you turn it off.
-If it is an SD card, turn off, slide its LOCK tab toward the metal contacts and start again.'
+Start again and choose "Luma" in the menu. If it is an SD card, first slide its LOCK tab toward
+the metal contacts.'
     t_broken='The new version of Luma could not start.'
     t_askback='Press Enter to go back to the previous version, or q to leave it. '
     t_close='Press Enter to close.' ;;
